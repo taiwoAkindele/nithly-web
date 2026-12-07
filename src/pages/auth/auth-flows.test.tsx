@@ -9,7 +9,10 @@ import type { Session } from '@/auth/session';
 import { routes } from '@/routes';
 
 const SAMPLE_MASTER_PASSWORD = 'sample correct horse battery';
-const locked: Session = { status: 'locked', email: 'alex@example.com' };
+const locked: Session = {
+  status: 'locked',
+  profile: { name: 'Alex Morgan', email: 'alex@example.com' },
+};
 
 const renderAt = (path: string, initialSession?: Session) => {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
@@ -60,10 +63,12 @@ describe('sign up', () => {
 
     await heading(/create your nithly account/i);
     await user.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(await screen.findByText(/enter an email address/i)).toBeInTheDocument();
-    expect(screen.getByLabelText('Email')).toHaveFocus();
+    expect(await screen.findByText('Enter your name.')).toBeInTheDocument();
+    expect(screen.getByText(/enter an email address/i)).toBeInTheDocument();
+    expect(screen.getByLabelText('Your name')).toHaveFocus();
 
-    await user.type(screen.getByLabelText('Email'), 'alex@example.com');
+    await user.type(screen.getByLabelText('Your name'), 'Casey Doe');
+    await user.type(screen.getByLabelText('Email'), 'casey@example.com');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
 
     await heading(/check your email/i);
@@ -102,9 +107,11 @@ describe('sign up', () => {
 
     await heading(/^overview$/i);
     expect(router.state.location.pathname).toBe('/overview');
+    expect(screen.getByText('Good to see you, Casey.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /casey doe, account menu/i })).toBeInTheDocument();
     expect(document.body.textContent).not.toContain(SAMPLE_MASTER_PASSWORD);
     for (const path of paths) {
-      expect(path).not.toMatch(/@|example|SMPL|\d{6}/i);
+      expect(path).not.toMatch(/@|example|casey|SMPL|\d{6}/i);
     }
   });
 });

@@ -38,7 +38,7 @@ export const SignInPage = () => {
       setError(result.error);
       return;
     }
-    signIn(result.value.email);
+    signIn({ email: result.value.email, name: result.value.name });
   };
 
   return (
@@ -77,7 +77,7 @@ export const CantSignInPage = () => {
       setError(result.error);
       return;
     }
-    signIn(result.value.email);
+    signIn({ email: result.value.email, name: result.value.name });
   };
 
   return (
@@ -160,7 +160,10 @@ export const RecoveryCodePage = () => {
       setError(result.error);
       return;
     }
-    signInWithRecoveryCode(result.value.email, result.value.codesLeft);
+    signInWithRecoveryCode(
+      { email: result.value.email, name: result.value.name },
+      result.value.codesLeft,
+    );
   };
 
   return (

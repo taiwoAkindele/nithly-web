@@ -24,8 +24,6 @@ export type SampleMember = {
   invited: boolean;
 };
 
-export const sampleProfile = { name: 'Alex Morgan' } as const;
-
 export const sampleVaults: readonly SampleVault[] = [
   { id: '3f6c1a52-8d0e-4c1b-9a77-2b6e1f0d4a11', name: 'Personal', itemCount: 11, sharedWith: 0 },
   { id: '7b2e9c40-5a13-4f6d-8e21-c4d0a9b37e22', name: 'Family', itemCount: 6, sharedWith: 3 },
@@ -41,20 +39,6 @@ export const sampleMembers: readonly SampleMember[] = [
 ];
 
 export const sampleStats = { items: 24, vaults: 4, weak: 3, reused: 2 } as const;
-
-/** Server-observed security events (PRD P-06). IDs only on the server; text is the client's. */
-export const sampleSecurityEvents = [
-  { id: 'e1', label: 'Signed in, new browser', when: 'Today' },
-  { id: 'e2', label: 'Passkey added', when: '3 days ago' },
-  { id: 'e3', label: 'Master password changed', when: 'Last month' },
-] as const;
-
-export const sampleSecurity = {
-  recoveryKitConfirmed: '12 October',
-  passkeys: 2,
-  sessions: 3,
-  masterPasswordChanged: 'Last month',
-} as const;
 
 export const initialsOf = (name: string): string =>
   name

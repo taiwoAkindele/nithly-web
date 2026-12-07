@@ -10,7 +10,8 @@ import {
 } from 'lucide-react';
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { authService } from '@/auth/auth-service';
-import { useSession } from '@/auth/session';
+import { AutoLockProvider } from '@/account/auto-lock';
+import { useProfile, useSession } from '@/auth/session';
 import { Logo } from '@/components/logo';
 import { SkipLink } from '@/components/skip-link';
 import { Button } from '@/components/ui/button';
@@ -30,7 +31,7 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
-import { initialsOf, sampleProfile } from '@/sample/workspace';
+import { initialsOf } from '@/sample/workspace';
 import { Avatar } from './page-header';
 
 /** Account is not here: it opens from the account menu in the header. */
@@ -66,10 +67,9 @@ const MainNav = ({ onNavigate }: { onNavigate?: () => void }) => {
 };
 
 const AccountMenu = () => {
-  const { session, lock, signOut } = useSession();
+  const { lock, signOut } = useSession();
+  const { name, email } = useProfile();
   const navigate = useNavigate();
-  const email = session.status === 'signed-out' ? '' : session.email;
-  const { name } = sampleProfile;
 
   const leave = async () => {
     await authService.signOut();
@@ -160,7 +160,9 @@ export const AppShell = () => {
             tabIndex={-1}
             className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 outline-none sm:px-6 sm:py-10"
           >
-            <Outlet />
+            <AutoLockProvider>
+              <Outlet />
+            </AutoLockProvider>
           </main>
         </div>
       </div>

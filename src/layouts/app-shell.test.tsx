@@ -11,7 +11,12 @@ const renderUnlockedAt = (path: string) => {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const user = userEvent.setup();
   render(
-    <AppProviders initialSession={{ status: 'unlocked', email: 'alex@example.com' }}>
+    <AppProviders
+      initialSession={{
+        status: 'unlocked',
+        profile: { name: 'Alex Morgan', email: 'alex@example.com' },
+      }}
+    >
       <RouterProvider router={router} />
     </AppProviders>,
   );

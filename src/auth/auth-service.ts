@@ -25,6 +25,7 @@ export type AuthResult<T = undefined> = { ok: true; value: T } | { ok: false; er
 
 /** Synthetic sample values. Never real credentials. */
 export const SAMPLE_ACCOUNT_EMAIL = 'alex@example.com';
+export const SAMPLE_ACCOUNT_NAME = 'Alex Morgan';
 export const SAMPLE_RECOVERY_KEY = 'SMPL-4K7Q-R2VD-9XTN-B6MH-3JWC-Z8PF-Q5LE';
 export const SAMPLE_REPLACEMENT_RECOVERY_KEY = 'SMPL-8N2W-T6KA-H3YP-5DQX-M7RG-C4VB-J9FS';
 const SAMPLE_RECOVERY_CODES_LEFT = 7;
@@ -45,11 +46,11 @@ export type AuthService = {
    * for the user to save.
    */
   setUpVault: (masterPassword: string) => Promise<AuthResult<{ recoveryKey: string }>>;
-  signInWithPasskey: () => Promise<AuthResult<{ email: string }>>;
+  signInWithPasskey: () => Promise<AuthResult<{ email: string; name: string }>>;
   signInWithRecoveryCode: (
     email: string,
     code: string,
-  ) => Promise<AuthResult<{ email: string; codesLeft: number }>>;
+  ) => Promise<AuthResult<{ email: string; name: string; codesLeft: number }>>;
   /** Adds a passkey on this device to an account that is already signed in. */
   addPasskey: () => Promise<AuthResult>;
   unlockVault: (masterPassword: string) => Promise<AuthResult>;
@@ -70,10 +71,11 @@ export const authService: AuthService = {
     /^\d{6}$/.test(code.trim()) ? done : fail('invalid_email_code'),
   createPasskey: async () => done,
   setUpVault: async () => succeed({ recoveryKey: SAMPLE_RECOVERY_KEY }),
-  signInWithPasskey: async () => succeed({ email: SAMPLE_ACCOUNT_EMAIL }),
+  signInWithPasskey: async () =>
+    succeed({ email: SAMPLE_ACCOUNT_EMAIL, name: SAMPLE_ACCOUNT_NAME }),
   signInWithRecoveryCode: async (email, code) =>
     normaliseKey(code).length === 12
-      ? succeed({ email, codesLeft: SAMPLE_RECOVERY_CODES_LEFT })
+      ? succeed({ email, name: SAMPLE_ACCOUNT_NAME, codesLeft: SAMPLE_RECOVERY_CODES_LEFT })
       : fail('invalid_recovery_code'),
   addPasskey: async () => done,
   unlockVault: async () => done,

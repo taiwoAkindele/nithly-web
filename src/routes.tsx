@@ -26,6 +26,7 @@ import {
 } from '@/pages/auth/unlock/UnlockPages';
 import { AppShell } from '@/layouts/app-shell';
 import { AccountPage } from '@/pages/account/AccountPage';
+import { LockedAccountPage } from '@/pages/account/LockedAccountPage';
 import { OverviewPage } from '@/pages/overview/OverviewPage';
 import { PeoplePage } from '@/pages/people/PeoplePage';
 import { VaultPage, VaultsPage } from '@/pages/vaults/VaultsPages';
@@ -74,6 +75,7 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/signin/new-passkey', element: <NewPasskeyPage /> },
       { path: '/unlock', element: <UnlockPage /> },
+      { path: '/unlock/account', element: <LockedAccountPage /> },
       {
         path: '/unlock/recover',
         element: <RecoverVaultFlow />,

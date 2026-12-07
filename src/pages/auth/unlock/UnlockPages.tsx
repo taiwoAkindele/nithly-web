@@ -79,12 +79,17 @@ export const UnlockPage = () => {
       description={
         session.status === 'signed-out' ? undefined : (
           <>
-            You’re signed in as <strong className="text-foreground">{session.email}</strong>. Enter
-            your master password to open your vaults on this device.
+            You’re signed in as <strong className="text-foreground">{session.profile.email}</strong>
+            . Enter your master password to open your vaults on this device.
           </>
         )
       }
-      headerAction={<SignOutButton />}
+      headerAction={
+        <div className="flex items-center gap-4">
+          <TextLink to="/unlock/account">Account settings</TextLink>
+          <SignOutButton />
+        </div>
+      }
     >
       <PrototypeNotice />
       <form ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-5">

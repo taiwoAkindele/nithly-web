@@ -5,12 +5,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageHeader } from '@/layouts/page-header';
 import { cn } from '@/lib/utils';
-import {
-  sampleProfile,
-  sampleSecurity,
-  sampleSecurityEvents,
-  sampleStats,
-} from '@/sample/workspace';
+import { useProfile } from '@/auth/session';
+import { sampleStats } from '@/sample/workspace';
+import { useSecuritySummary } from '../account/AccountPage';
 
 const Stat = ({ value, label, warn = false }: { value: number; label: string; warn?: boolean }) => {
   return (
@@ -29,7 +26,10 @@ const Stat = ({ value, label, warn = false }: { value: number; label: string; wa
 };
 
 export const OverviewPage = () => {
-  const firstName = sampleProfile.name.split(' ')[0];
+  const { name } = useProfile();
+  const firstName = name.split(' ')[0] ?? name;
+  const { summary } = useSecuritySummary();
+  const recentEvents = summary?.events.slice(0, 3) ?? [];
 
   return (
     <>
@@ -75,7 +75,7 @@ export const OverviewPage = () => {
             </CardHeader>
             <CardContent>
               <ul className="flex flex-col">
-                {sampleSecurityEvents.map((event) => (
+                {recentEvents.map((event) => (
                   <li
                     key={event.id}
                     className="flex justify-between gap-4 border-t border-divider py-3 first:border-t-0 first:pt-0"
@@ -95,7 +95,7 @@ export const OverviewPage = () => {
                 <h2>Recovery kit</h2>
               </CardTitle>
               <CardDescription>
-                Confirmed on {sampleSecurity.recoveryKitConfirmed}. Keep it somewhere safe and
+                {summary && `Confirmed ${summary.recoveryKitConfirmed}. `}Keep it somewhere safe and
                 offline.
               </CardDescription>
             </CardHeader>

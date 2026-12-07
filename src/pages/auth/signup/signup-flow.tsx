@@ -2,11 +2,12 @@ import * as React from 'react';
 import { Outlet } from 'react-router';
 
 /**
- * What sign-up has collected so far. Memory only: the email and recovery key
+ * What sign-up has collected so far. Memory only: the name, email and recovery key
  * never go in the URL or browser storage, so a refresh starts sign-up again.
  * Resuming an interrupted sign-up (PRD P-01) needs the backend.
  */
 type SignUpDraft = {
+  name?: string;
   email?: string;
   emailVerified: boolean;
   passkeyCreated: boolean;

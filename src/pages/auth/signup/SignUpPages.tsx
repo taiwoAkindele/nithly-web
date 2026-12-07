@@ -47,12 +47,18 @@ export const SignUpEmailPage = () => {
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const email = readField(event.currentTarget, 'email').trim();
+    const form = event.currentTarget;
+    const name = readField(form, 'name').trim();
+    const email = readField(form, 'email').trim();
+    const fieldErrors: FieldErrors = {};
 
+    if (!name) fieldErrors['name'] = 'Enter your name.';
     if (!emailSchema.safeParse(email).success) {
-      setErrors({ email: 'Enter an email address like name@example.com.' });
-      return;
+      fieldErrors['email'] = 'Enter an email address like name@example.com.';
     }
+
+    setErrors(fieldErrors);
+    if (Object.keys(fieldErrors).length > 0) return;
 
     setErrors({});
     setBusy(true);
@@ -63,7 +69,7 @@ export const SignUpEmailPage = () => {
       setError(result.error);
       return;
     }
-    update({ email, emailVerified: false });
+    update({ name, email, emailVerified: false });
     navigate('/signup/verify');
   };
 
@@ -71,11 +77,20 @@ export const SignUpEmailPage = () => {
     <AuthScreen
       step={1}
       title="Create your Nithly account"
-      description="Start with your email. We’ll send a code to check it’s yours."
+      description="Start with your name and email. We’ll send a code to check the email is yours."
       headerAction={signInLink}
     >
       <form ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-5">
         <FormError error={error} />
+        <Field
+          label="Your name"
+          hint="How Nithly greets you, and what people you share with see."
+          error={errors['name']}
+        >
+          {(control) => (
+            <Input name="name" autoComplete="name" defaultValue={draft.name} {...control} />
+          )}
+        </Field>
         <Field label="Email" error={errors['email']}>
           {(control) => (
             <Input
@@ -337,12 +352,12 @@ export const SignUpDonePage = () => {
   const { draft } = useSignUpFlow();
   const { signIn, unlock } = useSession();
 
-  const { email } = draft;
-  if (!email || !draft.kitConfirmed) return startOver;
+  const { name, email } = draft;
+  if (!name || !email || !draft.kitConfirmed) return startOver;
 
   const open = () => {
     // The route guard then moves on to the app.
-    signIn(email);
+    signIn({ name, email });
     unlock();
   };
 
