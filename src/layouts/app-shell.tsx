@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { initialsOf } from '@/sample/workspace';
+import { GlobalSearch } from './global-search';
 import { Avatar } from './page-header';
 
 /** Account is not here: it opens from the account menu in the header. */
@@ -112,63 +113,70 @@ const AccountMenu = () => {
 
 /**
  * The frame around every unlocked page: the sidebar from 1024px, a Menu button
- * below that, and the account menu at the top right. Lock and Sign out change
- * the session; the route guard then leaves the app.
+ * below that, search and the account menu in the header. Lock and Sign out
+ * change the session; the route guard then leaves the app.
+ *
+ * The unlocked vaults and items are held around the whole shell, so the header
+ * can search them. Locking unmounts the shell, and with it everything decrypted.
  */
 export const AppShell = () => {
   const [menuOpen, setMenuOpen] = React.useState(false);
 
   return (
-    <>
-      <SkipLink />
-      <div className="flex min-h-dvh">
-        <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-6 border-r border-divider bg-surface p-3 lg:flex">
-          <div className="px-3 pt-2">
-            <Logo className="h-7" />
-          </div>
-          <nav aria-label="Main">
-            <MainNav />
-          </nav>
-        </aside>
-
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-40 border-b border-divider bg-background/90 backdrop-blur">
-            <div className="flex items-center gap-3 px-4 py-3 sm:px-6">
-              <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-                <SheetTrigger asChild>
-                  <Button variant="ghost" className="px-3 lg:hidden">
-                    <MenuIcon aria-hidden />
-                    Menu
-                  </Button>
-                </SheetTrigger>
-                <SheetContent>
-                  <SheetTitle className="pt-2.5 pl-3">Menu</SheetTitle>
-                  <SheetDescription className="sr-only">
-                    Go to another part of Nithly
-                  </SheetDescription>
-                  <nav aria-label="Main">
-                    <MainNav onNavigate={() => setMenuOpen(false)} />
-                  </nav>
-                </SheetContent>
-              </Sheet>
-              <Logo className="h-7 lg:hidden" />
-              <AccountMenu />
+    <AutoLockProvider>
+      <VaultDataProvider>
+        <SkipLink />
+        <div className="flex min-h-dvh">
+          <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-6 border-r border-divider bg-surface p-3 lg:flex">
+            <div className="px-3 pt-2">
+              <Logo className="h-7" />
             </div>
-          </header>
+            <nav aria-label="Main">
+              <MainNav />
+            </nav>
+          </aside>
 
-          <main
-            id="main"
-            tabIndex={-1}
-            className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 outline-none sm:px-6 sm:py-10"
-          >
-            <AutoLockProvider>
-              <VaultDataProvider>
-                <Outlet />
-              </VaultDataProvider>
-            </AutoLockProvider>
-          </main>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <header className="sticky top-0 z-40 border-b border-divider bg-background/90 backdrop-blur">
+              <div className="flex items-center gap-3 px-4 py-3 sm:px-6">
+                {/* Left and right take equal space, so search sits in the middle. */}
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+                    <SheetTrigger asChild>
+                      <Button variant="ghost" className="px-3 lg:hidden">
+                        <MenuIcon aria-hidden />
+                        Menu
+                      </Button>
+                    </SheetTrigger>
+                    <SheetContent>
+                      <SheetTitle className="pt-2.5 pl-3">Menu</SheetTitle>
+                      <SheetDescription className="sr-only">
+                        Go to another part of Nithly
+                      </SheetDescription>
+                      <nav aria-label="Main">
+                        <MainNav onNavigate={() => setMenuOpen(false)} />
+                      </nav>
+                    </SheetContent>
+                  </Sheet>
+                  <Logo className="h-7 lg:hidden" />
+                </div>
+                <GlobalSearch />
+                <div className="flex min-w-0 flex-1 justify-end">
+                  <AccountMenu />
+                </div>
+              </div>
+            </header>
+
+            <main
+              id="main"
+              tabIndex={-1}
+              className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 outline-none sm:px-6 sm:py-10"
+            >
+              <Outlet />
+            </main>
+          </div>
         </div>
-      </div>
-    </>
+      </VaultDataProvider>
+    </AutoLockProvider>
   );
 };

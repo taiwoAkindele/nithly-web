@@ -151,3 +151,32 @@ export const vaultNameError = (
   );
   return taken ? 'You already have a vault with this name.' : undefined;
 };
+
+export type SearchGroup = { vault: Vault; items: VaultItem[] };
+
+/**
+ * Searches every vault on this device and groups the matches by vault, in the
+ * vaults' order. Shows at most `limit` items; `total` counts all matches.
+ */
+export const searchAllVaults = (
+  vaults: readonly Vault[],
+  items: readonly VaultItem[],
+  query: string,
+  limit: number,
+): { groups: SearchGroup[]; total: number; shown: number } => {
+  if (!query.trim()) return { groups: [], total: 0, shown: 0 };
+
+  const matches = items.filter((item) => matchesSearch(item, query));
+  let remaining = limit;
+  const groups: SearchGroup[] = [];
+
+  for (const vault of vaults) {
+    if (remaining === 0) break;
+    const inVault = matches.filter((item) => item.vaultId === vault.id).slice(0, remaining);
+    if (inVault.length === 0) continue;
+    groups.push({ vault, items: inVault });
+    remaining -= inVault.length;
+  }
+
+  return { groups, total: matches.length, shown: limit - remaining };
+};
