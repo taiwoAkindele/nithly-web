@@ -102,6 +102,9 @@ describe('app shell', () => {
     if (!row) throw new Error('Invite row not found');
     expect(within(row).getByText('Invited')).toBeInTheDocument();
     expect(within(row).getByText('Admin')).toBeInTheDocument();
+    // No name until they accept: nothing is guessed from the email.
+    expect(within(row).getByText('Name shows once they accept')).toBeInTheDocument();
+    expect(within(row).queryByText('casey')).not.toBeInTheDocument();
   });
 
   it.each([

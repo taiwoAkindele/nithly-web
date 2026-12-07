@@ -1,4 +1,4 @@
-import { FileKeyIcon, PlusIcon, UserPlusIcon, VaultIcon } from 'lucide-react';
+import { FileKeyIcon, PlusIcon, UserPlusIcon, UsersIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { PageHeader } from '@/layouts/page-header';
 import { cn } from '@/lib/utils';
 import { useProfile } from '@/auth/session';
-import { sampleStats } from '@/sample/workspace';
+import { sampleMembers, sampleStats } from '@/sample/workspace';
 import { useSecuritySummary } from '../account/AccountPage';
 
 const Stat = ({ value, label, warn = false }: { value: number; label: string; warn?: boolean }) => {
@@ -30,6 +30,8 @@ export const OverviewPage = () => {
   const firstName = name.split(' ')[0] ?? name;
   const { summary } = useSecuritySummary();
   const recentEvents = summary?.events.slice(0, 3) ?? [];
+  const pendingInvites = sampleMembers.filter((member) => member.invited).length;
+  const peopleCount = sampleMembers.length - pendingInvites;
 
   return (
     <>
@@ -40,7 +42,7 @@ export const OverviewPage = () => {
           <Button asChild>
             <Link to="/vaults">
               <PlusIcon aria-hidden />
-              Add item
+              New vault
             </Link>
           </Button>
         }
@@ -66,7 +68,7 @@ export const OverviewPage = () => {
           </p>
         </section>
 
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <Card>
             <CardHeader>
               <CardTitle>
@@ -105,27 +107,28 @@ export const OverviewPage = () => {
               </Button>
             </CardContent>
           </Card>
-        </div>
 
-        <section aria-labelledby="actions-title" className="flex flex-col gap-3">
-          <h2 id="actions-title" className="text-xl font-semibold tracking-tight">
-            Quick actions
-          </h2>
-          <div className="flex flex-wrap gap-3">
-            <Button asChild variant="secondary">
-              <Link to="/vaults">
-                <VaultIcon aria-hidden />
-                New vault
-              </Link>
-            </Button>
-            <Button asChild variant="secondary">
-              <Link to="/people">
-                <UserPlusIcon aria-hidden />
-                Invite someone
-              </Link>
-            </Button>
-          </div>
-        </section>
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <UsersIcon className="size-5 text-link" aria-hidden />
+                <h2>People</h2>
+              </CardTitle>
+              <CardDescription>
+                {peopleCount} {peopleCount === 1 ? 'person' : 'people'}, {pendingInvites}{' '}
+                {pendingInvites === 1 ? 'invite' : 'invites'} pending.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button asChild variant="secondary">
+                <Link to="/people">
+                  <UserPlusIcon aria-hidden />
+                  Invite someone
+                </Link>
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </>
   );

@@ -16,13 +16,16 @@ export type SampleVault = {
 
 export type MemberRole = 'Owner' | 'Admin' | 'Member';
 
+/**
+ * A member's name comes from their own account, and is shown only once they
+ * accept. An invite shows just the email typed, so inviting reveals nothing
+ * about whether an account exists or what it is called (SEC §02, §04).
+ */
 export type SampleMember = {
   id: string;
-  name: string;
   email: string;
   role: MemberRole;
-  invited: boolean;
-};
+} & ({ invited: false; name: string } | { invited: true });
 
 export const sampleVaults: readonly SampleVault[] = [
   { id: '3f6c1a52-8d0e-4c1b-9a77-2b6e1f0d4a11', name: 'Personal', itemCount: 11, sharedWith: 0 },
@@ -35,7 +38,7 @@ export const sampleMembers: readonly SampleMember[] = [
   { id: 'm1', name: 'Alex Morgan', email: 'alex@example.com', role: 'Owner', invited: false },
   { id: 'm2', name: 'Sam Rivera', email: 'sam@example.com', role: 'Admin', invited: false },
   { id: 'm3', name: 'Jordan Lee', email: 'jordan@example.com', role: 'Member', invited: false },
-  { id: 'm4', name: 'Priya Shah', email: 'priya@example.com', role: 'Member', invited: true },
+  { id: 'm4', email: 'priya@example.com', role: 'Member', invited: true },
 ];
 
 export const sampleStats = { items: 24, vaults: 4, weak: 3, reused: 2 } as const;

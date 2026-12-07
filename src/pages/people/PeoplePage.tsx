@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { UserPlusIcon } from 'lucide-react';
+import { UserIcon, UserPlusIcon } from 'lucide-react';
 import { z } from 'zod';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -62,7 +62,6 @@ const InviteDialog = ({ onInvite }: { onInvite: (member: SampleMember) => void }
     setOpen(false);
     onInvite({
       id: `invite-${address}`,
-      name: address.split('@')[0] ?? address,
       email: address,
       role,
       invited: true,
@@ -144,6 +143,18 @@ const InviteDialog = ({ onInvite }: { onInvite: (member: SampleMember) => void }
   );
 };
 
+/** Stands in for initials until an invited person accepts and their name is known. */
+const PendingAvatar = () => {
+  return (
+    <span
+      className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-divider text-muted-foreground"
+      aria-hidden
+    >
+      <UserIcon className="size-4" />
+    </span>
+  );
+};
+
 export const PeoplePage = () => {
   const [members, setMembers] = React.useState<readonly SampleMember[]>(sampleMembers);
 
@@ -167,11 +178,25 @@ export const PeoplePage = () => {
             key={member.id}
             className="flex min-h-16 flex-wrap items-center gap-3 border-t border-divider px-4 py-3 first:border-t-0"
           >
-            <Avatar initials={initialsOf(member.name)} />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate font-semibold">{member.name}</span>
-              <span className="truncate text-sm text-muted-foreground">{member.email}</span>
-            </span>
+            {member.invited ? (
+              <>
+                <PendingAvatar />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate font-semibold">{member.email}</span>
+                  <span className="truncate text-sm text-muted-foreground">
+                    Name shows once they accept
+                  </span>
+                </span>
+              </>
+            ) : (
+              <>
+                <Avatar initials={initialsOf(member.name)} />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate font-semibold">{member.name}</span>
+                  <span className="truncate text-sm text-muted-foreground">{member.email}</span>
+                </span>
+              </>
+            )}
             <span className="flex gap-2">
               {member.invited && <Badge variant="outline">Invited</Badge>}
               <Badge>{member.role}</Badge>
