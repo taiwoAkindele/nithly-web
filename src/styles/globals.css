@@ -1,0 +1,123 @@
+/*
+ * Global styles. Colour values come only from tokens.css (the brand pack's source
+ * of truth); this file maps them to Tailwind utilities and adds the few derived
+ * values tokens.css does not define.
+ */
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import './tokens.css';
+
+/* `light:` utilities apply only in the light theme. */
+@custom-variant light (&:where([data-theme=light], [data-theme=light] *));
+
+/* Derived tokens (not in tokens.css). Contrast-checked against their backgrounds. */
+:root {
+  --hover: rgb(255 255 255 / 0.08);
+  --danger-foreground: #101828; /* on --danger #FDA29B */
+  --success-foreground: #101828; /* on --accent fills */
+  --overlay: rgb(3 7 18 / 0.72);
+  /* Fixed brand backdrops for logo previews, independent of the active theme. */
+  --brand-backdrop-dark: #0c111d;
+  --brand-backdrop-light: #f8f9fc;
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono:
+    ui-monospace, 'SF Mono', 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace;
+}
+:root[data-theme='light'] {
+  --hover: rgb(16 24 40 / 0.06);
+  --danger-foreground: #ffffff; /* on --danger #B42318 */
+  --overlay: rgb(16 24 40 / 0.48);
+}
+
+@theme inline {
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-divider: var(--divider);
+  --color-input: var(--input-border);
+  --color-ring: var(--ring);
+  --color-link: var(--link);
+  --color-hover: var(--hover);
+  --color-overlay: var(--overlay);
+  --color-backdrop-dark: var(--brand-backdrop-dark);
+  --color-backdrop-light: var(--brand-backdrop-light);
+
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-border: var(--primary-border);
+
+  /* Brand accent. Named "mint" because shadcn uses "accent" for hover states. */
+  --color-mint: var(--accent);
+  --color-mint-foreground: var(--accent-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: var(--danger-foreground);
+
+  /* shadcn names, pointed at the brand surfaces. */
+  --color-card: var(--surface);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--raised);
+  --color-popover-foreground: var(--foreground);
+  --color-secondary: var(--raised);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--raised);
+  --color-border: var(--divider);
+
+  /* One radius everywhere: every rounded-* utility resolves to tokens.css --radius. */
+  --radius-xs: var(--radius);
+  --radius-sm: var(--radius);
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius);
+  --radius-xl: var(--radius);
+  --radius-2xl: var(--radius);
+  --radius-3xl: var(--radius);
+  --radius-4xl: var(--radius);
+}
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--divider);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    min-height: 100dvh;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  a {
+    color: var(--link);
+    text-underline-offset: 3px;
+  }
+  ::selection {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+}
+
+/* WCAG 2.3.3: honour reduced-motion requests everywhere. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
