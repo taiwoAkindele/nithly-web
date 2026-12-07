@@ -1,0 +1,91 @@
+import { Navigate, type RouteObject } from 'react-router';
+import { HomeRedirect, RequireSession } from '@/auth/route-guards';
+import {
+  CantSignInPage,
+  NewPasskeyPage,
+  RecoveryCodePage,
+  SignInPage,
+} from '@/pages/auth/signin/SignInPages';
+import { SignUpFlow } from '@/pages/auth/signup/signup-flow';
+import {
+  SignUpConfirmKitPage,
+  SignUpDonePage,
+  SignUpEmailPage,
+  SignUpMasterPasswordPage,
+  SignUpPasskeyPage,
+  SignUpRecoveryKitPage,
+  SignUpVerifyPage,
+} from '@/pages/auth/signup/SignUpPages';
+import {
+  RecoverConfirmKitPage,
+  RecoverKeyPage,
+  RecoverNewKitPage,
+  RecoverNewPasswordPage,
+  RecoverVaultFlow,
+  UnlockPage,
+} from '@/pages/auth/unlock/UnlockPages';
+import { OverviewPage } from '@/pages/overview/OverviewPage';
+
+/** The design-system reference is a development tool; production builds leave it out. */
+const devOnlyRoutes: RouteObject[] = import.meta.env.DEV
+  ? [
+      {
+        path: '/style-reference',
+        lazy: async () => {
+          const { StyleReferencePage } = await import('@/pages/style-reference/StyleReferencePage');
+          return { Component: StyleReferencePage };
+        },
+      },
+    ]
+  : [];
+
+/**
+ * No route carries an email, code, password or key: those stay in memory (SAD §04).
+ */
+export const routes: RouteObject[] = [
+  { path: '/', element: <HomeRedirect /> },
+  {
+    element: <RequireSession status="signed-out" />,
+    children: [
+      { path: '/signin', element: <SignInPage /> },
+      { path: '/signin/help', element: <CantSignInPage /> },
+      { path: '/signin/recovery-code', element: <RecoveryCodePage /> },
+      {
+        path: '/signup',
+        element: <SignUpFlow />,
+        children: [
+          { index: true, element: <SignUpEmailPage /> },
+          { path: 'verify', element: <SignUpVerifyPage /> },
+          { path: 'passkey', element: <SignUpPasskeyPage /> },
+          { path: 'master-password', element: <SignUpMasterPasswordPage /> },
+          { path: 'recovery-kit', element: <SignUpRecoveryKitPage /> },
+          { path: 'confirm-kit', element: <SignUpConfirmKitPage /> },
+          { path: 'done', element: <SignUpDonePage /> },
+        ],
+      },
+    ],
+  },
+  {
+    element: <RequireSession status="locked" />,
+    children: [
+      { path: '/signin/new-passkey', element: <NewPasskeyPage /> },
+      { path: '/unlock', element: <UnlockPage /> },
+      {
+        path: '/unlock/recover',
+        element: <RecoverVaultFlow />,
+        children: [
+          { index: true, element: <RecoverKeyPage /> },
+          { path: 'new-password', element: <RecoverNewPasswordPage /> },
+          { path: 'new-kit', element: <RecoverNewKitPage /> },
+          { path: 'confirm-kit', element: <RecoverConfirmKitPage /> },
+        ],
+      },
+    ],
+  },
+  {
+    element: <RequireSession status="unlocked" />,
+    children: [{ path: '/overview', element: <OverviewPage /> }],
+  },
+  ...devOnlyRoutes,
+  { path: '*', element: <Navigate to="/" replace /> },
+];
