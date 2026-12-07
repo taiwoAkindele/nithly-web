@@ -11,6 +11,7 @@ import {
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { authService } from '@/auth/auth-service';
 import { AutoLockProvider } from '@/account/auto-lock';
+import { ItemsProvider } from '@/vault/items';
 import { useProfile, useSession } from '@/auth/session';
 import { Logo } from '@/components/logo';
 import { SkipLink } from '@/components/skip-link';
@@ -161,7 +162,9 @@ export const AppShell = () => {
             className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 outline-none sm:px-6 sm:py-10"
           >
             <AutoLockProvider>
-              <Outlet />
+              <ItemsProvider>
+                <Outlet />
+              </ItemsProvider>
             </AutoLockProvider>
           </main>
         </div>

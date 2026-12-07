@@ -6,7 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { PageHeader } from '@/layouts/page-header';
 import { cn } from '@/lib/utils';
 import { useProfile } from '@/auth/session';
-import { sampleMembers, sampleStats } from '@/sample/workspace';
+import { sampleMembers, sampleStats, sampleVaults } from '@/sample/workspace';
+import { useItems } from '@/vault/items';
 import { useSecuritySummary } from '../account/AccountPage';
 
 const Stat = ({ value, label, warn = false }: { value: number; label: string; warn?: boolean }) => {
@@ -29,6 +30,7 @@ export const OverviewPage = () => {
   const { name } = useProfile();
   const firstName = name.split(' ')[0] ?? name;
   const { summary } = useSecuritySummary();
+  const { items } = useItems();
   const recentEvents = summary?.events.slice(0, 3) ?? [];
   const pendingInvites = sampleMembers.filter((member) => member.invited).length;
   const peopleCount = sampleMembers.length - pendingInvites;
@@ -58,8 +60,8 @@ export const OverviewPage = () => {
             Your vaults at a glance
           </h2>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Stat value={sampleStats.items} label="Items" />
-            <Stat value={sampleStats.vaults} label="Vaults" />
+            <Stat value={items?.length ?? 0} label="Items" />
+            <Stat value={sampleVaults.length} label="Vaults" />
             <Stat value={sampleStats.weak} label="Weak passwords" warn />
             <Stat value={sampleStats.reused} label="Reused passwords" warn />
           </div>

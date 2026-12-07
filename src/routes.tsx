@@ -29,6 +29,7 @@ import { AccountPage } from '@/pages/account/AccountPage';
 import { LockedAccountPage } from '@/pages/account/LockedAccountPage';
 import { OverviewPage } from '@/pages/overview/OverviewPage';
 import { PeoplePage } from '@/pages/people/PeoplePage';
+import { ItemPage } from '@/pages/vaults/ItemPage';
 import { VaultPage, VaultsPage } from '@/pages/vaults/VaultsPages';
 
 /** The design-system reference is a development tool; production builds leave it out. */
@@ -46,6 +47,7 @@ const devOnlyRoutes: RouteObject[] = import.meta.env.DEV
 
 /**
  * No route carries an email, code, password or key: those stay in memory (SAD §04).
+ * Vaults and items appear by opaque ID only, never by name.
  */
 export const routes: RouteObject[] = [
   { path: '/', element: <HomeRedirect /> },
@@ -97,6 +99,7 @@ export const routes: RouteObject[] = [
           { path: '/overview', element: <OverviewPage /> },
           { path: '/vaults', element: <VaultsPage /> },
           { path: '/vaults/:vaultId', element: <VaultPage /> },
+          { path: '/vaults/:vaultId/items/:itemId', element: <ItemPage /> },
           { path: '/people', element: <PeoplePage /> },
           { path: '/account', element: <AccountPage /> },
         ],
