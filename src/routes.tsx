@@ -24,7 +24,11 @@ import {
   RecoverVaultFlow,
   UnlockPage,
 } from '@/pages/auth/unlock/UnlockPages';
+import { AppShell } from '@/layouts/app-shell';
+import { AccountPage } from '@/pages/account/AccountPage';
 import { OverviewPage } from '@/pages/overview/OverviewPage';
+import { PeoplePage } from '@/pages/people/PeoplePage';
+import { VaultPage, VaultsPage } from '@/pages/vaults/VaultsPages';
 
 /** The design-system reference is a development tool; production builds leave it out. */
 const devOnlyRoutes: RouteObject[] = import.meta.env.DEV
@@ -84,7 +88,18 @@ export const routes: RouteObject[] = [
   },
   {
     element: <RequireSession status="unlocked" />,
-    children: [{ path: '/overview', element: <OverviewPage /> }],
+    children: [
+      {
+        element: <AppShell />,
+        children: [
+          { path: '/overview', element: <OverviewPage /> },
+          { path: '/vaults', element: <VaultsPage /> },
+          { path: '/vaults/:vaultId', element: <VaultPage /> },
+          { path: '/people', element: <PeoplePage /> },
+          { path: '/account', element: <AccountPage /> },
+        ],
+      },
+    ],
   },
   ...devOnlyRoutes,
   { path: '*', element: <Navigate to="/" replace /> },

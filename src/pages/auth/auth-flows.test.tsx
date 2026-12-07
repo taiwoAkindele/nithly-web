@@ -100,7 +100,7 @@ describe('sign up', () => {
     await heading(/you’re all set/i);
     await user.click(screen.getByRole('button', { name: 'Open Nithly' }));
 
-    await heading(/you’re in/i);
+    await heading(/^overview$/i);
     expect(router.state.location.pathname).toBe('/overview');
     expect(document.body.textContent).not.toContain(SAMPLE_MASTER_PASSWORD);
     for (const path of paths) {
@@ -124,8 +124,9 @@ describe('sign in', () => {
     await user.type(field, SAMPLE_MASTER_PASSWORD);
     await user.click(screen.getByRole('button', { name: 'Unlock' }));
 
-    await heading(/you’re in/i);
-    await user.click(screen.getByRole('button', { name: 'Lock' }));
+    await heading(/^overview$/i);
+    await user.click(screen.getByRole('button', { name: /account menu/i }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Lock' }));
     await heading(/unlock your vault/i);
     expect(screen.getByLabelText('Master password')).toHaveValue('');
 
@@ -188,7 +189,7 @@ describe('forgot master password', () => {
     await user.type(screen.getByLabelText('Last group'), 'J9FS');
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
 
-    await heading(/you’re in/i);
+    await heading(/^overview$/i);
     expect(router.state.location.pathname).toBe('/overview');
   });
 });

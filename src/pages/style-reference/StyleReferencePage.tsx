@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { MenuIcon, MoonIcon, SunIcon } from 'lucide-react';
+import { MenuIcon } from 'lucide-react';
 import { Logo } from '@/components/logo';
+import { SkipLink } from '@/components/skip-link';
+import { ThemeSwitch } from '@/components/theme-switch';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -11,9 +13,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useTheme } from '@/hooks/use-theme';
-import { isTheme, type Theme } from '@/lib/theme';
 import { BadgeSection, ButtonSection, InputSection, SecretSection } from './controls';
 import { BrandSection, ColourSection, ShapeSection, TypographySection } from './foundations';
 import { LayoutSection } from './layout';
@@ -53,43 +53,12 @@ const SectionNav = ({ onNavigate }: { onNavigate?: () => void }) => {
   );
 };
 
-const ThemeSwitch = ({
-  theme,
-  setTheme,
-}: {
-  theme: Theme;
-  setTheme: (nextTheme: Theme) => void;
-}) => {
-  return (
-    <ToggleGroup
-      type="single"
-      value={theme}
-      onValueChange={(value) => isTheme(value) && setTheme(value)}
-      aria-label="Theme"
-    >
-      <ToggleGroupItem value="dark">
-        <MoonIcon aria-hidden />
-        Dark
-      </ToggleGroupItem>
-      <ToggleGroupItem value="light">
-        <SunIcon aria-hidden />
-        Light
-      </ToggleGroupItem>
-    </ToggleGroup>
-  );
-};
-
 export const StyleReferencePage = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [theme, setTheme] = useTheme();
   return (
     <>
-      <a
-        href="#main"
-        className="sr-only z-[60] rounded-md bg-primary px-4 py-3 font-semibold text-primary-foreground no-underline focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
-      >
-        Skip to content
-      </a>
+      <SkipLink />
 
       <header className="sticky top-0 z-40 border-b border-divider bg-background/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:px-6">
