@@ -172,6 +172,24 @@ export const itemService = {
     items = items.filter((item) => item.id !== id);
     return succeed(undefined);
   },
+
+  /**
+   * The real move re-encrypts the item under the destination vault's key and
+   * the server swaps it in one step (PRD §03, SAD §05). Here it only relabels.
+   */
+  moveItem: async (id: string, vaultId: string): Promise<ItemResult<VaultItem>> => {
+    const item = items.find((candidate) => candidate.id === id);
+    if (!item) return fail('not_found');
+
+    const moved: VaultItem = { ...item, vaultId, updated: 'Just now' };
+    items = items.map((candidate) => (candidate.id === id ? moved : candidate));
+    return succeed(copyOf(moved));
+  },
+};
+
+/** The placeholder server drops a deleted vault's items with it. Used by the vault service. */
+export const dropItemsInVault = (vaultId: string) => {
+  items = items.filter((item) => item.vaultId !== vaultId);
 };
 
 /** Puts the sample items back. For tests. */

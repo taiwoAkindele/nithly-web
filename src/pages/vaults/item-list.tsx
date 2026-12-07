@@ -1,4 +1,4 @@
-import { EllipsisIcon, PencilIcon, Trash2Icon } from 'lucide-react';
+import { EllipsisIcon, FolderInputIcon, PencilIcon, Trash2Icon } from 'lucide-react';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -51,10 +51,12 @@ const Tags = ({ tags }: { tags: string[] }) => {
 const ItemMenu = ({
   item,
   onEdit,
+  onMove,
   onDelete,
 }: {
   item: VaultItem;
   onEdit: () => void;
+  onMove: () => void;
   onDelete: () => void;
 }) => {
   return (
@@ -70,6 +72,10 @@ const ItemMenu = ({
         <DropdownMenuItem onSelect={onEdit}>
           <PencilIcon aria-hidden />
           Edit
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onMove}>
+          <FolderInputIcon aria-hidden />
+          Move to another vault
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={onDelete}>
@@ -107,10 +113,12 @@ const ItemName = ({ item }: { item: VaultItem }) => {
 export const ItemList = ({
   items,
   onEdit,
+  onMove,
   onDelete,
 }: {
   items: VaultItem[];
   onEdit: (item: VaultItem) => void;
+  onMove: (item: VaultItem) => void;
   onDelete: (item: VaultItem) => void;
 }) => {
   return (
@@ -160,6 +168,7 @@ export const ItemList = ({
                     <ItemMenu
                       item={item}
                       onEdit={() => onEdit(item)}
+                      onMove={() => onMove(item)}
                       onDelete={() => onDelete(item)}
                     />
                   </TableCell>
@@ -181,7 +190,12 @@ export const ItemList = ({
                 <span className="flex min-w-0 flex-1">
                   <ItemName item={item} />
                 </span>
-                <ItemMenu item={item} onEdit={() => onEdit(item)} onDelete={() => onDelete(item)} />
+                <ItemMenu
+                  item={item}
+                  onEdit={() => onEdit(item)}
+                  onMove={() => onMove(item)}
+                  onDelete={() => onDelete(item)}
+                />
               </div>
               {field && (
                 <SecretField

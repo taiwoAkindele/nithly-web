@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/components/ui/toast';
 import type { VaultItem } from '@/vault/item-service';
-import { useItems } from '@/vault/items';
+import { useVaultData } from '@/vault/vault-data';
 
 /** Asks before deleting, and names the item and its vault (PRD §03). */
 export const DeleteItemDialog = ({
@@ -28,7 +28,7 @@ export const DeleteItemDialog = ({
   onDeleted?: () => void;
 }) => {
   const notify = useToast();
-  const { remove } = useItems();
+  const { deleteItem: remove } = useVaultData();
   const [busy, setBusy] = React.useState(false);
 
   const confirm = async (event: React.MouseEvent) => {

@@ -7,6 +7,7 @@ import { AppProviders } from '@/app-providers';
 import { routes } from '@/routes';
 import { sampleVaults } from '@/sample/workspace';
 import { resetItemsPlaceholder } from '@/vault/item-service';
+import { resetVaultsPlaceholder } from '@/vault/vault-service';
 
 const work = sampleVaults[2];
 const STRIPE_VALUE = 'sk_test_SAMPLE0000000000000000';
@@ -43,7 +44,10 @@ const axeViolations = async () => {
   return results.violations.map((violation) => `${violation.id}: ${violation.help}`);
 };
 
-beforeEach(resetItemsPlaceholder);
+beforeEach(() => {
+  resetVaultsPlaceholder();
+  resetItemsPlaceholder();
+});
 afterEach(() => {
   vi.restoreAllMocks();
 });

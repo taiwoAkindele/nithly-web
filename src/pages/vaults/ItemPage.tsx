@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ArrowLeftIcon, PencilIcon, Trash2Icon } from 'lucide-react';
+import { ArrowLeftIcon, FolderInputIcon, PencilIcon, Trash2Icon } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -7,12 +7,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { SecretField } from '@/components/secret-field';
 import { PageHeader } from '@/layouts/page-header';
-import { sampleVaults } from '@/sample/workspace';
 import { CLIPBOARD_CLEAR_SECONDS } from '@/vault/clipboard';
-import { useItems } from '@/vault/items';
+import { useVaultData } from '@/vault/vault-data';
 import { DeleteItemDialog } from './delete-item';
 import { ItemDialog } from './item-dialog';
-import { VaultNotFound } from './VaultsPages';
+import { itemPath } from './item-list';
+import { MoveItemDialog } from './vault-dialogs';
+import { BackToVaults, Loading, LoadFailed, VaultNotFound } from './VaultsPages';
 
 const BackToVault = ({ vaultId, vaultName }: { vaultId: string; vaultName: string }) => {
   return (
@@ -32,29 +33,22 @@ const BackToVault = ({ vaultId, vaultName }: { vaultId: string; vaultName: strin
 export const ItemPage = () => {
   const { vaultId, itemId } = useParams();
   const navigate = useNavigate();
-  const { items, failed } = useItems();
+  const { vaults, items, failed } = useVaultData();
   const [editOpen, setEditOpen] = React.useState(false);
+  const [moveOpen, setMoveOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
-  const vault = sampleVaults.find((candidate) => candidate.id === vaultId);
 
-  if (!vault) return <VaultNotFound />;
-
-  if (!items) {
+  if (failed || !vaults || !items) {
     return (
       <>
-        <BackToVault vaultId={vault.id} vaultName={vault.name} />
-        {failed ? (
-          <Alert title="This item couldn’t be loaded" variant="danger">
-            Check your connection and reload the page.
-          </Alert>
-        ) : (
-          <p role="status" className="text-muted-foreground">
-            Loading item…
-          </p>
-        )}
+        <BackToVaults />
+        {failed ? <LoadFailed /> : <Loading what="item" />}
       </>
     );
   }
+
+  const vault = vaults.find((candidate) => candidate.id === vaultId);
+  if (!vault) return <VaultNotFound />;
 
   const item = items.find((candidate) => candidate.id === itemId && candidate.vaultId === vault.id);
 
@@ -81,6 +75,10 @@ export const ItemPage = () => {
             <Button variant="secondary" onClick={() => setEditOpen(true)}>
               <PencilIcon aria-hidden />
               Edit
+            </Button>
+            <Button variant="secondary" onClick={() => setMoveOpen(true)}>
+              <FolderInputIcon aria-hidden />
+              Move
             </Button>
             <Button variant="secondary" onClick={() => setDeleteOpen(true)}>
               <Trash2Icon aria-hidden />
@@ -156,6 +154,12 @@ export const ItemPage = () => {
       </div>
 
       <ItemDialog vaultId={vault.id} item={item} open={editOpen} onOpenChange={setEditOpen} />
+      <MoveItemDialog
+        item={item}
+        open={moveOpen}
+        onOpenChange={setMoveOpen}
+        onMoved={(moved) => navigate(itemPath(moved), { replace: true })}
+      />
       <DeleteItemDialog
         item={item}
         vaultName={vault.name}

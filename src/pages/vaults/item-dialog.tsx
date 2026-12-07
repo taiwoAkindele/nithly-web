@@ -19,7 +19,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/toast';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { ItemError, ItemField, ItemKind, VaultItem } from '@/vault/item-service';
-import { useItems } from '@/vault/items';
+import { useVaultData } from '@/vault/vault-data';
 import {
   ALL_CHARACTER_SETS,
   DEFAULT_PASSWORD_LENGTH,
@@ -208,7 +208,7 @@ const ItemForm = ({
   close: () => void;
 }) => {
   const notify = useToast();
-  const { save } = useItems();
+  const { saveItem: save } = useVaultData();
   const formRef = React.useRef<HTMLFormElement>(null);
   const [name, setName] = React.useState(item?.name ?? '');
   const [kind, setKind] = React.useState<ItemKind>(item?.kind ?? 'single');

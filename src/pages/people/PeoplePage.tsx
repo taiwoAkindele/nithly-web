@@ -20,13 +20,8 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/toast';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Avatar, PageHeader } from '@/layouts/page-header';
-import {
-  initialsOf,
-  sampleMembers,
-  sampleVaults,
-  type MemberRole,
-  type SampleMember,
-} from '@/sample/workspace';
+import { initialsOf, sampleMembers, type MemberRole, type SampleMember } from '@/sample/workspace';
+import { useVaultData } from '@/vault/vault-data';
 
 const emailSchema = z.email();
 const invitableRoles = ['Member', 'Admin'] as const satisfies readonly MemberRole[];
@@ -42,7 +37,9 @@ const isInvitableRole = (value: string): value is InvitableRole =>
 const InviteDialog = ({ onInvite }: { onInvite: (member: SampleMember) => void }) => {
   const notify = useToast();
   const [open, setOpen] = React.useState(false);
-  const [vaultId, setVaultId] = React.useState(sampleVaults[0]?.id ?? '');
+  const { vaults = [] } = useVaultData();
+  const [chosenVaultId, setVaultId] = React.useState<string>();
+  const vaultId = chosenVaultId ?? vaults[0]?.id ?? '';
   const [role, setRole] = React.useState<InvitableRole>('Member');
   const [error, setError] = React.useState<string>();
   const vaultLabelId = React.useId();
@@ -66,7 +63,7 @@ const InviteDialog = ({ onInvite }: { onInvite: (member: SampleMember) => void }
       role,
       invited: true,
     });
-    const vaultName = sampleVaults.find((vault) => vault.id === vaultId)?.name ?? 'the vault';
+    const vaultName = vaults.find((vault) => vault.id === vaultId)?.name ?? 'the vault';
     notify({
       title: `Invite to ${vaultName} shown as pending`,
       description: 'Sample only. Nothing was sent.',
@@ -104,7 +101,7 @@ const InviteDialog = ({ onInvite }: { onInvite: (member: SampleMember) => void }
               aria-labelledby={vaultLabelId}
               className="flex-wrap"
             >
-              {sampleVaults.map((vault) => (
+              {vaults.map((vault) => (
                 <ToggleGroupItem key={vault.id} value={vault.id}>
                   {vault.name}
                 </ToggleGroupItem>
