@@ -1,0 +1,86 @@
+import * as React from 'react';
+import { CircleAlertIcon, CircleCheckIcon, InfoIcon, XIcon } from 'lucide-react';
+import { Toast as ToastPrimitive } from 'radix-ui';
+import { cn } from '@/lib/utils';
+
+/**
+ * Brief notifications ("Saved", "Item deleted"). Built on Radix Toast, which
+ * announces them to screen readers and pauses on hover/focus.
+ * Never put a secret value in a notification.
+ */
+type ToastVariant = 'success' | 'info' | 'danger';
+type ToastInput = { title: string; description?: string; variant?: ToastVariant };
+type ToastItem = ToastInput & { id: number; open: boolean };
+
+const ToastContext = React.createContext<((toast: ToastInput) => void) | null>(null);
+
+const icons = { success: CircleCheckIcon, info: InfoIcon, danger: CircleAlertIcon } as const;
+const iconColor = {
+  success: 'text-success',
+  info: 'text-link',
+  danger: 'text-destructive',
+} as const;
+
+const ToastProvider = ({ children }: { children: React.ReactNode }) => {
+  const [toasts, setToasts] = React.useState<ToastItem[]>([]);
+  const nextId = React.useRef(0);
+
+  const notify = React.useCallback((toast: ToastInput) => {
+    const id = nextId.current++;
+    setToasts((all) => [...all.slice(-2), { ...toast, id, open: true }]);
+  }, []);
+
+  const close = (id: number) =>
+    setToasts((all) => all.map((toast) => (toast.id === id ? { ...toast, open: false } : toast)));
+  const remove = (id: number) => setToasts((all) => all.filter((toast) => toast.id !== id));
+
+  return (
+    <ToastContext.Provider value={notify}>
+      <ToastPrimitive.Provider swipeDirection="down" duration={5000}>
+        {children}
+        {toasts.map((t) => {
+          const variant = t.variant ?? 'info';
+          const Icon = icons[variant];
+          return (
+            <ToastPrimitive.Root
+              key={t.id}
+              open={t.open}
+              type={variant === 'danger' ? 'foreground' : 'background'}
+              onOpenChange={(open) => (open ? undefined : close(t.id))}
+              onAnimationEnd={() => (!t.open ? remove(t.id) : undefined)}
+              className="flex items-start gap-3 rounded-md border border-divider bg-raised p-4 text-foreground shadow-2xl data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-4 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[swipe=end]:animate-out"
+            >
+              <Icon className={cn('mt-0.5 size-5 shrink-0', iconColor[variant])} aria-hidden />
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <ToastPrimitive.Title className="font-semibold">{t.title}</ToastPrimitive.Title>
+                {t.description && (
+                  <ToastPrimitive.Description className="text-[0.9375rem] text-muted-foreground">
+                    {t.description}
+                  </ToastPrimitive.Description>
+                )}
+              </div>
+              <ToastPrimitive.Close
+                aria-label="Dismiss notification"
+                className="-mt-2 -mr-2 inline-flex size-(--control-min-height) shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
+              >
+                <XIcon className="size-5" aria-hidden />
+              </ToastPrimitive.Close>
+            </ToastPrimitive.Root>
+          );
+        })}
+        <ToastPrimitive.Viewport
+          label="Notifications ({hotkey})"
+          className="fixed inset-x-2 bottom-2 z-[100] flex flex-col gap-2 outline-none sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96"
+        />
+      </ToastPrimitive.Provider>
+    </ToastContext.Provider>
+  );
+};
+
+const useToast = (): ((toast: ToastInput) => void) => {
+  const notify = React.useContext(ToastContext);
+  if (!notify) throw new Error('useToast must be used inside <ToastProvider>');
+  return notify;
+};
+
+export { ToastProvider, useToast };

@@ -1,0 +1,45 @@
+/* Nithly — semantic design tokens. Dark is the default. */
+:root {
+  color-scheme: dark;
+  --brand: #6355e7;
+  --accent: #2dd4bf;
+  --primary: #6355e7;
+  --primary-foreground: #ffffff;
+  --accent-foreground: #101828;
+  --radius: 10px;
+  --control-min-height: 44px;
+  --background: #0c111d;
+  --surface: #101828;
+  --raised: #1d2939;
+  --foreground: #f2f4f7;
+  --muted-foreground: #98a2b3;
+  --divider: #1d2939;
+  --input-border: #7c879a;
+  --link: #8f85f2;
+  --ring: #8f85f2;
+  --success: #2dd4bf;
+  --danger: #fda29b;
+  --primary-hover: #5142d1;
+  --primary-border: #8f85f2;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --background: #f8f9fc;
+  --surface: #ffffff;
+  --raised: #ffffff;
+  --foreground: #101828;
+  --muted-foreground: #667085;
+  --divider: #e4e7ec;
+  --input-border: #667085;
+  --link: #6355e7;
+  --ring: #6355e7;
+  --success: #0f766e;
+  --danger: #b42318;
+  --primary-hover: #5142d1;
+  --primary-border: #6355e7;
+}
+/* Use a 2px offset so focus rings contrast with the adjacent surface. */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
