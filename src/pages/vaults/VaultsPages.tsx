@@ -3,6 +3,7 @@ import {
   ArrowLeftIcon,
   ChevronRightIcon,
   EllipsisIcon,
+  FileUpIcon,
   PencilIcon,
   PlusIcon,
   SearchIcon,
@@ -66,10 +67,18 @@ export const VaultsPage = () => {
         title="Vaults"
         description="Group your items. Share a vault to share everything in it."
         action={
-          <Button onClick={() => setCreating(true)}>
-            <PlusIcon aria-hidden />
-            New vault
-          </Button>
+          <div className="flex flex-wrap gap-3">
+            <Button asChild variant="secondary">
+              <Link to="/import">
+                <FileUpIcon aria-hidden />
+                Import
+              </Link>
+            </Button>
+            <Button onClick={() => setCreating(true)}>
+              <PlusIcon aria-hidden />
+              New vault
+            </Button>
+          </div>
         }
       />
 
@@ -170,6 +179,7 @@ const VaultMenu = ({
   onRename: () => void;
   onDelete: () => void;
 }) => {
+  const navigate = useNavigate();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -183,6 +193,10 @@ const VaultMenu = ({
         <DropdownMenuItem onSelect={onRename}>
           <PencilIcon aria-hidden />
           Rename vault
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => navigate('/import', { state: { vaultId: vault.id } })}>
+          <FileUpIcon aria-hidden />
+          Import into this vault
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={onDelete}>

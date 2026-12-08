@@ -89,40 +89,42 @@ export const ItemPage = () => {
       />
 
       <div className="flex flex-col gap-4">
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <h2>{item.kind === 'single' ? 'Value' : 'Fields'}</h2>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <dl className="flex flex-col">
-              {item.fields.map((field) => (
-                <div
-                  key={field.id}
-                  className="flex flex-col gap-1 border-t border-divider py-3 first:border-t-0 first:pt-0 last:pb-0"
-                >
-                  <dt
-                    className={
-                      item.kind === 'single'
-                        ? 'font-mono text-sm text-muted-foreground'
-                        : 'text-sm text-muted-foreground'
-                    }
+        {item.fields.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                <h2>{item.kind === 'single' ? 'Value' : 'Fields'}</h2>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <dl className="flex flex-col">
+                {item.fields.map((field) => (
+                  <div
+                    key={field.id}
+                    className="flex flex-col gap-1 border-t border-divider py-3 first:border-t-0 first:pt-0 last:pb-0"
                   >
-                    {field.label}
-                  </dt>
-                  <dd>
-                    <SecretField label={field.label} value={field.value} masked={field.hidden} />
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <p className="mt-4 text-sm text-muted-foreground">
-              Copied values are cleared from the clipboard after {CLIPBOARD_CLEAR_SECONDS} seconds,
-              where the browser allows it.
-            </p>
-          </CardContent>
-        </Card>
+                    <dt
+                      className={
+                        item.kind === 'single'
+                          ? 'font-mono text-sm text-muted-foreground'
+                          : 'text-sm text-muted-foreground'
+                      }
+                    >
+                      {field.label}
+                    </dt>
+                    <dd>
+                      <SecretField label={field.label} value={field.value} masked={field.hidden} />
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-4 text-sm text-muted-foreground">
+                Copied values are cleared from the clipboard after {CLIPBOARD_CLEAR_SECONDS}{' '}
+                seconds, where the browser allows it.
+              </p>
+            </CardContent>
+          </Card>
+        )}
 
         {item.notes && (
           <Card>

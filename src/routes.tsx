@@ -29,6 +29,7 @@ import { AccountPage } from '@/pages/account/AccountPage';
 import { LockedAccountPage } from '@/pages/account/LockedAccountPage';
 import { OverviewPage } from '@/pages/overview/OverviewPage';
 import { PeoplePage } from '@/pages/people/PeoplePage';
+import { ImportPage } from '@/pages/import/ImportPage';
 import { ItemPage } from '@/pages/vaults/ItemPage';
 import { VaultPage, VaultsPage } from '@/pages/vaults/VaultsPages';
 
@@ -100,6 +101,7 @@ export const routes: RouteObject[] = [
           { path: '/vaults', element: <VaultsPage /> },
           { path: '/vaults/:vaultId', element: <VaultPage /> },
           { path: '/vaults/:vaultId/items/:itemId', element: <ItemPage /> },
+          { path: '/import', element: <ImportPage /> },
           { path: '/people', element: <PeoplePage /> },
           { path: '/account', element: <AccountPage /> },
         ],
