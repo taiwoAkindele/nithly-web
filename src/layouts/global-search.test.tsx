@@ -1,0 +1,192 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { AppProviders } from '@/app-providers';
+import { routes } from '@/routes';
+import { sampleVaults } from '@/sample/workspace';
+import { resetItemsPlaceholder, type VaultItem } from '@/vault/item-service';
+import { searchAllVaults } from '@/vault/vault-data';
+import { resetVaultsPlaceholder } from '@/vault/vault-service';
+import { MAX_SEARCH_RESULTS } from './global-search';
+
+const renderAt = (path: string) => {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  const user = userEvent.setup();
+  render(
+    <AppProviders
+      initialSession={{
+        status: 'unlocked',
+        profile: { name: 'Alex Morgan', email: 'alex@example.com' },
+      }}
+    >
+      <RouterProvider router={router} />
+    </AppProviders>,
+  );
+  return { router, user };
+};
+
+const heading = (name: RegExp | string) => screen.findByRole('heading', { level: 1, name });
+
+const openSearch = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(screen.getByRole('button', { name: /search all vaults/i }));
+  return screen.findByRole('dialog', { name: 'Search all vaults' });
+};
+
+beforeEach(() => {
+  resetVaultsPlaceholder();
+  resetItemsPlaceholder();
+});
+
+/** The palette's search field. */
+const searchField = (dialog: HTMLElement) =>
+  within(dialog).getByRole('combobox', { name: 'Search all vaults' });
+
+describe('search across vaults', () => {
+  it('groups matches by vault and announces how many it found', async () => {
+    const { user } = renderAt('/overview');
+    await heading('Overview');
+    const dialog = await openSearch(user);
+    expect(within(dialog).getByText('Search every vault')).toBeInTheDocument();
+    expect(searchField(dialog)).toHaveFocus();
+
+    await user.type(searchField(dialog), 'home');
+
+    expect(within(dialog).getByRole('group', { name: 'Personal' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('group', { name: 'Family' })).toBeInTheDocument();
+    expect(
+      within(dialog)
+        .getAllByRole('group')
+        .map((group) => group.getAttribute('aria-labelledby')),
+    ).toHaveLength(2);
+    expect(within(dialog).getByRole('option', { name: /home wi-fi/i })).toBeInTheDocument();
+    expect(within(dialog).getByRole('option', { name: /alarm code/i })).toBeInTheDocument();
+    expect(within(dialog).getByRole('status')).toHaveTextContent('2 items in 2 vaults');
+  });
+
+  it('matches keys and field labels, but never values', async () => {
+    const { user } = renderAt('/overview');
+    await heading('Overview');
+    const dialog = await openSearch(user);
+
+    await user.type(searchField(dialog), 'stripe_secret');
+    expect(within(dialog).getByRole('option', { name: /stripe test key/i })).toBeInTheDocument();
+
+    await user.clear(searchField(dialog));
+    await user.type(searchField(dialog), 'sk_test');
+    expect(within(dialog).getByText('No results for “sk_test”')).toBeInTheDocument();
+    expect(within(dialog).getByRole('status')).toHaveTextContent('No items found');
+    expect(dialog.textContent).not.toContain('sk_test_SAMPLE');
+  });
+
+  it('moves through results with the arrow keys and opens one with Enter', async () => {
+    const { router, user } = renderAt('/overview');
+    await heading('Overview');
+    const dialog = await openSearch(user);
+    const field = searchField(dialog);
+    await user.type(field, 'home');
+
+    const [first, second] = within(dialog).getAllByRole('option');
+    if (!first || !second) throw new Error('Expected two results');
+    expect(field).toHaveAttribute('aria-activedescendant', first.id);
+    expect(first).toHaveAttribute('aria-selected', 'true');
+
+    await user.keyboard('{ArrowDown}');
+    expect(field).toHaveAttribute('aria-activedescendant', second.id);
+    await user.keyboard('{ArrowDown}');
+    expect(field).toHaveAttribute('aria-activedescendant', first.id);
+    await user.keyboard('{ArrowUp}');
+    expect(field).toHaveAttribute('aria-activedescendant', second.id);
+
+    await user.keyboard('{Enter}');
+    await heading('Alarm code');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toMatch(/^\/vaults\/[0-9a-f-]+\/items\/[0-9a-f-]+$/);
+  });
+
+  it('opens an item on click, closes, and forgets the search', async () => {
+    const { router, user } = renderAt('/overview');
+    await heading('Overview');
+    let dialog = await openSearch(user);
+    await user.type(searchField(dialog), 'database');
+    await user.click(within(dialog).getByRole('option', { name: /staging database/i }));
+
+    await heading('Staging database');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(router.state.location.pathname).not.toMatch(/database/i);
+    expect(router.state.location.search).toBe('');
+
+    dialog = await openSearch(user);
+    expect(searchField(dialog)).toHaveValue('');
+  });
+
+  it('opens with Ctrl+K, and with / unless you are typing in a field', async () => {
+    const { user } = renderAt(`/vaults/${sampleVaults[2]?.id ?? ''}`);
+    await heading('Work');
+
+    await user.keyboard('{Control>}k{/Control}');
+    expect(await screen.findByRole('dialog', { name: 'Search all vaults' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    const vaultSearch = screen.getByLabelText('Search this vault');
+    await user.type(vaultSearch, 'a/b');
+    expect(vaultSearch).toHaveValue('a/b');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(document.body);
+    await user.keyboard('/');
+    expect(await screen.findByRole('dialog', { name: 'Search all vaults' })).toBeInTheDocument();
+  });
+
+  it('has no accessibility violations with results showing', async () => {
+    const { user } = renderAt('/overview');
+    await heading('Overview');
+    const dialog = await openSearch(user);
+    await user.type(searchField(dialog), 'staging');
+    const results = await axe.run(document.body, {
+      rules: { 'color-contrast': { enabled: false } },
+    });
+    expect(results.violations.map((violation) => violation.id)).toEqual([]);
+  });
+});
+
+describe('searchAllVaults', () => {
+  const vaults = sampleVaults.map((vault) => ({ ...vault }));
+  const manyItems: VaultItem[] = Array.from({ length: 5_000 }, (_, index) => ({
+    id: `item-${index}`,
+    vaultId: vaults[index % vaults.length]?.id ?? '',
+    name: `Service ${index}`,
+    kind: 'group',
+    fields: [
+      { id: `f-${index}-1`, label: 'Username', value: `user${index}`, hidden: false },
+      { id: `f-${index}-2`, label: 'Password', value: `sample-${index}`, hidden: true },
+    ],
+    notes: '',
+    tags: index % 2 === 0 ? ['even'] : ['odd'],
+    updated: 'Today',
+  }));
+
+  it('searches 5,000 items well within the 200 ms target (PRD §05)', () => {
+    const started = performance.now();
+    const { total, shown, groups } = searchAllVaults(
+      vaults,
+      manyItems,
+      'service',
+      MAX_SEARCH_RESULTS,
+    );
+    const elapsed = performance.now() - started;
+
+    expect(total).toBe(5_000);
+    expect(shown).toBe(MAX_SEARCH_RESULTS);
+    expect(groups.flatMap((group) => group.items)).toHaveLength(MAX_SEARCH_RESULTS);
+    expect(elapsed).toBeLessThan(200);
+  });
+
+  it('keeps the vaults’ order and finds nothing for an empty search', () => {
+    const { groups } = searchAllVaults(vaults, manyItems, 'even', 5_000);
+    expect(groups.map((group) => group.vault.name)).toEqual(['Personal', 'Work']);
+    expect(searchAllVaults(vaults, manyItems, '   ', 8).total).toBe(0);
+  });
+});

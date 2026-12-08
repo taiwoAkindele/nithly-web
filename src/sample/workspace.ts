@@ -1,0 +1,52 @@
+/**
+ * SYNTHETIC sample data for the app shell, until vaults, items and the backend
+ * exist. Never real people or credentials.
+ *
+ * Once real data exists, the weak and reused counts are worked out in the
+ * browser from unlocked items and never sent or cached (SEC §02).
+ */
+
+export type SampleVault = {
+  /** Opaque ID, as the API will use (src/api/contracts/ids.ts). Names never go in URLs. */
+  id: string;
+  name: string;
+  sharedWith: number;
+};
+
+export type MemberRole = 'Owner' | 'Admin' | 'Member';
+
+/**
+ * A member's name comes from their own account, and is shown only once they
+ * accept. An invite shows just the email typed, so inviting reveals nothing
+ * about whether an account exists or what it is called (SEC §02, §04).
+ */
+export type SampleMember = {
+  id: string;
+  email: string;
+  role: MemberRole;
+} & ({ invited: false; name: string } | { invited: true });
+
+export const sampleVaults: readonly SampleVault[] = [
+  { id: '3f6c1a52-8d0e-4c1b-9a77-2b6e1f0d4a11', name: 'Personal', sharedWith: 0 },
+  { id: '7b2e9c40-5a13-4f6d-8e21-c4d0a9b37e22', name: 'Family', sharedWith: 3 },
+  { id: 'a91d7e3f-2c64-4b08-b5f1-6e8a2d0c9b33', name: 'Work', sharedWith: 2 },
+  { id: 'd04b8f61-7e25-4a9c-a3d6-9f1c5b2e8d44', name: 'Travel', sharedWith: 0 },
+];
+
+export const sampleMembers: readonly SampleMember[] = [
+  { id: 'm1', name: 'Alex Morgan', email: 'alex@example.com', role: 'Owner', invited: false },
+  { id: 'm2', name: 'Sam Rivera', email: 'sam@example.com', role: 'Admin', invited: false },
+  { id: 'm3', name: 'Jordan Lee', email: 'jordan@example.com', role: 'Member', invited: false },
+  { id: 'm4', email: 'priya@example.com', role: 'Member', invited: true },
+];
+
+/** Weak and reused counts stay samples until they can be worked out from unlocked items. */
+export const sampleStats = { weak: 3, reused: 2 } as const;
+
+export const initialsOf = (name: string): string =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word.charAt(0).toUpperCase())
+    .join('');

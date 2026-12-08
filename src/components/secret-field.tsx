@@ -2,6 +2,7 @@ import * as React from 'react';
 import { CheckIcon, CopyIcon, EyeIcon, EyeOffIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { CLIPBOARD_CLEAR_SECONDS, copyThenClear } from '@/vault/clipboard';
 
 const MASK = '••••••••••••';
 const COPIED_MS = 2000;
@@ -12,17 +13,22 @@ const COPIED_MS = 2000;
  * - Reveal and copy act on this field only, and only on a user action.
  * - Re-masks when the tab is hidden or the component unmounts (PRD §03).
  * - Copy feedback is visible and announced to screen readers. The value is never
- *   put into notifications, logs or the DOM while masked.
+ *   put into notifications, logs or the DOM while masked. The clipboard is
+ *   emptied again after a while, as far as the browser allows.
+ * - `masked={false}` is for values that are not secret, such as a username:
+ *   shown as they are, with Copy only.
  */
 const SecretField = ({
   label,
   value,
   compact = false,
+  masked = true,
   className,
 }: {
   label: string;
   value: string;
   compact?: boolean;
+  masked?: boolean;
   className?: string;
 }) => {
   const [revealed, setRevealed] = React.useState(false);
@@ -45,36 +51,41 @@ const SecretField = ({
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(value);
+      await copyThenClear(value);
       setCopyState('copied');
     } catch {
       setCopyState('failed');
     }
   };
 
+  const shown = revealed || !masked;
+
   return (
     <div className={cn('flex min-w-0 items-center gap-1', className)}>
       <span
         id={valueId}
         className={cn(
-          'min-w-0 flex-1 truncate font-mono text-[0.9375rem]',
-          !revealed && 'tracking-wider text-muted-foreground',
+          'min-w-0 flex-1 truncate text-[0.9375rem]',
+          masked && 'font-mono',
+          !shown && 'tracking-wider text-muted-foreground',
         )}
-        aria-label={revealed ? undefined : `${label}, hidden`}
+        aria-label={shown ? undefined : `${label}, hidden`}
       >
-        {revealed ? value : MASK}
+        {shown ? value : MASK}
       </span>
-      <Button
-        variant="ghost"
-        size={compact ? 'sm' : 'default'}
-        onClick={() => setRevealed((isRevealed) => !isRevealed)}
-        aria-pressed={revealed}
-        aria-label={`${revealed ? 'Hide' : 'Show'} ${label}`}
-        className="px-2.5"
-      >
-        {revealed ? <EyeOffIcon aria-hidden /> : <EyeIcon aria-hidden />}
-        <span aria-hidden>{revealed ? 'Hide' : 'Show'}</span>
-      </Button>
+      {masked && (
+        <Button
+          variant="ghost"
+          size={compact ? 'sm' : 'default'}
+          onClick={() => setRevealed((isRevealed) => !isRevealed)}
+          aria-pressed={revealed}
+          aria-label={`${revealed ? 'Hide' : 'Show'} ${label}`}
+          className="px-2.5"
+        >
+          {revealed ? <EyeOffIcon aria-hidden /> : <EyeIcon aria-hidden />}
+          <span aria-hidden>{revealed ? 'Hide' : 'Show'}</span>
+        </Button>
+      )}
       <Button
         variant="ghost"
         size={compact ? 'sm' : 'default'}
@@ -87,7 +98,7 @@ const SecretField = ({
       </Button>
       <span role="status" className="sr-only">
         {copyState === 'copied'
-          ? `${label} copied`
+          ? `${label} copied. The clipboard clears in ${CLIPBOARD_CLEAR_SECONDS} seconds.`
           : copyState === 'failed'
             ? `Could not copy ${label}`
             : ''}
