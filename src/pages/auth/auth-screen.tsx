@@ -79,7 +79,8 @@ export const AuthScreen = ({
               <h1
                 ref={headingRef}
                 tabIndex={-1}
-                className="text-2xl font-semibold tracking-tight outline-none"
+                data-slot="auth-heading"
+                className="text-2xl font-semibold tracking-tight"
               >
                 {title}
               </h1>

@@ -27,10 +27,7 @@ import {
 import { AppShell } from '@/layouts/app-shell';
 import { AccountPage } from '@/pages/account/AccountPage';
 import { LockedAccountPage } from '@/pages/account/LockedAccountPage';
-import { OverviewPage } from '@/pages/overview/OverviewPage';
 import { PeoplePage } from '@/pages/people/PeoplePage';
-import { ImportPage } from '@/pages/import/ImportPage';
-import { ItemPage } from '@/pages/vaults/ItemPage';
 import { VaultPage, VaultsPage } from '@/pages/vaults/VaultsPages';
 
 /** The design-system reference is a development tool; production builds leave it out. */
@@ -96,12 +93,56 @@ export const routes: RouteObject[] = [
     children: [
       {
         element: <AppShell />,
+        hydrateFallbackElement: (
+          <p role="status" className="p-6 text-muted-foreground">
+            Loading your workspace…
+          </p>
+        ),
         children: [
-          { path: '/overview', element: <OverviewPage /> },
+          {
+            path: '/overview',
+            lazy: async () => ({
+              Component: (await import('@/pages/overview/OverviewPage')).OverviewPage,
+            }),
+          },
+          {
+            path: '/documents',
+            lazy: async () => ({
+              Component: (await import('@/pages/records/RecordPages')).DocumentsPage,
+            }),
+          },
+          {
+            path: '/documents/:recordId',
+            lazy: async () => ({
+              Component: (await import('@/pages/records/RecordPages')).DocumentPage,
+            }),
+          },
+          {
+            path: '/assets',
+            lazy: async () => ({
+              Component: (await import('@/pages/records/RecordPages')).AssetsPage,
+            }),
+          },
+          {
+            path: '/assets/:recordId',
+            lazy: async () => ({
+              Component: (await import('@/pages/records/RecordPages')).AssetPage,
+            }),
+          },
           { path: '/vaults', element: <VaultsPage /> },
           { path: '/vaults/:vaultId', element: <VaultPage /> },
-          { path: '/vaults/:vaultId/items/:itemId', element: <ItemPage /> },
-          { path: '/import', element: <ImportPage /> },
+          {
+            path: '/vaults/:vaultId/items/:itemId',
+            lazy: async () => ({
+              Component: (await import('@/pages/vaults/ItemPage')).ItemPage,
+            }),
+          },
+          {
+            path: '/import',
+            lazy: async () => ({
+              Component: (await import('@/pages/import/ImportPage')).ImportPage,
+            }),
+          },
           { path: '/people', element: <PeoplePage /> },
           { path: '/account', element: <AccountPage /> },
         ],

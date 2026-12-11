@@ -1,9 +1,6 @@
 /**
  * SYNTHETIC sample data for the app shell, until vaults, items and the backend
  * exist. Never real people or credentials.
- *
- * Once real data exists, the weak and reused counts are worked out in the
- * browser from unlocked items and never sent or cached (SEC §02).
  */
 
 export type SampleVault = {
@@ -39,9 +36,6 @@ export const sampleMembers: readonly SampleMember[] = [
   { id: 'm3', name: 'Jordan Lee', email: 'jordan@example.com', role: 'Member', invited: false },
   { id: 'm4', email: 'priya@example.com', role: 'Member', invited: true },
 ];
-
-/** Weak and reused counts stay samples until they can be worked out from unlocked items. */
-export const sampleStats = { weak: 3, reused: 2 } as const;
 
 export const initialsOf = (name: string): string =>
   name

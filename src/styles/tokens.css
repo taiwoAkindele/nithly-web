@@ -43,3 +43,8 @@
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
+
+/* Authentication headings receive focus to announce the screen. */
+[data-slot='auth-heading']:focus-visible {
+  outline: none;
+}

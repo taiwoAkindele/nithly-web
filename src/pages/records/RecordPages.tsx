@@ -1,0 +1,257 @@
+import * as React from 'react';
+import { ArrowLeftIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { Alert } from '@/components/ui/alert';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { useToast } from '@/components/ui/toast';
+import { PageHeader } from '@/layouts/page-header';
+import { useConnectedRecords, useRecordVisit } from '@/records/connected-records';
+import {
+  displayDate,
+  recordKey,
+  recordLabels,
+  recordPath,
+  type LifeRecord,
+  type LifeRecordKind,
+} from '@/records/model';
+import { RecordDialog } from '@/records/record-form';
+import { RecordLinks } from '@/records/record-links';
+import { RecordReminders } from '@/records/record-reminders';
+import { recordErrorMessages, recordService } from '@/records/record-service';
+import { PinRecord, RecordIcon } from '@/records/record-summary';
+
+const listCopy = {
+  document: {
+    title: 'Documents',
+    description: 'Keep track of important documents and where the originals are stored.',
+  },
+  asset: {
+    title: 'Assets',
+    description: 'Organize the things you own and connect them to useful records.',
+  },
+};
+
+const RecordListPage = ({ kind }: { kind: LifeRecordKind }) => {
+  const { catalog, ready, failed } = useConnectedRecords();
+  const { title, description } = listCopy[kind];
+  const navigate = useNavigate();
+  const records = [...catalog.values()].filter(({ ref }) => ref.kind === kind);
+
+  return (
+    <>
+      <PageHeader
+        title={title}
+        description={description}
+        action={
+          <RecordDialog
+            kind={kind}
+            onSaved={(record) => {
+              void navigate(recordPath(record));
+            }}
+            trigger={
+              <Button disabled={!ready}>
+                <PlusIcon aria-hidden /> Add {kind}
+              </Button>
+            }
+          />
+        }
+      />
+      {failed ? (
+        <Alert title={`${title} couldn’t load`} variant="danger" />
+      ) : !ready ? (
+        <p role="status" className="text-muted-foreground">
+          Loading {title.toLowerCase()}…
+        </p>
+      ) : records.length ? (
+        <ul
+          aria-label={title}
+          className="divide-y divide-divider rounded-md border border-divider bg-surface"
+        >
+          {records.map(({ ref, name, vaultName, detail }) => (
+            <li key={recordKey(ref)}>
+              <Link
+                to={recordPath(ref)}
+                className="flex min-h-16 items-center gap-3 rounded-md px-4 py-3 text-foreground no-underline hover:bg-hover"
+              >
+                <RecordIcon kind={kind} />
+                <span className="min-w-0 flex-1">
+                  <span className="block break-words font-semibold">{name}</span>
+                  <span className="block break-words text-sm text-muted-foreground">
+                    {detail === recordLabels[kind] ? vaultName : `${detail} · ${vaultName}`}
+                  </span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="rounded-md border border-divider bg-surface p-5 text-muted-foreground">
+          No {title.toLowerCase()} yet.
+        </p>
+      )}
+    </>
+  );
+};
+
+const DeleteRecord = ({ record }: { record: LifeRecord }) => {
+  const navigate = useNavigate();
+  const notify = useToast();
+  const [open, setOpen] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const remove = async (event: React.MouseEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    const result = await recordService.deleteRecord(record);
+    setBusy(false);
+    if (!result.ok) {
+      notify({
+        title: 'Not deleted',
+        description: recordErrorMessages[result.error],
+        variant: 'danger',
+      });
+      return;
+    }
+    setOpen(false);
+    void navigate(`/${record.kind}s`, { replace: true });
+  };
+  return (
+    <AlertDialog open={open} onOpenChange={setOpen}>
+      <AlertDialogTrigger asChild>
+        <Button variant="secondary">
+          <Trash2Icon aria-hidden /> Delete
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete “{record.name}”?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Its links and reminders will be removed. The other linked records will remain in their
+            vault.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>Keep record</AlertDialogCancel>
+          <AlertDialogAction disabled={busy} onClick={remove}>
+            Delete record
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+};
+
+const RecordPage = ({ kind }: { kind: LifeRecordKind }) => {
+  const { recordId } = useParams();
+  const { data, catalog, ready, failed } = useConnectedRecords();
+  const record = data.records.find(({ kind: type, id }) => type === kind && id === recordId);
+  const summary = record && catalog.get(recordKey(record));
+  useRecordVisit(kind, summary?.ref.id, summary?.ref.vaultId);
+
+  const back = (
+    <Button asChild variant="ghost" className="mb-4 -ml-3 px-3">
+      <Link to={`/${kind}s`}>
+        <ArrowLeftIcon aria-hidden /> {listCopy[kind].title}
+      </Link>
+    </Button>
+  );
+  if (failed || !ready || !record || !summary) {
+    return (
+      <>
+        {back}
+        {failed ? (
+          <Alert title="This record couldn’t load" variant="danger" />
+        ) : !ready ? (
+          <p role="status" className="text-muted-foreground">
+            Loading record…
+          </p>
+        ) : (
+          <PageHeader
+            title="Record not found"
+            description={`Choose another record from ${listCopy[kind].title}.`}
+          />
+        )}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {back}
+      <PageHeader
+        title={record.name}
+        description={`${record.category || recordLabels[kind]} · ${summary.vaultName}`}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <PinRecord source={summary.ref} />
+            <RecordDialog
+              kind={kind}
+              record={record}
+              trigger={
+                <Button variant="secondary">
+                  <PencilIcon aria-hidden /> Edit
+                </Button>
+              }
+            />
+            <DeleteRecord record={record} />
+          </div>
+        }
+      />
+      <div className="grid items-start gap-4">
+        {(kind === 'document' || record.notes) && (
+          <section
+            aria-labelledby="record-details"
+            className="rounded-md border border-divider bg-surface p-4 sm:p-5"
+          >
+            <h2 id="record-details" className="font-semibold">
+              Details
+            </h2>
+            <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+              {kind === 'document' && (
+                <>
+                  <div>
+                    <dt className="text-sm text-muted-foreground">Physical location</dt>
+                    <dd className="mt-1 break-words">{record.location || 'Location not added'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-sm text-muted-foreground">Expiry date</dt>
+                    <dd className="mt-1">
+                      {record.expiresOn ? (
+                        <time dateTime={record.expiresOn}>{displayDate(record.expiresOn)}</time>
+                      ) : (
+                        'No expiry date'
+                      )}
+                    </dd>
+                  </div>
+                </>
+              )}
+              {record.notes && (
+                <div className="sm:col-span-2">
+                  <dt className="text-sm text-muted-foreground">Notes</dt>
+                  <dd className="mt-1 break-words whitespace-pre-wrap">{record.notes}</dd>
+                </div>
+              )}
+            </dl>
+          </section>
+        )}
+        <RecordLinks key={recordKey(record)} source={summary.ref} />
+        <RecordReminders key={`${recordKey(record)}-reminders`} source={summary.ref} />
+      </div>
+    </>
+  );
+};
+
+export const DocumentsPage = () => <RecordListPage kind="document" />;
+export const DocumentPage = () => <RecordPage kind="document" />;
+export const AssetsPage = () => <RecordListPage kind="asset" />;
+export const AssetPage = () => <RecordPage kind="asset" />;

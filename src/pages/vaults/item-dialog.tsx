@@ -198,14 +198,18 @@ const ValueInput = ({
 };
 
 /** The add and edit form, in one step (PRD §03). */
-const ItemForm = ({
+export const ItemForm = ({
   vaultId,
   item,
   close,
+  onSaved,
+  onBack,
 }: {
   vaultId: string;
   item: VaultItem | undefined;
   close: () => void;
+  onSaved?: (item: VaultItem) => void;
+  onBack?: () => void;
 }) => {
   const notify = useToast();
   const { saveItem: save } = useVaultData();
@@ -282,6 +286,7 @@ const ItemForm = ({
       title: item ? `“${result.value.name}” saved` : `“${result.value.name}” added`,
       variant: 'success',
     });
+    onSaved?.(result.value);
     close();
   };
 
@@ -448,11 +453,17 @@ const ItemForm = ({
       </Field>
 
       <DialogFooter>
-        <DialogClose asChild>
-          <Button variant="secondary">Cancel</Button>
-        </DialogClose>
+        {onBack ? (
+          <Button variant="secondary" onClick={onBack} disabled={busy}>
+            Back
+          </Button>
+        ) : (
+          <DialogClose asChild>
+            <Button variant="secondary">Cancel</Button>
+          </DialogClose>
+        )}
         <BusyButton type="submit" busy={busy} busyLabel="Saving…">
-          {item ? 'Save changes' : 'Add item'}
+          {item ? 'Save changes' : onSaved ? 'Create and link' : 'Add item'}
         </BusyButton>
       </DialogFooter>
     </form>

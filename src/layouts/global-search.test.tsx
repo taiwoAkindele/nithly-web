@@ -7,7 +7,7 @@ import { AppProviders } from '@/app-providers';
 import { routes } from '@/routes';
 import { sampleVaults } from '@/sample/workspace';
 import { resetItemsPlaceholder, type VaultItem } from '@/vault/item-service';
-import { searchAllVaults } from '@/vault/vault-data';
+import { recordCatalog, searchRecords } from '@/records/model';
 import { resetVaultsPlaceholder } from '@/vault/vault-service';
 import { MAX_SEARCH_RESULTS } from './global-search';
 
@@ -46,7 +46,7 @@ const searchField = (dialog: HTMLElement) =>
 describe('search across vaults', () => {
   it('groups matches by vault and announces how many it found', async () => {
     const { user } = renderAt('/overview');
-    await heading('Overview');
+    await heading('Life Overview');
     const dialog = await openSearch(user);
     expect(within(dialog).getByText('Search every vault')).toBeInTheDocument();
     expect(searchField(dialog)).toHaveFocus();
@@ -56,7 +56,7 @@ describe('search across vaults', () => {
     expect(within(dialog).getByRole('group', { name: 'Personal' })).toBeInTheDocument();
     expect(within(dialog).getByRole('group', { name: 'Family' })).toBeInTheDocument();
     expect(
-      within(dialog)
+      within(within(dialog).getByRole('listbox'))
         .getAllByRole('group')
         .map((group) => group.getAttribute('aria-labelledby')),
     ).toHaveLength(2);
@@ -67,7 +67,7 @@ describe('search across vaults', () => {
 
   it('matches keys and field labels, but never values', async () => {
     const { user } = renderAt('/overview');
-    await heading('Overview');
+    await heading('Life Overview');
     const dialog = await openSearch(user);
 
     await user.type(searchField(dialog), 'stripe_secret');
@@ -82,7 +82,7 @@ describe('search across vaults', () => {
 
   it('moves through results with the arrow keys and opens one with Enter', async () => {
     const { router, user } = renderAt('/overview');
-    await heading('Overview');
+    await heading('Life Overview');
     const dialog = await openSearch(user);
     const field = searchField(dialog);
     await user.type(field, 'home');
@@ -107,7 +107,7 @@ describe('search across vaults', () => {
 
   it('opens an item on click, closes, and forgets the search', async () => {
     const { router, user } = renderAt('/overview');
-    await heading('Overview');
+    await heading('Life Overview');
     let dialog = await openSearch(user);
     await user.type(searchField(dialog), 'database');
     await user.click(within(dialog).getByRole('option', { name: /staging database/i }));
@@ -142,7 +142,7 @@ describe('search across vaults', () => {
 
   it('has no accessibility violations with results showing', async () => {
     const { user } = renderAt('/overview');
-    await heading('Overview');
+    await heading('Life Overview');
     const dialog = await openSearch(user);
     await user.type(searchField(dialog), 'staging');
     const results = await axe.run(document.body, {
@@ -152,7 +152,7 @@ describe('search across vaults', () => {
   });
 });
 
-describe('searchAllVaults', () => {
+describe('local record catalog search', () => {
   const vaults = sampleVaults.map((vault) => ({ ...vault }));
   const manyItems: VaultItem[] = Array.from({ length: 5_000 }, (_, index) => ({
     id: `item-${index}`,
@@ -170,9 +170,9 @@ describe('searchAllVaults', () => {
 
   it('searches 5,000 items well within the 200 ms target (PRD §05)', () => {
     const started = performance.now();
-    const { total, shown, groups } = searchAllVaults(
+    const { total, shown, groups } = searchRecords(
+      recordCatalog(vaults, manyItems, []),
       vaults,
-      manyItems,
       'service',
       MAX_SEARCH_RESULTS,
     );
@@ -180,13 +180,14 @@ describe('searchAllVaults', () => {
 
     expect(total).toBe(5_000);
     expect(shown).toBe(MAX_SEARCH_RESULTS);
-    expect(groups.flatMap((group) => group.items)).toHaveLength(MAX_SEARCH_RESULTS);
+    expect(groups.flatMap((group) => group.records)).toHaveLength(MAX_SEARCH_RESULTS);
     expect(elapsed).toBeLessThan(200);
   });
 
   it('keeps the vaults’ order and finds nothing for an empty search', () => {
-    const { groups } = searchAllVaults(vaults, manyItems, 'even', 5_000);
+    const catalog = recordCatalog(vaults, manyItems, []);
+    const { groups } = searchRecords(catalog, vaults, 'even', 5_000);
     expect(groups.map((group) => group.vault.name)).toEqual(['Personal', 'Work']);
-    expect(searchAllVaults(vaults, manyItems, '   ', 8).total).toBe(0);
+    expect(searchRecords(catalog, vaults, '   ', 8).total).toBe(0);
   });
 });

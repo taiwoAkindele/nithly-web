@@ -30,6 +30,8 @@ const succeed = <T>(value: T): VaultResult<T> => ({ ok: true, value });
 const fail = (error: VaultError): VaultResult<never> => ({ ok: false, error });
 
 export const vaultService = {
+  hasVault: (id: string) => vaults.some((vault) => vault.id === id),
+
   listVaults: async (): Promise<VaultResult<Vault[]>> =>
     succeed(vaults.map((vault) => ({ ...vault }))),
 

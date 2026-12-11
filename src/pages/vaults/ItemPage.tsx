@@ -7,6 +7,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { SecretField } from '@/components/secret-field';
 import { PageHeader } from '@/layouts/page-header';
+import { useRecordVisit } from '@/records/connected-records';
+import { credentialRef, recordKey } from '@/records/model';
+import { RecordLinks } from '@/records/record-links';
+import { RecordReminders } from '@/records/record-reminders';
+import { PinRecord } from '@/records/record-summary';
 import { CLIPBOARD_CLEAR_SECONDS } from '@/vault/clipboard';
 import { useVaultData } from '@/vault/vault-data';
 import { DeleteItemDialog } from './delete-item';
@@ -37,6 +42,8 @@ export const ItemPage = () => {
   const [editOpen, setEditOpen] = React.useState(false);
   const [moveOpen, setMoveOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const item = items?.find((candidate) => candidate.id === itemId && candidate.vaultId === vaultId);
+  useRecordVisit('credential', item?.id, item?.vaultId);
 
   if (failed || !vaults || !items) {
     return (
@@ -50,8 +57,6 @@ export const ItemPage = () => {
   const vault = vaults.find((candidate) => candidate.id === vaultId);
   if (!vault) return <VaultNotFound />;
 
-  const item = items.find((candidate) => candidate.id === itemId && candidate.vaultId === vault.id);
-
   if (!item) {
     return (
       <>
@@ -63,6 +68,7 @@ export const ItemPage = () => {
       </>
     );
   }
+  const source = credentialRef(item);
 
   return (
     <>
@@ -72,6 +78,7 @@ export const ItemPage = () => {
         description={`In ${vault.name} · updated ${item.updated.toLocaleLowerCase()}`}
         action={
           <div className="flex flex-wrap gap-3">
+            <PinRecord source={source} />
             <Button variant="secondary" onClick={() => setEditOpen(true)}>
               <PencilIcon aria-hidden />
               Edit
@@ -153,6 +160,8 @@ export const ItemPage = () => {
             </ul>
           </section>
         )}
+        <RecordLinks key={recordKey(source)} source={source} />
+        <RecordReminders key={`${recordKey(source)}-reminders`} source={source} />
       </div>
 
       <ItemDialog vaultId={vault.id} item={item} open={editOpen} onOpenChange={setEditOpen} />

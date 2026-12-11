@@ -1,6 +1,6 @@
 # nithly-web
 
-Web frontend for Nithly, a password and credentials manager with client-side encryption. The backend API lives in a separate repository.
+Web frontend for the Nithly Digital Life Vault. The frontend currently uses synthetic data. The backend API will be built and integrated after the frontend workflows.
 
 > **Pre-R0 scaffold.** No cryptography is implemented yet, and only synthetic data may be used until security sign-off (see [SEC §07](docs/SEC.md)).
 
@@ -9,6 +9,7 @@ Web frontend for Nithly, a password and credentials manager with client-side enc
 - [Product Requirements (PRD)](docs/PRD.md)
 - [System Architecture (SAD)](docs/SAD.md)
 - [Security Architecture and Threat Model (SEC)](docs/SEC.md) — wins any conflict with the others
+- [Product implementation plan](docs/IMPLEMENTATION-PLAN.md)
 
 ## Stack
 

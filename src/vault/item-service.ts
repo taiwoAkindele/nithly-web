@@ -150,6 +150,8 @@ const copyOf = (item: VaultItem): VaultItem => ({
 });
 
 export const itemService = {
+  vaultForItem: (id: string) => items.find((item) => item.id === id)?.vaultId,
+
   listItems: async (): Promise<ItemResult<VaultItem[]>> => succeed(items.map(copyOf)),
 
   saveItem: async (draft: ItemDraft): Promise<ItemResult<VaultItem>> => {

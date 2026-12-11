@@ -1,0 +1,45 @@
+import * as React from 'react';
+import { useVaultData } from '@/vault/vault-data';
+import { recordCatalog, type RecordKind } from './model';
+import { recordService } from './record-service';
+
+type ConnectedRecords = {
+  data: ReturnType<typeof recordService.snapshot>;
+  catalog: ReturnType<typeof recordCatalog>;
+  ready: boolean;
+  failed: boolean;
+};
+
+const RecordContext = React.createContext<ConnectedRecords | null>(null);
+
+/** The catalog exists only inside the unlocked shell. Lock unmounts the catalog and search UI. */
+export const ConnectedRecordsProvider = ({ children }: { children: React.ReactNode }) => {
+  const { vaults, items, failed } = useVaultData();
+  const data = React.useSyncExternalStore(recordService.subscribe, recordService.snapshot);
+  const catalog = React.useMemo(
+    () => recordCatalog(vaults ?? [], items ?? [], data.records),
+    [vaults, items, data.records],
+  );
+
+  return (
+    <RecordContext.Provider value={{ data, catalog, failed, ready: !!vaults && !!items }}>
+      {children}
+    </RecordContext.Provider>
+  );
+};
+
+export const useConnectedRecords = () => {
+  const context = React.useContext(RecordContext);
+  if (!context) throw new Error('useConnectedRecords needs the unlocked record provider');
+  return context;
+};
+
+export const useRecordVisit = (
+  kind: RecordKind,
+  id: string | undefined,
+  vaultId: string | undefined,
+) => {
+  React.useEffect(() => {
+    if (id && vaultId) recordService.visit({ kind, id, vaultId });
+  }, [kind, id, vaultId]);
+};
