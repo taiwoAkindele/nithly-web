@@ -23,12 +23,14 @@ const SecretField = ({
   value,
   compact = false,
   masked = true,
+  multiline = false,
   className,
 }: {
   label: string;
   value: string;
   compact?: boolean;
   masked?: boolean;
+  multiline?: boolean;
   className?: string;
 }) => {
   const [revealed, setRevealed] = React.useState(false);
@@ -61,12 +63,17 @@ const SecretField = ({
   const shown = revealed || !masked;
 
   return (
-    <div className={cn('flex min-w-0 items-center gap-1', className)}>
+    <div
+      className={cn('flex min-w-0 items-center gap-1', multiline && 'flex-wrap gap-2', className)}
+    >
       <span
         id={valueId}
         className={cn(
-          'min-w-0 flex-1 truncate text-[0.9375rem]',
-          masked && 'font-mono',
+          'min-w-0 text-[0.9375rem]',
+          multiline
+            ? 'min-h-20 basis-full rounded-md bg-background p-4 break-words whitespace-pre-wrap'
+            : 'flex-1 truncate',
+          masked && (!multiline || !shown) && 'font-mono',
           !shown && 'tracking-wider text-muted-foreground',
         )}
         aria-label={shown ? undefined : `${label}, hidden`}

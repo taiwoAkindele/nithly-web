@@ -130,6 +130,18 @@ export const routes: RouteObject[] = [
             }),
           },
           { path: '/vaults', element: <VaultsPage /> },
+          {
+            path: '/passwords',
+            lazy: async () => ({
+              Component: (await import('@/pages/vaults/PasswordsPage')).PasswordsPage,
+            }),
+          },
+          {
+            path: '/passwords/review',
+            lazy: async () => ({
+              Component: (await import('@/pages/vaults/PasswordsPage')).PasswordReviewPage,
+            }),
+          },
           { path: '/vaults/:vaultId', element: <VaultPage /> },
           {
             path: '/vaults/:vaultId/items/:itemId',

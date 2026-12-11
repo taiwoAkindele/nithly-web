@@ -10,6 +10,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -18,7 +19,14 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/toast';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import type { ItemError, ItemField, ItemKind, VaultItem } from '@/vault/item-service';
+import { parseTags } from '@/records/model';
+import type {
+  CredentialTemplate,
+  ItemError,
+  ItemField,
+  ItemKind,
+  VaultItem,
+} from '@/vault/item-service';
 import { useVaultData } from '@/vault/vault-data';
 import {
   ALL_CHARACTER_SETS,
@@ -45,28 +53,38 @@ const characterSetLabels: Record<CharacterSet, string> = {
 const isCharacterSet = (value: string): value is CharacterSet =>
   ALL_CHARACTER_SETS.some((set) => set === value);
 
-const newField = (label = '', hidden = true): ItemField => ({
+const newField = (label = '', hidden = true, role?: ItemField['role']): ItemField => ({
   id: crypto.randomUUID(),
   label,
   value: '',
   hidden,
+  ...(role ? { role } : {}),
 });
 
 const templateFields = (kind: ItemKind): ItemField[] =>
   kind === 'single' ? [newField()] : [newField('Username', false), newField('Password')];
 
-const parseTags = (text: string): string[] => {
-  const seen = new Set<string>();
-  return text
-    .split(',')
-    .map((tag) => tag.trim())
-    .filter((tag) => {
-      const key = tag.toLocaleLowerCase();
-      if (!tag || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+const templates: Record<CredentialTemplate, { label: string; fields: () => ItemField[] }> = {
+  account: {
+    label: 'Account login',
+    fields: () => [
+      newField('Username', false),
+      newField('Password', true, 'password'),
+      newField('Website', false),
+    ],
+  },
+  wifi: {
+    label: 'Wi-Fi',
+    fields: () => [newField('Network', false), newField('Password', true, 'password')],
+  },
+  'api-key': { label: 'API key', fields: () => [newField('API key')] },
+  token: { label: 'Access token', fields: () => [newField('Access token')] },
+  licence: { label: 'Software licence', fields: () => [newField('Licence key')] },
+  'recovery-code': { label: 'Recovery code', fields: () => [newField('Recovery code')] },
+  'secure-note': { label: 'Secure note', fields: () => [] },
 };
+
+const isTemplate = (value: string): value is CredentialTemplate => Object.hasOwn(templates, value);
 
 /**
  * Makes a password on this device and fills it into the field it was opened
@@ -133,7 +151,7 @@ const PasswordGenerator = ({ onGenerate }: { onGenerate: (password: string) => v
           {filled === 0 ? 'Fill in a new password' : 'Make another'}
         </Button>
         <span role="status" className="text-sm text-muted-foreground">
-          {filled > 0 && 'New password filled in. It’s masked; use Show to see it.'}
+          {filled > 0 && 'New password filled in. Change it on the external service before saving.'}
         </span>
       </div>
     </div>
@@ -147,12 +165,14 @@ const ValueInput = ({
   generatorLabel,
   errors,
   onChange,
+  showClassification = true,
 }: {
   field: ItemField;
   valueLabel: React.ReactNode;
   generatorLabel: string;
   errors: FieldErrors;
   onChange: (changes: Partial<ItemField>) => void;
+  showClassification?: boolean;
 }) => {
   const [generatorOpen, setGeneratorOpen] = React.useState(false);
 
@@ -176,6 +196,20 @@ const ValueInput = ({
           )
         }
       </Field>
+      {showClassification && (
+        <label className="flex min-h-10 items-center gap-2 text-sm text-muted-foreground">
+          <input
+            type="checkbox"
+            aria-label={`Include ${field.label || 'this value'} in password review`}
+            checked={field.role === 'password'}
+            onChange={(event) =>
+              onChange(event.target.checked ? { role: 'password', hidden: true } : { role: 'text' })
+            }
+            className="size-4 accent-primary"
+          />
+          Include in password review
+        </label>
+      )}
       {field.hidden && (
         <>
           <Button
@@ -204,21 +238,40 @@ export const ItemForm = ({
   close,
   onSaved,
   onBack,
+  initialTemplate,
 }: {
   vaultId: string;
   item: VaultItem | undefined;
   close: () => void;
   onSaved?: (item: VaultItem) => void;
   onBack?: () => void;
+  initialTemplate?: CredentialTemplate;
 }) => {
   const notify = useToast();
   const { saveItem: save } = useVaultData();
   const formRef = React.useRef<HTMLFormElement>(null);
   const [name, setName] = React.useState(item?.name ?? '');
-  const [kind, setKind] = React.useState<ItemKind>(item?.kind ?? 'single');
-  const [fields, setFields] = React.useState<ItemField[]>(
-    () => item?.fields.map((field) => ({ ...field })) ?? templateFields('single'),
+  const [template, setTemplate] = React.useState(item?.template ?? initialTemplate);
+  const [customizing, setCustomizing] = React.useState(false);
+  const [kind, setKind] = React.useState<ItemKind>(
+    item?.kind ?? (initialTemplate ? 'group' : 'single'),
   );
+  const [fields, setFields] = React.useState<ItemField[]>(() => {
+    const stored = item?.fields.map((field) => ({ ...field }));
+    const preset = item?.template ?? initialTemplate;
+    if (!preset) return stored ?? templateFields('single');
+    const existing = stored ?? [];
+    const labels = new Set(existing.map(({ label }) => label.toLocaleLowerCase()));
+    const emptySlots = templates[preset]
+      .fields()
+      .filter(({ label }) => !labels.has(label.toLocaleLowerCase()));
+    return [...existing, ...emptySlots];
+  });
+  const secureNote = template === 'secure-note';
+  const compactTemplate = !!template && !customizing;
+  const [noteBody, setNoteBody] = React.useState(item?.noteBody ?? '');
+  const [showNote, setShowNote] = React.useState(!item?.noteBody);
+  const [category, setCategory] = React.useState(item?.category ?? '');
   const [notes, setNotes] = React.useState(item?.notes ?? '');
   const [tags, setTags] = React.useState(item?.tags.join(', ') ?? '');
   const [errors, setErrors] = React.useState<FieldErrors>({});
@@ -234,18 +287,32 @@ export const ItemForm = ({
     setErrors({});
   };
 
+  const chooseTemplate = (value: string) => {
+    const selected = isTemplate(value) ? value : undefined;
+    setTemplate(selected);
+    setCustomizing(false);
+    setKind(selected ? 'group' : 'single');
+    setFields(selected ? templates[selected].fields() : templateFields('single'));
+    setErrors({});
+  };
+
   const changeField = (id: string, changes: Partial<ItemField>) => {
     setFields((current) =>
       current.map((field) => (field.id === id ? { ...field, ...changes } : field)),
     );
   };
 
+  const fieldsToSave = secureNote
+    ? []
+    : template
+      ? fields.filter(({ value }) => value.length > 0)
+      : fields;
   const validate = (): FieldErrors => {
     const found: FieldErrors = {};
     if (!name.trim()) found['name'] = 'Give the item a name.';
 
     const seen = new Set<string>();
-    for (const field of fields) {
+    for (const field of fieldsToSave) {
       const label = field.label.trim();
       const key = label.toLocaleLowerCase();
       if (!label) {
@@ -272,7 +339,14 @@ export const ItemForm = ({
       vaultId,
       name: name.trim(),
       kind,
-      fields: fields.map((field) => ({ ...field, label: field.label.trim() })),
+      fields: fieldsToSave.map((field) => ({
+        ...field,
+        label: field.label.trim(),
+        hidden: field.role === 'password' || field.hidden,
+      })),
+      ...(template ? { template } : {}),
+      ...(secureNote ? { noteBody } : {}),
+      category: category.trim(),
       notes: notes.trim(),
       tags: parseTags(tags),
     });
@@ -313,7 +387,28 @@ export const ItemForm = ({
         )}
       </Field>
 
-      {!item && (
+      {!item && !initialTemplate && (
+        <Field label="Template (optional)">
+          {(control) => (
+            <select
+              {...control}
+              value={template ?? ''}
+              disabled={fields.some(({ value }) => !!value) || !!noteBody}
+              onChange={(event) => chooseTemplate(event.target.value)}
+              className="min-h-11 rounded-md border border-input bg-surface px-3"
+            >
+              <option value="">Custom credential</option>
+              {Object.entries(templates).map(([id, { label }]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
+
+      {!item && !template && (
         <div className="flex flex-col gap-2">
           <Label id={kindLabelId} asChild>
             <span>Type</span>
@@ -330,7 +425,26 @@ export const ItemForm = ({
         </div>
       )}
 
-      {kind === 'single' ? (
+      {secureNote ? (
+        showNote ? (
+          <Field label="Note content (optional)">
+            {(control) => (
+              <Textarea
+                {...control}
+                autoComplete="off"
+                spellCheck={false}
+                rows={7}
+                value={noteBody}
+                onChange={(event) => setNoteBody(event.target.value)}
+              />
+            )}
+          </Field>
+        ) : (
+          <Button className="w-fit" variant="secondary" onClick={() => setShowNote(true)}>
+            <EyeIcon aria-hidden /> Reveal note to edit
+          </Button>
+        )
+      ) : kind === 'single' ? (
         fields.slice(0, 1).map((field) => (
           <div key={field.id} className="flex flex-col gap-5">
             <Field label="Key" hint="e.g. API_KEY" error={errors[`label-${field.id}`]}>
@@ -364,79 +478,110 @@ export const ItemForm = ({
                 key={field.id}
                 className="flex flex-col gap-3 rounded-md border border-divider p-4"
               >
-                <Field
-                  label={
-                    <>
-                      <span className="sr-only">Field {number} </span>Label
-                    </>
-                  }
-                  error={errors[`label-${field.id}`]}
-                >
-                  {(control) => (
-                    <Input
-                      value={field.label}
-                      autoComplete="off"
-                      onChange={(event) => changeField(field.id, { label: event.target.value })}
-                      {...control}
-                    />
-                  )}
-                </Field>
+                {!compactTemplate && (
+                  <Field
+                    label={
+                      <>
+                        <span className="sr-only">Field {number} </span>Label
+                      </>
+                    }
+                    error={errors[`label-${field.id}`]}
+                  >
+                    {(control) => (
+                      <Input
+                        value={field.label}
+                        autoComplete="off"
+                        onChange={(event) => changeField(field.id, { label: event.target.value })}
+                        {...control}
+                      />
+                    )}
+                  </Field>
+                )}
                 <ValueInput
                   field={field}
                   valueLabel={
-                    <>
-                      <span className="sr-only">Field {number} </span>Value
-                    </>
+                    compactTemplate ? (
+                      `${field.label} (optional)`
+                    ) : (
+                      <>
+                        <span className="sr-only">Field {number} </span>Value
+                      </>
+                    )
                   }
                   generatorLabel={`Generate field ${number} value`}
                   errors={errors}
                   onChange={(changes) => changeField(field.id, changes)}
+                  showClassification={!compactTemplate}
                 />
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="-ml-3"
-                    aria-pressed={field.hidden}
-                    aria-label={`Mask field ${number} value`}
-                    onClick={() => changeField(field.id, { hidden: !field.hidden })}
-                  >
-                    {field.hidden ? <EyeOffIcon aria-hidden /> : <EyeIcon aria-hidden />}
-                    <span aria-hidden>{field.hidden ? 'Masked' : 'Not masked'}</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Remove field ${number}`}
-                    disabled={fields.length === 1}
-                    onClick={() =>
-                      setFields((current) => current.filter((other) => other.id !== field.id))
-                    }
-                  >
-                    <Trash2Icon aria-hidden />
-                    <span aria-hidden>Remove</span>
-                  </Button>
-                </div>
+                {!compactTemplate && (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="-ml-3"
+                      aria-pressed={field.hidden}
+                      aria-label={`Mask field ${number} value`}
+                      disabled={field.role === 'password'}
+                      onClick={() => changeField(field.id, { hidden: !field.hidden })}
+                    >
+                      {field.hidden ? <EyeOffIcon aria-hidden /> : <EyeIcon aria-hidden />}
+                      <span aria-hidden>{field.hidden ? 'Masked' : 'Not masked'}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Remove field ${number}`}
+                      disabled={fields.length === 1}
+                      onClick={() =>
+                        setFields((current) => current.filter((other) => other.id !== field.id))
+                      }
+                    >
+                      <Trash2Icon aria-hidden />
+                      <span aria-hidden>Remove</span>
+                    </Button>
+                  </div>
+                )}
               </div>
             );
           })}
-          <Button
-            type="button"
-            variant="secondary"
-            className="w-fit"
-            onClick={() => setFields((current) => [...current, newField()])}
-          >
-            <PlusIcon aria-hidden />
-            Add field
-          </Button>
+          {compactTemplate ? (
+            <Button variant="secondary" className="w-fit" onClick={() => setCustomizing(true)}>
+              Customize fields
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="secondary"
+              className="w-fit"
+              onClick={() => setFields((current) => [...current, newField()])}
+            >
+              <PlusIcon aria-hidden />
+              Add field
+            </Button>
+          )}
         </fieldset>
       )}
 
-      <Field label="Notes" hint="Optional. Encrypted like the values.">
+      {!secureNote && (
+        <Field label="Notes" hint="Optional.">
+          {(control) => (
+            <Textarea
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              {...control}
+            />
+          )}
+        </Field>
+      )}
+      <Field label="Category (optional)">
         {(control) => (
-          <Textarea value={notes} onChange={(event) => setNotes(event.target.value)} {...control} />
+          <Input
+            {...control}
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+          />
         )}
       </Field>
 
@@ -451,6 +596,12 @@ export const ItemForm = ({
           />
         )}
       </Field>
+      {fields.some(({ role }) => role === 'password') && (
+        <p className="text-sm text-muted-foreground">
+          Update the password on the external service, then save the new value here. Generating or
+          saving a password in Nithly only updates this record.
+        </p>
+      )}
 
       <DialogFooter>
         {onBack ? (
@@ -463,7 +614,13 @@ export const ItemForm = ({
           </DialogClose>
         )}
         <BusyButton type="submit" busy={busy} busyLabel="Saving…">
-          {item ? 'Save changes' : onSaved ? 'Create and link' : 'Add item'}
+          {item
+            ? 'Save changes'
+            : onBack
+              ? 'Create and link'
+              : secureNote
+                ? 'Add secure note'
+                : 'Add item'}
         </BusyButton>
       </DialogFooter>
     </form>
@@ -488,10 +645,65 @@ export const ItemDialog = ({
         <DialogHeader>
           <DialogTitle>{item ? `Edit “${item.name}”` : 'Add item'}</DialogTitle>
           <DialogDescription>
-            Everything you enter here is encrypted on this device before it’s saved.
+            Use sample information. Edits stay in this demo until you refresh.
           </DialogDescription>
         </DialogHeader>
         {open && <ItemForm vaultId={vaultId} item={item} close={() => onOpenChange(false)} />}
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+export const CreateCredential = ({
+  trigger,
+  initialTemplate,
+  onSaved,
+}: {
+  trigger: React.ReactElement;
+  initialTemplate?: CredentialTemplate;
+  onSaved: (item: VaultItem) => void;
+}) => {
+  const { vaults } = useVaultData();
+  const [open, setOpen] = React.useState(false);
+  const [selected, setSelected] = React.useState('');
+  const vaultId = vaults?.find(({ id }) => id === selected)?.id ?? vaults?.[0]?.id;
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            {initialTemplate === 'secure-note' ? 'Add secure note' : 'Add credential'}
+          </DialogTitle>
+          <DialogDescription>Choose where to keep this record.</DialogDescription>
+        </DialogHeader>
+        {open && vaultId && (
+          <>
+            <Field label="Vault">
+              {(control) => (
+                <select
+                  {...control}
+                  value={vaultId}
+                  onChange={(event) => setSelected(event.target.value)}
+                  className="min-h-11 rounded-md border border-input bg-surface px-3"
+                >
+                  {vaults?.map(({ id, name }) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            <ItemForm
+              vaultId={vaultId}
+              item={undefined}
+              {...(initialTemplate ? { initialTemplate } : {})}
+              onSaved={onSaved}
+              close={() => setOpen(false)}
+            />
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

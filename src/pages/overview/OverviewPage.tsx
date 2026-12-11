@@ -6,6 +6,8 @@ import {
   PackagePlusIcon,
   PinIcon,
   HistoryIcon,
+  KeyRoundIcon,
+  NotebookPenIcon,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { useProfile } from '@/auth/session';
@@ -13,9 +15,11 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { GlobalSearch } from '@/layouts/global-search';
 import { PageHeader } from '@/layouts/page-header';
+import { CreateCredential } from '@/pages/vaults/item-dialog';
 import { useConnectedRecords } from '@/records/connected-records';
 import {
   calendarDate,
+  credentialRef,
   displayDate,
   recordEvents,
   recordKey,
@@ -141,7 +145,7 @@ const useToday = () => {
 export const OverviewPage = () => {
   const { name } = useProfile();
   const navigate = useNavigate();
-  const { data, catalog, ready, failed } = useConnectedRecords();
+  const { data, catalog, ready, failed, passwordFindings } = useConnectedRecords();
   const today = useToday();
   const events = recordEvents(data.records, data.reminders, catalog);
   const pinned = data.pinned
@@ -178,6 +182,27 @@ export const OverviewPage = () => {
                 </Button>
               }
             />
+            <CreateCredential
+              onSaved={(item) => {
+                void navigate(recordPath(credentialRef(item)));
+              }}
+              trigger={
+                <Button variant="secondary" disabled={!ready}>
+                  <KeyRoundIcon aria-hidden /> Add credential
+                </Button>
+              }
+            />
+            <CreateCredential
+              initialTemplate="secure-note"
+              onSaved={(item) => {
+                void navigate(recordPath(credentialRef(item)));
+              }}
+              trigger={
+                <Button variant="secondary" disabled={!ready}>
+                  <NotebookPenIcon aria-hidden /> Add secure note
+                </Button>
+              }
+            />
             <RecordDialog
               kind="asset"
               onSaved={(record) => {
@@ -200,6 +225,23 @@ export const OverviewPage = () => {
           </p>
         ) : (
           <>
+            {passwordFindings.length > 0 && (
+              <section
+                aria-label="Password health"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-divider bg-surface p-4 sm:p-5"
+              >
+                <div>
+                  <h2 className="font-semibold">Password health</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {passwordFindings.length}{' '}
+                    {passwordFindings.length === 1 ? 'credential' : 'credentials'} to review
+                  </p>
+                </div>
+                <Button asChild variant="secondary">
+                  <Link to="/passwords/review">Review passwords</Link>
+                </Button>
+              </section>
+            )}
             <div className="grid items-start gap-4 md:grid-cols-2">
               <EventSection
                 id="home-attention"

@@ -13,7 +13,13 @@ import {
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { recordLabels, type LifeRecord, type LifeRecordKind, type RecordRef } from './model';
+import {
+  parseTags,
+  recordLabels,
+  type LifeRecord,
+  type LifeRecordKind,
+  type RecordRef,
+} from './model';
 import { recordErrorMessages, recordService } from './record-service';
 import { useVaultData } from '@/vault/vault-data';
 
@@ -27,6 +33,19 @@ type RecordFormProps = {
 
 const valueOf = (form: FormData, field: string) => String(form.get(field) ?? '').trim();
 
+const categories = {
+  document: [
+    'Identification',
+    'Education',
+    'Insurance',
+    'Property',
+    'Transport',
+    'Financial',
+    'Receipts and warranties',
+  ],
+  asset: ['Vehicle', 'Property', 'Financial account', 'Insurance', 'Valuables'],
+};
+
 /** Shared by the standalone editor and the create-and-link step. */
 export const RecordForm = ({ kind, record, linkTo, onSaved, onCancel }: RecordFormProps) => {
   const { vaults } = useVaultData();
@@ -34,6 +53,14 @@ export const RecordForm = ({ kind, record, linkTo, onSaved, onCancel }: RecordFo
   const initialVault = fixedVault ?? vaults?.[0]?.id ?? '';
   const suggestedCategory = kind === 'document' ? 'e.g. Identification' : 'e.g. Vehicle';
   const nameRef = React.useRef<HTMLInputElement>(null);
+  const categoriesId = React.useId();
+  const [category, setCategory] = React.useState(record?.category ?? '');
+  const organizationLabel = kind === 'document' ? 'Issuer' : 'Provider';
+  const hasOrganization =
+    !!record?.organization ||
+    ['identification', 'education', 'insurance', 'financial', 'financial account'].includes(
+      category.trim().toLowerCase(),
+    );
   const [error, setError] = React.useState('');
   const [nameError, setNameError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
@@ -55,6 +82,10 @@ export const RecordForm = ({ kind, record, linkTo, onSaved, onCancel }: RecordFo
         vaultId: fixedVault ?? valueOf(form, 'vault'),
         name,
         category: valueOf(form, 'category'),
+        tags: parseTags(valueOf(form, 'tags')),
+        organization: hasOrganization
+          ? valueOf(form, 'organization')
+          : (record?.organization ?? ''),
         notes: valueOf(form, 'notes'),
         ...(kind === 'document'
           ? {
@@ -135,11 +166,18 @@ export const RecordForm = ({ kind, record, linkTo, onSaved, onCancel }: RecordFo
             {...control}
             name="category"
             autoComplete="off"
-            defaultValue={record?.category}
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+            list={categoriesId}
             placeholder={suggestedCategory}
           />
         )}
       </Field>
+      <datalist id={categoriesId}>
+        {categories[kind].map((label) => (
+          <option key={label} value={label} />
+        ))}
+      </datalist>
       {kind === 'document' && (
         <Field
           label="Expiry date (optional)"
@@ -153,6 +191,31 @@ export const RecordForm = ({ kind, record, linkTo, onSaved, onCancel }: RecordFo
       <Field label="Notes (optional)">
         {(control) => <Textarea {...control} name="notes" defaultValue={record?.notes} rows={3} />}
       </Field>
+      <Field label="Tags (optional)" hint="Separate tags with commas.">
+        {(control) => (
+          <Input
+            {...control}
+            name="tags"
+            autoComplete="off"
+            defaultValue={record?.tags?.join(', ')}
+          />
+        )}
+      </Field>
+      {hasOrganization && (
+        <details className="rounded-md border border-divider px-3">
+          <summary className="cursor-pointer py-2.5 font-medium">Additional details</summary>
+          <Field className="pb-3" label={`${organizationLabel} (optional)`}>
+            {(control) => (
+              <Input
+                {...control}
+                name="organization"
+                autoComplete="off"
+                defaultValue={record?.organization}
+              />
+            )}
+          </Field>
+        </details>
+      )}
       <DialogFooter>
         <Button variant="secondary" onClick={onCancel} disabled={busy}>
           {linkTo ? 'Back' : 'Cancel'}

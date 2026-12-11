@@ -1,26 +1,45 @@
-import { FileTextIcon, KeyRoundIcon, PackageIcon, PinIcon } from 'lucide-react';
+import * as React from 'react';
+import {
+  FileTextIcon,
+  KeyRoundIcon,
+  LockKeyholeIcon,
+  NotebookPenIcon,
+  PackageIcon,
+  PinIcon,
+} from 'lucide-react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { useConnectedRecords } from './connected-records';
 import {
+  matchesQuery,
+  recordKey,
   recordLabels,
   recordPath,
   sameRecord,
-  type RecordKind,
+  type RecordPresentation,
   type RecordRef,
   type RecordSummary,
 } from './model';
 import { recordService } from './record-service';
 
-const recordIcons = { document: FileTextIcon, asset: PackageIcon, credential: KeyRoundIcon };
+const recordIcons = {
+  document: FileTextIcon,
+  asset: PackageIcon,
+  credential: KeyRoundIcon,
+  password: LockKeyholeIcon,
+  'secure-note': NotebookPenIcon,
+};
 
-export const RecordIcon = ({ kind }: { kind: RecordKind }) => {
+export const RecordIcon = ({ kind }: { kind: RecordPresentation }) => {
   const Icon = recordIcons[kind];
   return (
     <span
       className="grid size-9 shrink-0 place-items-center rounded-md bg-hover text-link"
       aria-hidden
+      data-record-icon={kind}
     >
       <Icon className="size-4" />
     </span>
@@ -32,15 +51,91 @@ export const SummaryLink = ({ record }: { record: RecordSummary }) => (
     to={recordPath(record.ref)}
     className="flex min-h-14 items-center gap-3 rounded-md px-3 py-2 text-foreground no-underline hover:bg-hover"
   >
-    <RecordIcon kind={record.ref.kind} />
+    <RecordIcon kind={record.presentation} />
     <span className="min-w-0">
       <span className="block break-words font-medium">{record.name}</span>
       <span className="block break-words text-sm text-muted-foreground">
-        {recordLabels[record.ref.kind]} · {record.vaultName}
+        {recordLabels[record.presentation]} · {record.vaultName}
+        {record.category ? ` · ${record.category}` : ''}
       </span>
     </span>
   </Link>
 );
+
+export const RecordCollection = ({
+  records,
+  label,
+}: {
+  records: RecordSummary[];
+  label: string;
+}) => {
+  const { data } = useConnectedRecords();
+  const [category, setCategory] = React.useState('');
+  const [query, setQuery] = React.useState('');
+  const [onlyFavourites, setOnlyFavourites] = React.useState(false);
+  const pinned = new Set(data.pinned.map(recordKey));
+  const categories = [...new Set(records.map((record) => record.category).filter(Boolean))].sort();
+  const visible = records.filter(
+    (record) =>
+      (!onlyFavourites || pinned.has(recordKey(record.ref))) &&
+      (!category || !categories.includes(category) || record.category === category) &&
+      matchesQuery(record.searchText, query),
+  );
+  return (
+    <div className="space-y-4">
+      <div className="grid items-end gap-3 sm:grid-cols-[minmax(10rem,1fr)_minmax(8rem,14rem)_auto]">
+        <Field label="Find by name or tag">
+          {(control) => (
+            <Input
+              {...control}
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          )}
+        </Field>
+        <Field label="Category">
+          {(control) => (
+            <select
+              {...control}
+              value={categories.includes(category) ? category : ''}
+              onChange={(event) => setCategory(event.target.value)}
+              className="min-h-11 min-w-0 rounded-md border border-input bg-surface px-3"
+            >
+              <option value="">All categories</option>
+              {categories.map((current) => (
+                <option key={current}>{current}</option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Button
+          variant="secondary"
+          aria-pressed={onlyFavourites}
+          onClick={() => setOnlyFavourites(!onlyFavourites)}
+        >
+          <PinIcon aria-hidden /> Favourites
+        </Button>
+      </div>
+      {visible.length ? (
+        <ul
+          aria-label={label}
+          className="divide-y divide-divider rounded-md border border-divider bg-surface p-1"
+        >
+          {visible.map((record) => (
+            <li key={recordKey(record.ref)}>
+              <SummaryLink record={record} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="rounded-md border border-divider bg-surface p-5 text-muted-foreground">
+          No matching records.
+        </p>
+      )}
+    </div>
+  );
+};
 
 export const PinRecord = ({ source }: { source: RecordRef }) => {
   const { data } = useConnectedRecords();

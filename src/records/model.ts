@@ -4,6 +4,7 @@ import type { Vault } from '@/vault/vault-service';
 
 export type RecordKind = 'document' | 'asset' | 'credential';
 export type LifeRecordKind = Exclude<RecordKind, 'credential'>;
+export type RecordPresentation = RecordKind | 'password' | 'secure-note';
 
 export type RecordRef = {
   kind: RecordKind;
@@ -16,6 +17,8 @@ export type RecordDraft = {
   name: string;
   vaultId: string;
   category?: string;
+  tags?: string[];
+  organization?: string;
   notes?: string;
   location?: string;
   expiresOn?: string;
@@ -34,8 +37,10 @@ export type Reminder = {
 export type RecordSummary = {
   ref: RecordRef;
   name: string;
+  presentation: RecordPresentation;
+  category: string;
+  tags: readonly string[];
   vaultName: string;
-  detail: string;
   searchText: string;
 };
 
@@ -43,7 +48,9 @@ export const recordLabels = {
   document: 'Document',
   asset: 'Asset',
   credential: 'Credential',
-} satisfies Record<RecordKind, string>;
+  password: 'Password',
+  'secure-note': 'Secure note',
+} satisfies Record<RecordPresentation, string>;
 
 export const toRecordRef = ({ kind, id, vaultId }: RecordRef): RecordRef => ({ kind, id, vaultId });
 
@@ -82,6 +89,19 @@ export const displayDate = (day: string) => dateFormatter.format(new Date(`${day
 export const matchesQuery = (searchText: string, query: string) =>
   searchText.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
 
+export const parseTags = (text: string) => {
+  const seen = new Set<string>();
+  return text
+    .split(',')
+    .map((value) => value.trim())
+    .filter((tag) => {
+      const key = tag.toLocaleLowerCase();
+      if (!tag || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+};
+
 /** Explicit allowlist. The catalog contains no credential field values, notes, or locations. */
 export const recordCatalog = (
   vaults: readonly Vault[],
@@ -90,25 +110,43 @@ export const recordCatalog = (
 ) => {
   const vaultNames = new Map(vaults.map(({ id, name }) => [id, name]));
   const summaries = new Map<string, RecordSummary>();
-  const add = (ref: RecordRef, name: string, detail: string, terms: readonly string[]) => {
+  const add = (
+    ref: RecordRef,
+    name: string,
+    presentation: RecordPresentation,
+    category: string,
+    tags: readonly string[],
+    labels: readonly string[] = [],
+  ) => {
     const vaultName = vaultNames.get(ref.vaultId);
     if (vaultName === undefined) return;
     summaries.set(recordKey(ref), {
       ref,
       name,
+      presentation,
+      category,
+      tags,
       vaultName,
-      detail,
-      searchText: [name, ...terms].join('\n'),
+      searchText: [name, category, recordLabels[presentation], ...tags, ...labels]
+        .join('\n')
+        .toLocaleLowerCase(),
     });
   };
 
   for (const item of items) {
     const labels = item.fields.map(({ label }) => label);
-    add(credentialRef(item), item.name, labels.join(', '), [...labels, ...item.tags]);
+    const presentation =
+      item.template === 'secure-note'
+        ? 'secure-note'
+        : item.fields.some(({ role }) => role === 'password') ||
+            item.template === 'account' ||
+            item.template === 'wifi'
+          ? 'password'
+          : 'credential';
+    add(credentialRef(item), item.name, presentation, item.category ?? '', item.tags, labels);
   }
   for (const record of records) {
-    const label = recordLabels[record.kind];
-    add(toRecordRef(record), record.name, record.category || label, [label, record.category ?? '']);
+    add(toRecordRef(record), record.name, record.kind, record.category ?? '', record.tags ?? []);
   }
   return summaries;
 };
@@ -125,27 +163,34 @@ export const searchRecords = (
   vaults: readonly Vault[],
   query: string,
   limit: number,
-  kind?: RecordKind,
 ) => {
+  const needle = query.trim().toLocaleLowerCase();
   const byVault = new Map(
-    vaults.map((vault) => [vault.id, { vault, records: [] as RecordSummary[] }]),
+    vaults.map((vault) => [
+      vault.id,
+      { vault, ranked: [] as { result: RecordSummary; rank: number }[] },
+    ]),
   );
   let total = 0;
-  if (query.trim()) {
+  if (needle) {
     for (const result of catalog.values()) {
-      if ((kind && result.ref.kind !== kind) || !matchesQuery(result.searchText, query)) continue;
+      if (!result.searchText.includes(needle)) continue;
       const group = byVault.get(result.ref.vaultId);
       if (!group) continue;
-      group.records.push(result);
+      const title = result.name.toLocaleLowerCase();
+      const rank =
+        title === needle ? 0 : title.startsWith(needle) ? 1 : title.includes(needle) ? 2 : 3;
+      group.ranked.push({ result, rank });
       total += 1;
     }
   }
   let shown = 0;
   const groups = [];
-  for (const { vault, records } of byVault.values()) {
+  for (const { vault, ranked } of byVault.values()) {
     if (shown >= limit) break;
-    if (records.length === 0) continue;
-    const visible = records.slice(0, limit - shown);
+    if (ranked.length === 0) continue;
+    ranked.sort((left, right) => left.rank - right.rank);
+    const visible = ranked.slice(0, limit - shown).map(({ result }) => result);
     groups.push({ vault, records: visible });
     shown += visible.length;
   }
@@ -153,7 +198,7 @@ export const searchRecords = (
     groups,
     total,
     shown,
-    vaultCount: [...byVault.values()].filter(({ records }) => records.length).length,
+    vaultCount: [...byVault.values()].filter(({ ranked }) => ranked.length).length,
   };
 };
 

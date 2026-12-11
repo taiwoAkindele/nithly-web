@@ -10,6 +10,8 @@ import { sampleVaults } from '@/sample/workspace';
  */
 
 export type ItemKind = 'single' | 'group';
+export type CredentialTemplate =
+  'account' | 'wifi' | 'api-key' | 'token' | 'licence' | 'recovery-code' | 'secure-note';
 
 export type ItemField = {
   id: string;
@@ -18,6 +20,8 @@ export type ItemField = {
   value: string;
   /** Hidden values are masked until revealed (PRD P-04). */
   hidden: boolean;
+  /** Explicit semantics used by password review. Visibility and labels are independent. */
+  role?: 'password' | 'text';
 };
 
 export type VaultItem = {
@@ -29,6 +33,9 @@ export type VaultItem = {
   fields: ItemField[];
   notes: string;
   tags: string[];
+  category?: string;
+  template?: CredentialTemplate;
+  noteBody?: string;
   updated: string;
 };
 
@@ -39,11 +46,17 @@ export type ItemResult<T = void> = { ok: true; value: T } | { ok: false; error: 
 
 const [personal, family, work, travel] = sampleVaults.map((vault) => vault.id);
 
-const field = (label: string, value: string, hidden = true): ItemField => ({
+const field = (
+  label: string,
+  value: string,
+  hidden = true,
+  role?: ItemField['role'],
+): ItemField => ({
   id: crypto.randomUUID(),
   label,
   value,
   hidden,
+  ...(role ? { role } : {}),
 });
 
 /** SYNTHETIC sample items. Never real people or credentials. */
@@ -53,7 +66,10 @@ const initialItems = (): VaultItem[] => [
     vaultId: personal ?? '',
     name: 'Email account',
     kind: 'group',
-    fields: [field('Email', 'alex@example.com', false), field('Password', 'sample-Tq7#vLm2!pR')],
+    fields: [
+      field('Email', 'alex@example.com', false),
+      field('Password', 'sample-Tq7#vLm2!pR', true, 'password'),
+    ],
     notes: '',
     tags: ['email'],
     updated: '2 days ago',
@@ -63,7 +79,10 @@ const initialItems = (): VaultItem[] => [
     vaultId: personal ?? '',
     name: 'Home Wi-Fi',
     kind: 'group',
-    fields: [field('Network', 'HomeNetwork-5G', false), field('Password', 'sample-maple-river-42')],
+    fields: [
+      field('Network', 'HomeNetwork-5G', false),
+      field('Password', 'sample-maple-river-42', true, 'password'),
+    ],
     notes: 'Router is in the hall cupboard.',
     tags: ['home'],
     updated: 'Last week',
@@ -73,7 +92,10 @@ const initialItems = (): VaultItem[] => [
     vaultId: personal ?? '',
     name: 'Streaming service',
     kind: 'group',
-    fields: [field('Username', 'alex.morgan', false), field('Password', 'sample-Rz4!kW9@qN')],
+    fields: [
+      field('Username', 'alex.morgan', false),
+      field('Password', 'sample-Rz4!kW9@qN', true, 'password'),
+    ],
     notes: '',
     tags: [],
     updated: '3 weeks ago',
@@ -85,7 +107,7 @@ const initialItems = (): VaultItem[] => [
     kind: 'group',
     fields: [
       field('Email', 'family@example.com', false),
-      field('Password', 'sample-sunny-harbour-19'),
+      field('Password', 'sample-sunny-harbour-19', true, 'password'),
     ],
     notes: '',
     tags: ['family', 'photos'],
@@ -120,7 +142,7 @@ const initialItems = (): VaultItem[] => [
       field('Host', 'db.staging.example.com', false),
       field('Port', '5432', false),
       field('User', 'app_staging', false),
-      field('Password', 'sample-Db8$hX2&mP'),
+      field('Password', 'sample-Db8$hX2&mP', true, 'password'),
     ],
     notes: 'Read-only replica on port 5433.',
     tags: ['database', 'staging'],

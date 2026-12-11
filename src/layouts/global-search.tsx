@@ -1,8 +1,14 @@
 import * as React from 'react';
-import { SearchIcon } from 'lucide-react';
+import { ArrowUpRightIcon, SearchIcon, XIcon } from 'lucide-react';
 import { useNavigate } from 'react-router';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { LetterIcon } from '@/layouts/page-header';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useConnectedRecords } from '@/records/connected-records';
 import {
@@ -10,10 +16,10 @@ import {
   recordLabels,
   recordPath,
   searchRecords,
-  type RecordKind,
   type RecordSummary,
 } from '@/records/model';
 import { recordService } from '@/records/record-service';
+import { RecordIcon } from '@/records/record-summary';
 import { useVaultData } from '@/vault/vault-data';
 
 /** Enough to find something; more only slows the list down. */
@@ -56,12 +62,12 @@ const Results = ({
   onOpen: (item: RecordSummary) => void;
 }) => {
   return (
-    <div id={listboxId} role="listbox" aria-label="Results" className="flex flex-col gap-4">
+    <div id={listboxId} role="listbox" aria-label="Results" className="space-y-4">
       {groups.map(({ vault, records }) => (
         <div key={vault.id} role="group" aria-labelledby={`${listboxId}-${vault.id}`}>
           <div
             id={`${listboxId}-${vault.id}`}
-            className="mb-1.5 px-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+            className="mb-1 border-b border-divider px-3 pb-2 text-sm font-semibold text-muted-foreground"
           >
             {vault.name}
           </div>
@@ -77,19 +83,25 @@ const Results = ({
                 onMouseMove={() => onHover(item)}
                 onClick={() => onOpen(item)}
                 className={cn(
-                  'flex min-h-14 cursor-pointer items-center gap-3 rounded-md px-3 py-2',
-                  active && 'bg-hover',
+                  'group flex min-h-14 cursor-pointer items-center gap-3 rounded-md border border-transparent px-2.5 py-2 hover:bg-hover',
+                  active && 'border-link/35 bg-hover',
                 )}
               >
-                <LetterIcon name={item.name} />
-                <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
-                  <span className="truncate font-semibold">{item.name}</span>
-                  <span className="truncate text-sm text-muted-foreground sm:ml-auto">
-                    {item.detail === recordLabels[item.ref.kind]
-                      ? item.detail
-                      : `${recordLabels[item.ref.kind]} · ${item.detail}`}
+                <RecordIcon kind={item.presentation} />
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 block break-words font-medium">{item.name}</span>
+                  <span className="block truncate text-sm text-muted-foreground">
+                    {recordLabels[item.presentation]}
+                    {item.category ? ` · ${item.category}` : ''}
                   </span>
                 </span>
+                <ArrowUpRightIcon
+                  className={cn(
+                    'size-4 shrink-0 text-link opacity-0 group-hover:opacity-100',
+                    active && 'opacity-100',
+                  )}
+                  aria-hidden
+                />
               </div>
             );
           })}
@@ -105,17 +117,15 @@ const SearchPalette = ({ openResult }: { openResult: (path: string) => void }) =
   const { catalog, ready, failed } = useConnectedRecords();
   const [query, setQuery] = React.useState('');
   const [activeIndex, setActiveIndex] = React.useState(0);
-  const [kind, setKind] = React.useState<RecordKind>();
   const [unavailable, setUnavailable] = React.useState(false);
-  const fieldRef = React.useRef<HTMLInputElement>(null);
+  const [rejected, setRejected] = React.useState<ReadonlySet<string>>(() => new Set());
   const listboxId = React.useId();
 
   const { groups, total, shown, vaultCount } = searchRecords(
-    catalog,
+    rejected.size ? new Map([...catalog].filter(([key]) => !rejected.has(key))) : catalog,
     vaults ?? [],
     query,
     MAX_SEARCH_RESULTS,
-    kind,
   );
   const results = groups.flatMap((group) => group.records);
   const optionId = ({ ref }: RecordSummary) =>
@@ -130,6 +140,7 @@ const SearchPalette = ({ openResult }: { openResult: (path: string) => void }) =
 
   const open = ({ ref }: RecordSummary) => {
     if (!recordService.hasRecord(ref)) {
+      setRejected((current) => new Set([...current, recordKey(ref)]));
       setUnavailable(true);
       return;
     }
@@ -142,7 +153,10 @@ const SearchPalette = ({ openResult }: { openResult: (path: string) => void }) =
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       const step = event.key === 'ArrowDown' ? 1 : -1;
-      setActiveIndex((current) => (current + step + results.length) % results.length);
+      setActiveIndex(
+        (current) =>
+          (Math.min(current, results.length - 1) + step + results.length) % results.length,
+      );
     } else if (event.key === 'Enter' && active) {
       event.preventDefault();
       open(active);
@@ -151,53 +165,39 @@ const SearchPalette = ({ openResult }: { openResult: (path: string) => void }) =
 
   return (
     <>
-      <div className="relative border-b border-divider p-3">
-        <SearchIcon
-          className="pointer-events-none absolute top-1/2 left-7 size-5 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
-        />
-        <input
-          ref={fieldRef}
-          type="search"
-          role="combobox"
-          aria-label="Search all vaults"
-          aria-expanded={results.length > 0}
-          aria-controls={listboxId}
-          aria-autocomplete="list"
-          {...(activeId ? { 'aria-activedescendant': activeId } : {})}
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setActiveIndex(0);
-            setUnavailable(false);
-          }}
-          onKeyDown={onKeyDown}
-          placeholder="Search records, keys and tags"
-          autoComplete="off"
-          spellCheck={false}
-          className="min-h-12 w-full rounded-md border border-input bg-surface pr-3 pl-11 text-base text-foreground placeholder:text-muted-foreground"
-        />
-        <div className="mt-3 flex flex-wrap gap-1" aria-label="Filter by record type" role="group">
-          {([undefined, 'credential', 'document', 'asset'] as const).map((filter) => (
-            <button
-              key={filter ?? 'all'}
-              type="button"
-              aria-pressed={kind === filter}
-              onClick={() => {
-                setKind(filter);
-                setActiveIndex(0);
-                setUnavailable(false);
-                fieldRef.current?.focus();
-              }}
-              className={cn(
-                'min-h-11 cursor-pointer rounded-md px-2.5 text-sm font-medium hover:bg-hover',
-                kind === filter ? 'bg-hover text-foreground' : 'text-muted-foreground',
-              )}
-            >
-              {filter ? `${recordLabels[filter]}s` : 'All records'}
-            </button>
-          ))}
+      <div className="flex shrink-0 items-center gap-2 border-b border-divider px-3 py-3 sm:px-4">
+        <div className="relative min-w-0 flex-1">
+          <SearchIcon
+            data-slot="search-leading-icon"
+            className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted-foreground"
+            aria-hidden
+          />
+          <input
+            type="search"
+            role="combobox"
+            aria-label="Search all vaults"
+            aria-expanded={results.length > 0}
+            aria-controls={listboxId}
+            aria-autocomplete="list"
+            {...(activeId ? { 'aria-activedescendant': activeId } : {})}
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setActiveIndex(0);
+              setUnavailable(false);
+            }}
+            onKeyDown={onKeyDown}
+            placeholder="Search records, keys and tags"
+            autoComplete="off"
+            spellCheck={false}
+            className="min-h-12 w-full rounded-md border border-input bg-background pr-3 pl-11 text-base text-foreground placeholder:text-muted-foreground"
+          />
         </div>
+        <DialogClose asChild>
+          <Button variant="ghost" size="icon" aria-label="Close search">
+            <XIcon aria-hidden />
+          </Button>
+        </DialogClose>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
@@ -211,7 +211,10 @@ const SearchPalette = ({ openResult }: { openResult: (path: string) => void }) =
         ) : !ready ? (
           <p className="py-12 text-center text-muted-foreground">Loading your records…</p>
         ) : !searching ? (
-          <p className="py-12 text-center text-muted-foreground">Search every vault</p>
+          <div className="px-4 py-10 text-center">
+            <p className="font-medium">Search every vault</p>
+            <p className="mt-1 text-sm text-muted-foreground">Try a name, category or tag.</p>
+          </div>
         ) : total === 0 ? (
           <p className="py-12 text-center text-muted-foreground">No results for “{query.trim()}”</p>
         ) : (
@@ -305,7 +308,7 @@ export const GlobalSearchProvider = ({ children }: { children: React.ReactNode }
             event.preventDefault();
             returnFocus.current?.focus();
           }}
-          className="flex h-[min(34rem,calc(100dvh-1rem))] flex-col gap-0 overflow-hidden p-0 sm:top-16 sm:h-[min(34rem,calc(100dvh-8rem))] sm:max-w-2xl sm:translate-y-0 sm:p-0"
+          className="top-3 bottom-auto flex max-h-[min(32rem,calc(100dvh-1.5rem))] min-h-32 flex-col gap-0 overflow-hidden p-0 data-[state=open]:slide-in-from-bottom-0 sm:top-16 sm:max-h-[min(32rem,calc(100dvh-5rem))] sm:max-w-2xl sm:translate-y-0 sm:p-0"
         >
           <DialogTitle className="sr-only">Search all vaults</DialogTitle>
           <DialogDescription className="sr-only">

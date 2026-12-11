@@ -72,6 +72,21 @@ const removeReferences = (remove: (ref: RecordRef) => boolean) => {
   }
 };
 
+const relocate = (ref: RecordRef, vaultId: string) => {
+  if (ref.vaultId === vaultId) return;
+  const moveRef = (entry: RecordRef): RecordRef =>
+    sameRecord(entry, ref) ? { ...entry, vaultId } : entry;
+  publish({
+    records: state.records.map((entry) => (sameRecord(entry, ref) ? { ...entry, vaultId } : entry)),
+    links: state.links
+      .map(({ from, to }) => ({ from: moveRef(from), to: moveRef(to) }))
+      .filter(({ from, to }) => from.vaultId === to.vaultId),
+    reminders: state.reminders.map((entry) => ({ ...entry, record: moveRef(entry.record) })),
+    pinned: state.pinned.map(moveRef),
+    recent: state.recent.map(moveRef),
+  });
+};
+
 /**
  * Synthetic frontend adapter. Record and preference state lasts for this page load only.
  * The unlocked provider builds and owns the search projection. No browser persistence or API.
@@ -85,6 +100,15 @@ export const recordService = {
     };
   },
   hasRecord,
+  moveRecord: async (ref: RecordRef, vaultId: string): Promise<Result> => {
+    if (ref.kind === 'credential' || !hasRecord(ref) || !vaultService.hasVault(vaultId)) {
+      return failure('unavailable');
+    }
+    relocate(ref, vaultId);
+    return success(undefined);
+  },
+  relocateCredential: (id: string, from: string, to: string) =>
+    relocate({ kind: 'credential', id, vaultId: from }, to),
   saveRecord: async (
     draft: RecordDraft,
     id?: string,

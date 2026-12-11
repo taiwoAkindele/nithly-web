@@ -79,19 +79,20 @@ export const VaultDataProvider = ({ children }: { children: React.ReactNode }) =
   }, []);
 
   const saveItem = React.useCallback(async (draft: ItemDraft) => {
+    if (!vaultService.hasVault(draft.vaultId)) return { ok: false, error: 'not_found' } as const;
     const previousVault = draft.id ? itemService.vaultForItem(draft.id) : undefined;
     const result = await itemService.saveItem(draft);
     if (result.ok) {
       const saved = result.value;
-      if (previousVault && previousVault !== saved.vaultId) {
-        recordService.discardCredential(saved.id, previousVault);
-      }
       // A new item goes first in the list, as the service keeps it.
       setItems((current = []) =>
         current.some((item) => item.id === saved.id)
           ? current.map((item) => (item.id === saved.id ? saved : item))
           : [saved, ...current],
       );
+      if (previousVault && previousVault !== saved.vaultId) {
+        recordService.relocateCredential(saved.id, previousVault, saved.vaultId);
+      }
     }
     return result;
   }, []);
@@ -107,13 +108,14 @@ export const VaultDataProvider = ({ children }: { children: React.ReactNode }) =
   }, []);
 
   const moveItem = React.useCallback(async (id: string, vaultId: string) => {
+    if (!vaultService.hasVault(vaultId)) return { ok: false, error: 'not_found' } as const;
     const previousVault = itemService.vaultForItem(id);
     const result = await itemService.moveItem(id, vaultId);
     if (result.ok) {
-      if (previousVault && previousVault !== vaultId) {
-        recordService.discardCredential(id, previousVault);
-      }
       setItems((current) => replaceIn(current, result.value));
+      if (previousVault && previousVault !== vaultId) {
+        recordService.relocateCredential(id, previousVault, vaultId);
+      }
     }
     return result;
   }, []);

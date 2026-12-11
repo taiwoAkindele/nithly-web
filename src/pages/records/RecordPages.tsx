@@ -1,7 +1,8 @@
 import * as React from 'react';
-import { ArrowLeftIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { ArrowLeftIcon, FolderInputIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,7 +30,8 @@ import { RecordDialog } from '@/records/record-form';
 import { RecordLinks } from '@/records/record-links';
 import { RecordReminders } from '@/records/record-reminders';
 import { recordErrorMessages, recordService } from '@/records/record-service';
-import { PinRecord, RecordIcon } from '@/records/record-summary';
+import { PinRecord, RecordCollection } from '@/records/record-summary';
+import { MoveRecordDialog } from '@/pages/vaults/vault-dialogs';
 
 const listCopy = {
   document: {
@@ -74,27 +76,7 @@ const RecordListPage = ({ kind }: { kind: LifeRecordKind }) => {
           Loading {title.toLowerCase()}…
         </p>
       ) : records.length ? (
-        <ul
-          aria-label={title}
-          className="divide-y divide-divider rounded-md border border-divider bg-surface"
-        >
-          {records.map(({ ref, name, vaultName, detail }) => (
-            <li key={recordKey(ref)}>
-              <Link
-                to={recordPath(ref)}
-                className="flex min-h-16 items-center gap-3 rounded-md px-4 py-3 text-foreground no-underline hover:bg-hover"
-              >
-                <RecordIcon kind={kind} />
-                <span className="min-w-0 flex-1">
-                  <span className="block break-words font-semibold">{name}</span>
-                  <span className="block break-words text-sm text-muted-foreground">
-                    {detail === recordLabels[kind] ? vaultName : `${detail} · ${vaultName}`}
-                  </span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <RecordCollection key={kind} label={title} records={records} />
       ) : (
         <p className="rounded-md border border-divider bg-surface p-5 text-muted-foreground">
           No {title.toLowerCase()} yet.
@@ -154,6 +136,7 @@ const DeleteRecord = ({ record }: { record: LifeRecord }) => {
 const RecordPage = ({ kind }: { kind: LifeRecordKind }) => {
   const { recordId } = useParams();
   const { data, catalog, ready, failed } = useConnectedRecords();
+  const [moveOpen, setMoveOpen] = React.useState(false);
   const record = data.records.find(({ kind: type, id }) => type === kind && id === recordId);
   const summary = record && catalog.get(recordKey(record));
   useRecordVisit(kind, summary?.ref.id, summary?.ref.vaultId);
@@ -204,11 +187,14 @@ const RecordPage = ({ kind }: { kind: LifeRecordKind }) => {
               }
             />
             <DeleteRecord record={record} />
+            <Button variant="secondary" onClick={() => setMoveOpen(true)}>
+              <FolderInputIcon aria-hidden /> Move
+            </Button>
           </div>
         }
       />
       <div className="grid items-start gap-4">
-        {(kind === 'document' || record.notes) && (
+        {(kind === 'document' || record.notes || record.organization || !!record.tags?.length) && (
           <section
             aria-labelledby="record-details"
             className="rounded-md border border-divider bg-surface p-4 sm:p-5"
@@ -241,12 +227,38 @@ const RecordPage = ({ kind }: { kind: LifeRecordKind }) => {
                   <dd className="mt-1 break-words whitespace-pre-wrap">{record.notes}</dd>
                 </div>
               )}
+              {record.organization && (
+                <div>
+                  <dt className="text-sm text-muted-foreground">
+                    {kind === 'document' ? 'Issuer' : 'Provider'}
+                  </dt>
+                  <dd className="mt-1 break-words">{record.organization}</dd>
+                </div>
+              )}
+              {!!record.tags?.length && (
+                <div className="sm:col-span-2">
+                  <dt className="text-sm text-muted-foreground">Tags</dt>
+                  <dd className="mt-2 flex flex-wrap gap-2">
+                    {record.tags.map((tag) => (
+                      <Badge key={tag} variant="outline">
+                        {tag}
+                      </Badge>
+                    ))}
+                  </dd>
+                </div>
+              )}
             </dl>
           </section>
         )}
         <RecordLinks key={recordKey(record)} source={summary.ref} />
         <RecordReminders key={`${recordKey(record)}-reminders`} source={summary.ref} />
       </div>
+      <MoveRecordDialog
+        item={record}
+        open={moveOpen}
+        onOpenChange={setMoveOpen}
+        onMove={(vaultId) => recordService.moveRecord(summary.ref, vaultId)}
+      />
     </>
   );
 };

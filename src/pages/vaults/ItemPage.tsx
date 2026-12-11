@@ -7,13 +7,14 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { SecretField } from '@/components/secret-field';
 import { PageHeader } from '@/layouts/page-header';
-import { useRecordVisit } from '@/records/connected-records';
-import { credentialRef, recordKey } from '@/records/model';
+import { useConnectedRecords, useRecordVisit } from '@/records/connected-records';
+import { credentialRef, recordKey, sameRecord } from '@/records/model';
 import { RecordLinks } from '@/records/record-links';
 import { RecordReminders } from '@/records/record-reminders';
 import { PinRecord } from '@/records/record-summary';
 import { CLIPBOARD_CLEAR_SECONDS } from '@/vault/clipboard';
 import { useVaultData } from '@/vault/vault-data';
+import { findingLabels } from '@/vault/password-health';
 import { DeleteItemDialog } from './delete-item';
 import { ItemDialog } from './item-dialog';
 import { itemPath } from './item-list';
@@ -39,6 +40,7 @@ export const ItemPage = () => {
   const { vaultId, itemId } = useParams();
   const navigate = useNavigate();
   const { vaults, items, failed } = useVaultData();
+  const { passwordFindings } = useConnectedRecords();
   const [editOpen, setEditOpen] = React.useState(false);
   const [moveOpen, setMoveOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
@@ -69,13 +71,14 @@ export const ItemPage = () => {
     );
   }
   const source = credentialRef(item);
+  const findings = passwordFindings.find(({ ref }) => sameRecord(ref, source))?.findings ?? [];
 
   return (
     <>
       <BackToVault vaultId={vault.id} vaultName={vault.name} />
       <PageHeader
         title={item.name}
-        description={`In ${vault.name} · updated ${item.updated.toLocaleLowerCase()}`}
+        description={`${item.template === 'secure-note' ? 'Secure note · ' : ''}In ${vault.name} · updated ${item.updated.toLocaleLowerCase()}${item.category ? ` · ${item.category}` : ''}`}
         action={
           <div className="flex flex-wrap gap-3">
             <PinRecord source={source} />
@@ -96,7 +99,39 @@ export const ItemPage = () => {
       />
 
       <div className="flex flex-col gap-4">
-        {item.fields.length > 0 && (
+        {findings.length > 0 && (
+          <Alert
+            title={findings.map((finding) => findingLabels[finding]).join(' · ')}
+            variant="warning"
+          >
+            <p>Change the password on the external service, then update the stored value.</p>
+            <Button type="button" variant="link" className="mt-2" onClick={() => setEditOpen(true)}>
+              Edit credential
+            </Button>
+          </Alert>
+        )}
+        {item.template === 'secure-note' && (
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                <h2>Note content</h2>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {item.noteBody ? (
+                <SecretField
+                  key={recordKey(source)}
+                  label="note content"
+                  value={item.noteBody}
+                  multiline
+                />
+              ) : (
+                <p className="text-muted-foreground">Add content when you’re ready.</p>
+              )}
+            </CardContent>
+          </Card>
+        )}
+        {item.template !== 'secure-note' && item.fields.length > 0 && (
           <Card>
             <CardHeader>
               <CardTitle>
@@ -107,7 +142,7 @@ export const ItemPage = () => {
               <dl className="flex flex-col">
                 {item.fields.map((field) => (
                   <div
-                    key={field.id}
+                    key={`${item.vaultId}/${field.id}`}
                     className="flex flex-col gap-1 border-t border-divider py-3 first:border-t-0 first:pt-0 last:pb-0"
                   >
                     <dt

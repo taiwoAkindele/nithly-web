@@ -39,7 +39,7 @@ describe('app shell', () => {
     const links = within(sidebarNav())
       .getAllByRole('link')
       .map((link) => link.textContent);
-    expect(links).toEqual(['Home', 'Vaults', 'Documents', 'Assets', 'People']);
+    expect(links).toEqual(['Home', 'Passwords', 'Vaults', 'Documents', 'Assets', 'People']);
     expect(within(sidebarNav()).getByRole('link', { name: 'Home' })).toHaveAttribute(
       'aria-current',
       'page',

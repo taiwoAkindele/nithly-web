@@ -31,12 +31,15 @@ import {
 import { RecordForm } from './record-form';
 import { recordErrorMessages, recordService } from './record-service';
 
-const kinds = ['document', 'asset', 'credential'] satisfies RecordKind[];
+const kinds = ['document', 'asset', 'credential', 'secure-note'] satisfies (
+  RecordKind | 'secure-note'
+)[];
 
 const LinkPicker = ({ source, finish }: { source: RecordRef; finish: () => void }) => {
   const { catalog, data } = useConnectedRecords();
   const notify = useToast();
-  const [createKind, setCreateKind] = React.useState<RecordKind>();
+  const [createKind, setCreateKind] = React.useState<RecordKind | 'secure-note'>();
+  const [retry, setRetry] = React.useState<RecordRef>();
   const [query, setQuery] = React.useState('');
   const [error, setError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
@@ -57,6 +60,7 @@ const LinkPicker = ({ source, finish }: { source: RecordRef; finish: () => void 
     const result = await recordService.link(source, target);
     setBusy(false);
     if (!result.ok) {
+      if (created) setRetry(target);
       setCreateKind(undefined);
       setError(
         created
@@ -73,7 +77,9 @@ const LinkPicker = ({ source, finish }: { source: RecordRef; finish: () => void 
     <>
       <DialogHeader>
         <DialogTitle>
-          {createKind ? `Create and link a ${createKind}` : 'Link a record'}
+          {createKind
+            ? `Create and link a ${recordLabels[createKind].toLocaleLowerCase()}`
+            : 'Link a record'}
         </DialogTitle>
         <DialogDescription>
           {createKind
@@ -81,10 +87,11 @@ const LinkPicker = ({ source, finish }: { source: RecordRef; finish: () => void 
             : 'Choose an existing record from this vault or create a new one.'}
         </DialogDescription>
       </DialogHeader>
-      {createKind === 'credential' ? (
+      {createKind === 'credential' || createKind === 'secure-note' ? (
         <ItemForm
           vaultId={source.vaultId}
           item={undefined}
+          {...(createKind === 'secure-note' ? { initialTemplate: 'secure-note' as const } : {})}
           onBack={() => setCreateKind(undefined)}
           onSaved={(item) => {
             void addLink(credentialRef(item), true);
@@ -108,6 +115,28 @@ const LinkPicker = ({ source, finish }: { source: RecordRef; finish: () => void 
               {error}
             </Alert>
           )}
+          {retry && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  void addLink(retry, true);
+                }}
+              >
+                Retry link
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => {
+                  setRetry(undefined);
+                  setError('');
+                }}
+              >
+                Choose another record
+              </Button>
+            </div>
+          )}
           <Field label="Find an existing record">
             {(control) => (
               <Input
@@ -124,7 +153,7 @@ const LinkPicker = ({ source, finish }: { source: RecordRef; finish: () => void 
               aria-label="Available records"
               className="max-h-56 divide-y divide-divider overflow-y-auto rounded-md border border-input"
             >
-              {candidates.map(({ ref, name }) => (
+              {candidates.map(({ ref, name, presentation }) => (
                 <li key={recordKey(ref)}>
                   <button
                     type="button"
@@ -136,7 +165,7 @@ const LinkPicker = ({ source, finish }: { source: RecordRef; finish: () => void 
                   >
                     <span className="min-w-0 break-words">{name}</span>
                     <span className="shrink-0 text-sm text-muted-foreground">
-                      {recordLabels[ref.kind]}
+                      {recordLabels[presentation]}
                     </span>
                   </button>
                 </li>
@@ -145,19 +174,21 @@ const LinkPicker = ({ source, finish }: { source: RecordRef; finish: () => void 
           ) : (
             <p className="text-sm text-muted-foreground">No matching records available to link.</p>
           )}
-          <div className="flex flex-wrap gap-2 border-t border-divider pt-4">
-            {kinds.map((kind) => (
-              <Button
-                key={kind}
-                variant="secondary"
-                disabled={busy}
-                onClick={() => setCreateKind(kind)}
-              >
-                <PlusIcon aria-hidden />
-                {`New ${kind}`}
-              </Button>
-            ))}
-          </div>
+          {!retry && (
+            <div className="flex flex-wrap gap-2 border-t border-divider pt-4">
+              {kinds.map((kind) => (
+                <Button
+                  key={kind}
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => setCreateKind(kind)}
+                >
+                  <PlusIcon aria-hidden />
+                  {`New ${recordLabels[kind].toLocaleLowerCase()}`}
+                </Button>
+              ))}
+            </div>
+          )}
         </>
       )}
     </>
@@ -209,7 +240,7 @@ export const RecordLinks = ({ source }: { source: RecordRef }) => {
       </div>
       {records.length ? (
         <ul className="divide-y divide-divider border-t border-divider">
-          {records.map(({ ref, name }) => (
+          {records.map(({ ref, name, presentation }) => (
             <li
               key={recordKey(ref)}
               className="flex items-center justify-between gap-3 px-4 py-2 sm:px-5"
@@ -218,7 +249,7 @@ export const RecordLinks = ({ source }: { source: RecordRef }) => {
                 <Link className="break-words font-medium" to={recordPath(ref)}>
                   {name}
                 </Link>
-                <p className="text-sm text-muted-foreground">{recordLabels[ref.kind]}</p>
+                <p className="text-sm text-muted-foreground">{recordLabels[presentation]}</p>
               </div>
               <Button
                 variant="ghost"

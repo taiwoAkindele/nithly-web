@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '@/app-providers';
 import { useSession } from '@/auth/session';
 import { calendarDate, credentialRef } from '@/records/model';
@@ -105,13 +105,12 @@ describe('connected frontend journey', () => {
       await user.click(links().getByRole('button', { name: 'Link a record' }));
       const picker = within(await dialog('Link a record'));
       await user.type(picker.getByLabelText('Find an existing record'), 'Email account');
-      await user.click(picker.getByRole('button', { name: /email account.*credential/i }));
+      await user.click(picker.getByRole('button', { name: /email account.*password/i }));
       await user.click(await links().findByRole('link', { name: 'Email account' }));
       await heading('Email account');
       expect(links().getByRole('link', { name: 'Weekend van' })).toBeVisible();
 
-      const { palette } = await openSearch(user, 'Weekend van');
-      await user.click(palette.getByRole('button', { name: 'Documents' }));
+      const { palette } = await openSearch(user, 'Weekend van registration');
       expect(palette.getAllByRole('option')).toHaveLength(1);
       await user.keyboard('{Enter}');
       await heading('Weekend van registration');
@@ -300,5 +299,172 @@ describe('connected frontend journey', () => {
     await user.click(links().getByRole('button', { name: 'Link a record' }));
     const picker = await dialog('Link a record');
     expect((await axe.run(picker, options)).violations.map(({ id }) => id)).toEqual([]);
+  });
+
+  it(
+    'creates, masks, edits and searches for a secure note using its title and tags only',
+    { timeout: 15_000 },
+    async () => {
+      const { user } = renderAt();
+      await heading('Life Overview');
+      await user.click(screen.getByRole('button', { name: 'Add secure note' }));
+      const form = within(await dialog('Add secure note'));
+      await user.type(form.getByLabelText('Name'), 'Travel checklist');
+      await user.type(
+        form.getByLabelText('Note content (optional)'),
+        'Synthetic line one{Enter}Synthetic line two',
+      );
+      await user.type(form.getByLabelText('Category (optional)'), 'Travel');
+      await user.type(form.getByLabelText('Tags'), 'packing, Packing');
+      await user.click(form.getByRole('button', { name: 'Add secure note' }));
+      await heading('Travel checklist');
+      expect(screen.queryByText(/Synthetic line one/)).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Show note content' }));
+      expect(screen.getByText(/Synthetic line one/)).toHaveTextContent('Synthetic line two');
+      await user.click(screen.getByRole('button', { name: 'Copy note content' }));
+      expect(await navigator.clipboard.readText()).toBe('Synthetic line one\nSynthetic line two');
+      await user.click(screen.getByRole('button', { name: 'Hide note content' }));
+      await user.click(screen.getByRole('button', { name: 'Edit' }));
+      const editor = within(await dialog('Edit “Travel checklist”'));
+      expect(editor.queryByLabelText('Note content (optional)')).not.toBeInTheDocument();
+      await user.click(editor.getByRole('button', { name: 'Reveal note to edit' }));
+      await user.type(
+        editor.getByLabelText('Note content (optional)'),
+        '{Enter}Synthetic line three',
+      );
+      await user.click(editor.getByRole('button', { name: 'Save changes' }));
+      const { palette, field } = await openSearch(user, 'Synthetic line three');
+      expect(palette.queryByRole('option')).not.toBeInTheDocument();
+      await user.clear(field);
+      await user.type(field, 'PaCkInG');
+      expect(palette.getByRole('option', { name: /Travel checklist.*Secure note/ })).toBeVisible();
+      expect(
+        palette.getByRole('option').querySelector('[data-record-icon="secure-note"]'),
+      ).not.toBeNull();
+    },
+  );
+
+  it(
+    'preserves a document’s tag, favourite and reminders when moving and names the links that will break',
+    { timeout: 15_000 },
+    async () => {
+      const { user, router } = renderAt('/documents');
+      await user.click(await screen.findByRole('link', { name: /vehicle registration/i }));
+      await heading('Vehicle registration');
+      const path = router.state.location.pathname;
+      await user.click(screen.getByRole('button', { name: 'Edit' }));
+      const editor = within(await dialog('Edit document'));
+      await user.type(editor.getByLabelText('Tags (optional)'), 'renewal, Renewal');
+      await user.click(editor.getByRole('button', { name: 'Save changes' }));
+      await user.click(screen.getByRole('button', { name: 'Pin record' }));
+      await user.click(reminders().getByRole('button', { name: 'Add reminder' }));
+      const form = within(await dialog('Add reminder'));
+      fireEvent.change(form.getByLabelText('Reminder date'), {
+        target: { value: dateFromToday(10) },
+      });
+      await user.type(form.getByLabelText('Note (optional)'), 'Prepare renewal');
+      await user.click(form.getByRole('button', { name: 'Save reminder' }));
+      const before = recordService.snapshot();
+      const document = before.records.find(({ name }) => name === 'Vehicle registration');
+      if (!document) throw new Error('Missing registration fixture');
+      expect(await recordService.moveRecord(document, 'unavailable-vault')).toMatchObject({
+        ok: false,
+      });
+      expect(recordService.snapshot()).toBe(before);
+
+      await user.click(screen.getByRole('button', { name: 'Move' }));
+      const move = within(await dialog('Move “Vehicle registration”'));
+      await user.click(move.getByRole('radio', { name: 'Family' }));
+      expect(move.getByText('Silver hatchback')).toBeVisible();
+      await user.click(move.getByRole('button', { name: 'Move item' }));
+      expect(router.state.location.pathname).toBe(path);
+      expect(await screen.findByText('Transport · Family')).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Pin record' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      expect(screen.getByText('renewal', { exact: true })).toBeVisible();
+      expect(reminders().getByText('Prepare renewal')).toBeVisible();
+      expect(links().queryByRole('link')).not.toBeInTheDocument();
+    },
+  );
+
+  it('retries a contextual link against the already-created record', async () => {
+    const { user } = renderAt('/assets');
+    await user.click(await screen.findByRole('link', { name: /silver hatchback/i }));
+    await heading('Silver hatchback');
+    const simulatedFailure = vi
+      .spyOn(recordService, 'link')
+      .mockResolvedValueOnce({ ok: false, error: 'unavailable' });
+    try {
+      await user.click(links().getByRole('button', { name: 'Link a record' }));
+      await user.click(
+        within(await dialog('Link a record')).getByRole('button', { name: 'New secure note' }),
+      );
+      const form = within(await dialog('Create and link a secure note'));
+      await user.type(form.getByLabelText('Name'), 'Vehicle notes');
+      await user.click(form.getByRole('button', { name: 'Create and link' }));
+      await user.click(await screen.findByRole('button', { name: 'Retry link' }));
+      expect(await links().findByRole('link', { name: 'Vehicle notes' })).toBeVisible();
+      const items = await itemService.listItems();
+      expect(items.ok && items.value.filter(({ name }) => name === 'Vehicle notes')).toHaveLength(
+        1,
+      );
+    } finally {
+      simulatedFailure.mockRestore();
+    }
+  });
+
+  it('shows one Home review summary and clears review content on vault lock', async () => {
+    const vaultId = sampleVaults[0]?.id;
+    if (!vaultId) throw new Error('Missing synthetic vault');
+    await itemService.saveItem({
+      vaultId,
+      name: 'Demo login',
+      kind: 'single',
+      notes: '',
+      tags: [],
+      fields: [
+        { id: 'demo-field', label: 'Secret', value: 'short-demo', hidden: true, role: 'password' },
+      ],
+    });
+    const { user, lock } = renderAt();
+    await heading('Life Overview');
+    const section = within(await screen.findByRole('region', { name: 'Password health' }));
+    expect(section.getAllByRole('link')).toHaveLength(1);
+    await user.click(section.getByRole('link', { name: 'Review passwords' }));
+    await heading('Password review');
+    expect(screen.getByText(/change it on the external service/i)).toBeVisible();
+    expect(screen.getByRole('list', { name: 'Credentials to review' })).toBeVisible();
+    act(lock);
+    expect(screen.queryByRole('list', { name: 'Credentials to review' })).not.toBeInTheDocument();
+  });
+
+  it('captures an account template with optional slots and flags its explicit password field', async () => {
+    const { user } = renderAt('/passwords');
+    await heading('Passwords');
+    await user.click(screen.getByRole('button', { name: 'Add credential' }));
+    const form = within(await dialog('Add credential'));
+    await user.selectOptions(form.getByLabelText('Template (optional)'), 'account');
+    await user.type(form.getByLabelText('Name'), 'Demo utility login');
+    await user.type(form.getByLabelText('Password (optional)'), 'test-short');
+    expect(form.queryByRole('button', { name: 'Add field' })).not.toBeInTheDocument();
+    await user.click(form.getByRole('button', { name: 'Customize fields' }));
+    expect(form.getByRole('button', { name: 'Add field' })).toBeVisible();
+    await user.click(form.getByRole('button', { name: 'Add item' }));
+    await heading('Demo utility login');
+    expect(screen.getByText('Short password')).toBeVisible();
+    expect(screen.queryByText('test-short')).not.toBeInTheDocument();
+    const items = await itemService.listItems();
+    const saved = items.ok && items.value.find(({ name }) => name === 'Demo utility login');
+    expect(saved).toMatchObject({
+      template: 'account',
+      fields: [{ role: 'password', hidden: true }],
+    });
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const editor = within(await dialog('Edit “Demo utility login”'));
+    expect(editor.getByLabelText('Username (optional)')).toHaveValue('');
+    expect(editor.getByLabelText('Password (optional)')).toHaveValue('test-short');
+    expect(editor.getByLabelText('Website (optional)')).toHaveValue('');
   });
 });

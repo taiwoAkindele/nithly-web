@@ -2,6 +2,7 @@ import * as React from 'react';
 import {
   FileTextIcon,
   HomeIcon,
+  KeyRoundIcon,
   LockIcon,
   LogOutIcon,
   MenuIcon,
@@ -42,6 +43,7 @@ import { Avatar } from './page-header';
 /** Account is not here: it opens from the account menu in the header. */
 const areas = [
   { to: '/overview', label: 'Home', icon: HomeIcon },
+  { to: '/passwords', label: 'Passwords', icon: KeyRoundIcon },
   { to: '/vaults', label: 'Vaults', icon: VaultIcon },
   { to: '/documents', label: 'Documents', icon: FileTextIcon },
   { to: '/assets', label: 'Assets', icon: PackageIcon },

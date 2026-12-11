@@ -38,11 +38,17 @@ const formatOf = (fileName: string): ImportFormat | 'xls' | undefined => {
   return undefined;
 };
 
-const field = (label: string, value: string, hidden: boolean): ItemField => ({
+const field = (
+  label: string,
+  value: string,
+  hidden: boolean,
+  role?: ItemField['role'],
+): ItemField => ({
   id: crypto.randomUUID(),
   label,
   value,
   hidden,
+  ...(role ? { role } : {}),
 });
 
 /* ---------- Tables: CSV and Excel ---------- */
@@ -215,7 +221,7 @@ const loginTable = ({ rows, cell }: Table): TableResult => {
 
     const fields = [
       username && field('Username', username, false),
-      password && field('Password', password, true),
+      password && field('Password', password, true, 'password'),
       url && field('Website', url, false),
       totp && field('One-time code secret', totp, true),
     ].filter((entry): entry is ItemField => Boolean(entry));

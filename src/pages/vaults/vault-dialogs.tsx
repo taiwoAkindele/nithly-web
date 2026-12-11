@@ -24,6 +24,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/toast';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { useConnectedRecords } from '@/records/connected-records';
+import {
+  credentialRef,
+  linkIncludes,
+  recordKey,
+  relatedRef,
+  type RecordRef,
+} from '@/records/model';
 import type { VaultItem } from '@/vault/item-service';
 import { useVaultData, vaultNameError } from '@/vault/vault-data';
 import { MAX_VAULT_NAME_LENGTH, type Vault, type VaultError } from '@/vault/vault-service';
@@ -287,14 +295,15 @@ export const DeleteVaultDialog = ({
 const MoveItemForm = ({
   item,
   close,
-  onMoved,
+  onMove,
 }: {
-  item: VaultItem;
+  item: RecordRef & { name: string };
   close: () => void;
-  onMoved?: (item: VaultItem) => void;
+  onMove: (vaultId: string) => Promise<{ ok: boolean }>;
 }) => {
   const notify = useToast();
-  const { vaults = [], moveItem } = useVaultData();
+  const { vaults = [] } = useVaultData();
+  const { data, catalog } = useConnectedRecords();
   const [destinationId, setDestinationId] = React.useState('');
   const [choiceError, setChoiceError] = React.useState<string>();
   const [failed, setFailed] = React.useState(false);
@@ -305,6 +314,10 @@ const MoveItemForm = ({
   const source = vaults.find((vault) => vault.id === item.vaultId);
   const destinations = vaults.filter((vault) => vault.id !== item.vaultId);
   const destination = destinations.find((vault) => vault.id === destinationId);
+  const broken = data.links
+    .filter((link) => linkIncludes(link, item))
+    .map((link) => catalog.get(recordKey(relatedRef(link, item))))
+    .filter((record) => record && record.ref.vaultId !== destinationId);
 
   if (destinations.length === 0) {
     return (
@@ -329,7 +342,7 @@ const MoveItemForm = ({
     setChoiceError(undefined);
     setFailed(false);
     setBusy(true);
-    const result = await moveItem(item.id, destination.id);
+    const result = await onMove(destination.id);
     setBusy(false);
 
     if (!result.ok) {
@@ -338,11 +351,10 @@ const MoveItemForm = ({
     }
     close();
     notify({ title: `“${item.name}” moved to ${destination.name}`, variant: 'success' });
-    onMoved?.(result.value);
   };
 
-  const losesAccess = source && source.sharedWith > 0;
-  const gainsAccess = destination && destination.sharedWith > 0;
+  const losesAccess = item.kind === 'credential' && source && source.sharedWith > 0;
+  const gainsAccess = item.kind === 'credential' && destination && destination.sharedWith > 0;
 
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-5">
@@ -379,6 +391,18 @@ const MoveItemForm = ({
         )}
       </div>
 
+      {destination && broken.length > 0 && (
+        <Alert title="Links that will be removed" variant="warning">
+          <ul className="list-disc pl-5">
+            {broken.map((record) => record && <li key={recordKey(record.ref)}>{record.name}</li>)}
+          </ul>
+          <p>
+            Those records stay in their current vault. Your favourites and reminders move with this
+            record.
+          </p>
+        </Alert>
+      )}
+
       {destination && (losesAccess || gainsAccess) && (
         <Alert title="Who can see it changes" variant="warning">
           <ul className="list-disc pl-5">
@@ -412,6 +436,30 @@ const MoveItemForm = ({
 };
 
 /** Moves an item to another of your vaults. */
+export const MoveRecordDialog = ({
+  item,
+  open,
+  onOpenChange,
+  onMove,
+}: {
+  item: RecordRef & { name: string };
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onMove: (vaultId: string) => Promise<{ ok: boolean }>;
+}) => {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Move “{item.name}”</DialogTitle>
+          <DialogDescription>Choose the vault it goes to.</DialogDescription>
+        </DialogHeader>
+        {open && <MoveItemForm item={item} close={() => onOpenChange(false)} onMove={onMove} />}
+      </DialogContent>
+    </Dialog>
+  );
+};
+
 export const MoveItemDialog = ({
   item,
   open,
@@ -423,21 +471,17 @@ export const MoveItemDialog = ({
   onOpenChange: (open: boolean) => void;
   onMoved?: (item: VaultItem) => void;
 }) => {
+  const { moveItem } = useVaultData();
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Move “{item.name}”</DialogTitle>
-          <DialogDescription>Choose the vault it goes to.</DialogDescription>
-        </DialogHeader>
-        {open && (
-          <MoveItemForm
-            item={item}
-            close={() => onOpenChange(false)}
-            {...(onMoved ? { onMoved } : {})}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <MoveRecordDialog
+      item={{ ...credentialRef(item), name: item.name }}
+      open={open}
+      onOpenChange={onOpenChange}
+      onMove={async (vaultId) => {
+        const result = await moveItem(item.id, vaultId);
+        if (result.ok) onMoved?.(result.value);
+        return result;
+      }}
+    />
   );
 };

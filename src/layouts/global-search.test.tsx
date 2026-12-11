@@ -50,6 +50,12 @@ describe('search across vaults', () => {
     const dialog = await openSearch(user);
     expect(within(dialog).getByText('Search every vault')).toBeInTheDocument();
     expect(searchField(dialog)).toHaveFocus();
+    expect(
+      within(dialog).queryByRole('group', { name: 'Filter by record type' }),
+    ).not.toBeInTheDocument();
+    expect(
+      searchField(dialog).parentElement?.querySelector('[data-slot="search-leading-icon"]'),
+    ).not.toBeNull();
 
     await user.type(searchField(dialog), 'home');
 
@@ -189,5 +195,52 @@ describe('local record catalog search', () => {
     const { groups } = searchRecords(catalog, vaults, 'even', 5_000);
     expect(groups.map((group) => group.vault.name)).toEqual(['Personal', 'Work']);
     expect(searchRecords(catalog, vaults, '   ', 8).total).toBe(0);
+  });
+
+  it('ranks exact and partial titles above category and tag matches within each vault', () => {
+    const [personal, property] = vaults;
+    if (!personal || !property) throw new Error('Missing test vaults');
+    const catalog = recordCatalog(
+      [personal, property],
+      [],
+      [
+        {
+          kind: 'document',
+          id: 'meta',
+          vaultId: personal.id,
+          name: 'Health certificate',
+          category: 'Insurance',
+        },
+        {
+          kind: 'asset',
+          id: 'partial',
+          vaultId: personal.id,
+          name: 'Vehicle insurance',
+          tags: ['Insurance'],
+        },
+        {
+          kind: 'document',
+          id: 'exact',
+          vaultId: personal.id,
+          name: 'Insurance',
+          category: 'Insurance',
+        },
+        {
+          kind: 'asset',
+          id: 'other',
+          vaultId: property.id,
+          name: 'Property policy',
+          tags: ['Insurance'],
+        },
+      ],
+    );
+    const result = searchRecords(catalog, [personal, property], 'InSuRaNcE', 50);
+    expect(
+      result.groups.map(({ vault, records }) => [vault.id, records.map(({ ref }) => ref.id)]),
+    ).toEqual([
+      [personal.id, ['exact', 'partial', 'meta']],
+      [property.id, ['other']],
+    ]);
+    expect(result.total).toBe(4);
   });
 });

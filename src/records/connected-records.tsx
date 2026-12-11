@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { useVaultData } from '@/vault/vault-data';
+import { reviewPasswords } from '@/vault/password-health';
 import { recordCatalog, type RecordKind } from './model';
 import { recordService } from './record-service';
 
@@ -8,6 +9,7 @@ type ConnectedRecords = {
   catalog: ReturnType<typeof recordCatalog>;
   ready: boolean;
   failed: boolean;
+  passwordFindings: ReturnType<typeof reviewPasswords>;
 };
 
 const RecordContext = React.createContext<ConnectedRecords | null>(null);
@@ -20,9 +22,15 @@ export const ConnectedRecordsProvider = ({ children }: { children: React.ReactNo
     () => recordCatalog(vaults ?? [], items ?? [], data.records),
     [vaults, items, data.records],
   );
+  const passwordFindings = React.useMemo(
+    () => reviewPasswords(vaults ?? [], items ?? []),
+    [vaults, items],
+  );
 
   return (
-    <RecordContext.Provider value={{ data, catalog, failed, ready: !!vaults && !!items }}>
+    <RecordContext.Provider
+      value={{ data, catalog, failed, passwordFindings, ready: !!vaults && !!items }}
+    >
       {children}
     </RecordContext.Provider>
   );
