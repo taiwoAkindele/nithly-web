@@ -115,8 +115,8 @@ export const RecordForm = ({ kind, record, linkTo, onSaved, onCancel }: RecordFo
       )}
       {kind === 'document' && (
         <Field
-          label="Physical location"
-          hint="Optional. Where the original or a paper copy is kept."
+          label="Physical location (optional)"
+          hint="Where the original or a paper copy is kept."
         >
           {(control) => (
             <Input
@@ -129,39 +129,30 @@ export const RecordForm = ({ kind, record, linkTo, onSaved, onCancel }: RecordFo
           )}
         </Field>
       )}
-      <details className="rounded-md border border-input px-3" open={record ? true : undefined}>
-        <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-medium">
-          Optional details
-        </summary>
-        <div className="space-y-4 pb-3">
-          <Field label="Category">
-            {(control) => (
-              <Input
-                {...control}
-                name="category"
-                autoComplete="off"
-                defaultValue={record?.category}
-                placeholder={suggestedCategory}
-              />
-            )}
-          </Field>
-          {kind === 'document' && (
-            <Field
-              label="Expiry date"
-              hint="The date appears on Home. You can set a reminder separately."
-            >
-              {(control) => (
-                <Input {...control} type="date" name="expiry" defaultValue={record?.expiresOn} />
-              )}
-            </Field>
+      <Field label="Category (optional)">
+        {(control) => (
+          <Input
+            {...control}
+            name="category"
+            autoComplete="off"
+            defaultValue={record?.category}
+            placeholder={suggestedCategory}
+          />
+        )}
+      </Field>
+      {kind === 'document' && (
+        <Field
+          label="Expiry date (optional)"
+          hint="The date appears on Home. You can set a reminder separately."
+        >
+          {(control) => (
+            <Input {...control} type="date" name="expiry" defaultValue={record?.expiresOn} />
           )}
-          <Field label="Notes">
-            {(control) => (
-              <Textarea {...control} name="notes" defaultValue={record?.notes} rows={3} />
-            )}
-          </Field>
-        </div>
-      </details>
+        </Field>
+      )}
+      <Field label="Notes (optional)">
+        {(control) => <Textarea {...control} name="notes" defaultValue={record?.notes} rows={3} />}
+      </Field>
       <DialogFooter>
         <Button variant="secondary" onClick={onCancel} disabled={busy}>
           {linkTo ? 'Back' : 'Cancel'}

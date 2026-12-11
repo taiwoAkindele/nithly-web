@@ -74,6 +74,8 @@ describe('connected frontend journey', () => {
       await heading('Life Overview');
       await user.click(screen.getByRole('button', { name: 'Add asset' }));
       const assetForm = within(await dialog('Add asset'));
+      expect(assetForm.getByLabelText('Category (optional)')).toBeVisible();
+      expect(assetForm.getByLabelText('Notes (optional)')).toBeVisible();
       await user.click(assetForm.getByRole('button', { name: 'Add asset' }));
       expect(assetForm.getByText('Enter a name for this asset.')).toBeVisible();
       await user.type(assetForm.getByLabelText('Name'), 'Weekend van');
@@ -88,10 +90,14 @@ describe('connected frontend journey', () => {
       );
       const docForm = within(await dialog('Create and link a document'));
       await user.type(docForm.getByLabelText('Name'), 'Weekend van registration');
-      await user.type(docForm.getByLabelText('Physical location'), 'Green binder in the study');
-      await user.click(docForm.getByText('Optional details'));
+      await user.type(
+        docForm.getByLabelText('Physical location (optional)'),
+        'Green binder in the study',
+      );
       const dueOn = dateFromToday(7);
-      fireEvent.change(docForm.getByLabelText('Expiry date'), { target: { value: dueOn } });
+      const expiryField = docForm.getByLabelText('Expiry date (optional)');
+      expect(expiryField).toBeVisible();
+      fireEvent.change(expiryField, { target: { value: dueOn } });
       await user.click(docForm.getByRole('button', { name: 'Create and link' }));
       expect(router.state.location.pathname).toBe(assetPath);
       expect(await links().findByRole('link', { name: 'Weekend van registration' })).toBeVisible();
@@ -256,7 +262,9 @@ describe('connected frontend journey', () => {
     await user.clear(editor.getByLabelText('Name'));
     await user.type(editor.getByLabelText('Name'), 'Dishwasher coverage');
     const yesterday = dateFromToday(-1);
-    fireEvent.change(editor.getByLabelText('Expiry date'), { target: { value: yesterday } });
+    fireEvent.change(editor.getByLabelText('Expiry date (optional)'), {
+      target: { value: yesterday },
+    });
     await user.click(editor.getByRole('button', { name: 'Save changes' }));
     await heading('Dishwasher coverage');
     const { palette, field } = await openSearch(user, 'Appliance warranty');
