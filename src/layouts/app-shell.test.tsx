@@ -33,14 +33,14 @@ const sidebarNav = () => {
 };
 
 describe('app shell', () => {
-  it('lists Overview, Vaults and People in the sidebar, but not Account', async () => {
+  it('lists Home, Vaults, Documents, Assets and People in the sidebar', async () => {
     renderUnlockedAt('/overview');
-    await heading(/^overview$/i);
+    await heading(/^life overview$/i);
     const links = within(sidebarNav())
       .getAllByRole('link')
       .map((link) => link.textContent);
-    expect(links).toEqual(['Overview', 'Vaults', 'People']);
-    expect(within(sidebarNav()).getByRole('link', { name: 'Overview' })).toHaveAttribute(
+    expect(links).toEqual(['Home', 'Vaults', 'Documents', 'Assets', 'People']);
+    expect(within(sidebarNav()).getByRole('link', { name: 'Home' })).toHaveAttribute(
       'aria-current',
       'page',
     );
@@ -48,7 +48,7 @@ describe('app shell', () => {
 
   it('opens Account from the account menu', async () => {
     const { router, user } = renderUnlockedAt('/overview');
-    await heading(/^overview$/i);
+    await heading(/^life overview$/i);
     await user.click(screen.getByRole('button', { name: /account menu/i }));
     await user.click(await screen.findByRole('menuitem', { name: 'Account' }));
     await heading(/^account$/i);
@@ -108,7 +108,9 @@ describe('app shell', () => {
   });
 
   it.each([
-    ['/overview', /^overview$/i],
+    ['/overview', /^life overview$/i],
+    ['/documents', /^documents$/i],
+    ['/assets', /^assets$/i],
     ['/vaults', /^vaults$/i],
     [`/vaults/${sampleVaults[0]?.id}`, /^personal$/i],
     ['/people', /^people$/i],

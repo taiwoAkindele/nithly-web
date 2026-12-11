@@ -4,9 +4,17 @@ import { useNavigate } from 'react-router';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { LetterIcon } from '@/layouts/page-header';
 import { cn } from '@/lib/utils';
-import { itemPath } from '@/pages/vaults/item-list';
-import type { VaultItem } from '@/vault/item-service';
-import { searchAllVaults, useVaultData, type SearchGroup } from '@/vault/vault-data';
+import { useConnectedRecords } from '@/records/connected-records';
+import {
+  recordKey,
+  recordLabels,
+  recordPath,
+  searchRecords,
+  type RecordKind,
+  type RecordSummary,
+} from '@/records/model';
+import { recordService } from '@/records/record-service';
+import { useVaultData } from '@/vault/vault-data';
 
 /** Enough to find something; more only slows the list down. */
 export const MAX_SEARCH_RESULTS = 50;
@@ -23,12 +31,6 @@ const anotherDialogOpen = () =>
 
 const itemsLabel = (count: number) => `${count} ${count === 1 ? 'item' : 'items'}`;
 const vaultsLabel = (count: number) => `${count} ${count === 1 ? 'vault' : 'vaults'}`;
-
-/** The line beside a result: a single value's key, or a group's field labels. Never a value. */
-const summaryOf = (item: VaultItem) =>
-  item.kind === 'single'
-    ? (item.fields[0]?.label ?? '')
-    : item.fields.map((field) => field.label).join(', ');
 
 const Key = ({ children }: { children: React.ReactNode }) => {
   return (
@@ -47,15 +49,15 @@ const Results = ({
   onOpen,
 }: {
   listboxId: string;
-  groups: SearchGroup[];
+  groups: ReturnType<typeof searchRecords>['groups'];
   activeId: string | undefined;
-  optionId: (item: VaultItem) => string;
-  onHover: (item: VaultItem) => void;
-  onOpen: (item: VaultItem) => void;
+  optionId: (item: RecordSummary) => string;
+  onHover: (item: RecordSummary) => void;
+  onOpen: (item: RecordSummary) => void;
 }) => {
   return (
     <div id={listboxId} role="listbox" aria-label="Results" className="flex flex-col gap-4">
-      {groups.map(({ vault, items }) => (
+      {groups.map(({ vault, records }) => (
         <div key={vault.id} role="group" aria-labelledby={`${listboxId}-${vault.id}`}>
           <div
             id={`${listboxId}-${vault.id}`}
@@ -63,12 +65,12 @@ const Results = ({
           >
             {vault.name}
           </div>
-          {items.map((item) => {
+          {records.map((item) => {
             const id = optionId(item);
             const active = id === activeId;
             return (
               <div
-                key={item.id}
+                key={recordKey(item.ref)}
                 id={id}
                 role="option"
                 aria-selected={active}
@@ -83,7 +85,9 @@ const Results = ({
                 <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
                   <span className="truncate font-semibold">{item.name}</span>
                   <span className="truncate text-sm text-muted-foreground sm:ml-auto">
-                    {summaryOf(item)}
+                    {item.detail === recordLabels[item.ref.kind]
+                      ? item.detail
+                      : `${recordLabels[item.ref.kind]} · ${item.detail}`}
                   </span>
                 </span>
               </div>
@@ -96,19 +100,26 @@ const Results = ({
 };
 
 /** The palette itself: the field on top, results under it, key hints at the bottom. */
-const SearchPalette = ({ close }: { close: () => void }) => {
-  const navigate = useNavigate();
-  const { vaults, items } = useVaultData();
+const SearchPalette = ({ openResult }: { openResult: (path: string) => void }) => {
+  const { vaults } = useVaultData();
+  const { catalog, ready, failed } = useConnectedRecords();
   const [query, setQuery] = React.useState('');
   const [activeIndex, setActiveIndex] = React.useState(0);
+  const [kind, setKind] = React.useState<RecordKind>();
+  const [unavailable, setUnavailable] = React.useState(false);
+  const fieldRef = React.useRef<HTMLInputElement>(null);
   const listboxId = React.useId();
 
-  const { groups, total, shown } =
-    vaults && items
-      ? searchAllVaults(vaults, items, query, MAX_SEARCH_RESULTS)
-      : { groups: [], total: 0, shown: 0 };
-  const results = groups.flatMap((group) => group.items);
-  const optionId = (item: VaultItem) => `${listboxId}-option-${item.id}`;
+  const { groups, total, shown, vaultCount } = searchRecords(
+    catalog,
+    vaults ?? [],
+    query,
+    MAX_SEARCH_RESULTS,
+    kind,
+  );
+  const results = groups.flatMap((group) => group.records);
+  const optionId = ({ ref }: RecordSummary) =>
+    `${listboxId}-option-${ref.kind}-${ref.vaultId}-${ref.id}`;
   const active = results[Math.min(activeIndex, results.length - 1)];
   const activeId = active ? optionId(active) : undefined;
   const searching = query.trim().length > 0;
@@ -117,9 +128,12 @@ const SearchPalette = ({ close }: { close: () => void }) => {
     if (activeId) document.getElementById(activeId)?.scrollIntoView?.({ block: 'nearest' });
   }, [activeId]);
 
-  const open = (item: VaultItem) => {
-    close();
-    navigate(itemPath(item));
+  const open = ({ ref }: RecordSummary) => {
+    if (!recordService.hasRecord(ref)) {
+      setUnavailable(true);
+      return;
+    }
+    openResult(recordPath(ref));
   };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -143,6 +157,7 @@ const SearchPalette = ({ close }: { close: () => void }) => {
           aria-hidden
         />
         <input
+          ref={fieldRef}
           type="search"
           role="combobox"
           aria-label="Search all vaults"
@@ -154,18 +169,47 @@ const SearchPalette = ({ close }: { close: () => void }) => {
           onChange={(event) => {
             setQuery(event.target.value);
             setActiveIndex(0);
+            setUnavailable(false);
           }}
           onKeyDown={onKeyDown}
-          placeholder="Search names, keys and tags"
+          placeholder="Search records, keys and tags"
           autoComplete="off"
           spellCheck={false}
           className="min-h-12 w-full rounded-md border border-input bg-surface pr-3 pl-11 text-base text-foreground placeholder:text-muted-foreground"
         />
+        <div className="mt-3 flex flex-wrap gap-1" aria-label="Filter by record type" role="group">
+          {([undefined, 'credential', 'document', 'asset'] as const).map((filter) => (
+            <button
+              key={filter ?? 'all'}
+              type="button"
+              aria-pressed={kind === filter}
+              onClick={() => {
+                setKind(filter);
+                setActiveIndex(0);
+                setUnavailable(false);
+                fieldRef.current?.focus();
+              }}
+              className={cn(
+                'min-h-11 cursor-pointer rounded-md px-2.5 text-sm font-medium hover:bg-hover',
+                kind === filter ? 'bg-hover text-foreground' : 'text-muted-foreground',
+              )}
+            >
+              {filter ? `${recordLabels[filter]}s` : 'All records'}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        {!vaults || !items ? (
-          <p className="py-12 text-center text-muted-foreground">Loading your vaults…</p>
+        {unavailable && (
+          <p role="alert" className="p-3 text-sm">
+            This record is no longer available.
+          </p>
+        )}
+        {failed ? (
+          <p className="py-12 text-center text-muted-foreground">Your records couldn’t load.</p>
+        ) : !ready ? (
+          <p className="py-12 text-center text-muted-foreground">Loading your records…</p>
         ) : !searching ? (
           <p className="py-12 text-center text-muted-foreground">Search every vault</p>
         ) : total === 0 ? (
@@ -189,9 +233,7 @@ const SearchPalette = ({ close }: { close: () => void }) => {
         )}
         <p role="status" className="sr-only">
           {searching &&
-            (total === 0
-              ? 'No items found'
-              : `${itemsLabel(total)} in ${vaultsLabel(groups.length)}`)}
+            (total === 0 ? 'No items found' : `${itemsLabel(total)} in ${vaultsLabel(vaultCount)}`)}
         </p>
       </div>
 
@@ -220,9 +262,17 @@ const SearchPalette = ({ close }: { close: () => void }) => {
  * saved, and gone when the palette closes or the vault locks. No recent
  * searches are kept: they would be item names on screen for anyone nearby.
  */
-export const GlobalSearch = () => {
+const SearchContext = React.createContext<(() => void) | null>(null);
+
+export const GlobalSearchProvider = ({ children }: { children: React.ReactNode }) => {
+  const navigate = useNavigate();
   const [open, setOpen] = React.useState(false);
-  const shortcut = isMac() ? '⌘K' : 'Ctrl K';
+  const returnFocus = React.useRef<HTMLElement | null>(null);
+  const show = React.useCallback(() => {
+    returnFocus.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setOpen(true);
+  }, []);
 
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -234,42 +284,69 @@ export const GlobalSearch = () => {
       if (!commandK && !slash) return;
 
       event.preventDefault();
-      setOpen(true);
+      show();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [show]);
+  const openResult = (path: string) => {
+    returnFocus.current = null;
+    setOpen(false);
+    void navigate(path);
+  };
 
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-keyshortcuts="Control+K Meta+K /"
-        className="inline-flex min-h-(--control-min-height) min-w-(--control-min-height) cursor-pointer items-center justify-center gap-2 rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground sm:w-72 sm:justify-start sm:border sm:border-input sm:bg-surface sm:px-3 md:w-md"
-      >
-        <SearchIcon className="size-[1.125rem] shrink-0" aria-hidden />
-        <span className="sr-only sm:not-sr-only sm:flex-1 sm:text-left">Search all vaults</span>
-        <kbd
-          className="hidden rounded border border-divider px-1.5 font-sans text-xs sm:inline"
-          aria-hidden
-        >
-          {shortcut}
-        </kbd>
-      </button>
-
+    <SearchContext.Provider value={show}>
+      {children}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
           showCloseButton={false}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            returnFocus.current?.focus();
+          }}
           className="flex h-[min(34rem,calc(100dvh-1rem))] flex-col gap-0 overflow-hidden p-0 sm:top-16 sm:h-[min(34rem,calc(100dvh-8rem))] sm:max-w-2xl sm:translate-y-0 sm:p-0"
         >
           <DialogTitle className="sr-only">Search all vaults</DialogTitle>
           <DialogDescription className="sr-only">
-            Searches names, keys and tags on this device. Values are never searched.
+            Searches credentials, documents and assets on this device.
           </DialogDescription>
-          {open && <SearchPalette close={() => setOpen(false)} />}
+          {open && <SearchPalette openResult={openResult} />}
         </DialogContent>
       </Dialog>
-    </>
+    </SearchContext.Provider>
+  );
+};
+
+export const GlobalSearch = ({ prominent = false }: { prominent?: boolean }) => {
+  const show = React.useContext(SearchContext);
+  const shortcut = isMac() ? '⌘K' : 'Ctrl K';
+  return (
+    <button
+      type="button"
+      onClick={show ?? undefined}
+      aria-label={prominent ? 'Search your records' : 'Search all vaults'}
+      aria-keyshortcuts="Control+K Meta+K /"
+      className={cn(
+        'inline-flex min-h-(--control-min-height) cursor-pointer items-center gap-2 rounded-md text-muted-foreground hover:bg-hover hover:text-foreground',
+        prominent
+          ? 'min-h-14 w-full border border-input bg-surface px-4 text-left'
+          : 'min-w-(--control-min-height) justify-center lg:w-80 lg:justify-start lg:border lg:border-input lg:bg-surface lg:px-3',
+      )}
+    >
+      <SearchIcon className="size-[1.125rem] shrink-0" aria-hidden />
+      <span className={prominent ? 'flex-1' : 'sr-only lg:not-sr-only lg:flex-1 lg:text-left'}>
+        {prominent ? 'Search your records' : 'Search all vaults'}
+      </span>
+      <kbd
+        className={cn(
+          'hidden rounded border border-divider px-1 py-0.5 font-mono text-xs',
+          prominent ? 'sm:inline' : 'lg:inline',
+        )}
+        aria-hidden
+      >
+        {shortcut}
+      </kbd>
+    </button>
   );
 };

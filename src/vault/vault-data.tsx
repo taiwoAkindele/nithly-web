@@ -1,4 +1,6 @@
 import * as React from 'react';
+import { matchesQuery } from '@/records/model';
+import { recordService } from '@/records/record-service';
 import { itemService, type ItemDraft, type ItemResult, type VaultItem } from './item-service';
 import { vaultService, type Vault, type VaultResult } from './vault-service';
 
@@ -69,6 +71,7 @@ export const VaultDataProvider = ({ children }: { children: React.ReactNode }) =
   const deleteVault = React.useCallback(async (id: string) => {
     const result = await vaultService.deleteVault(id);
     if (result.ok) {
+      recordService.discardVault(id);
       setVaults((current = []) => current.filter((vault) => vault.id !== id));
       setItems((current = []) => current.filter((item) => item.vaultId !== id));
     }
@@ -76,9 +79,13 @@ export const VaultDataProvider = ({ children }: { children: React.ReactNode }) =
   }, []);
 
   const saveItem = React.useCallback(async (draft: ItemDraft) => {
+    const previousVault = draft.id ? itemService.vaultForItem(draft.id) : undefined;
     const result = await itemService.saveItem(draft);
     if (result.ok) {
       const saved = result.value;
+      if (previousVault && previousVault !== saved.vaultId) {
+        recordService.discardCredential(saved.id, previousVault);
+      }
       // A new item goes first in the list, as the service keeps it.
       setItems((current = []) =>
         current.some((item) => item.id === saved.id)
@@ -90,14 +97,24 @@ export const VaultDataProvider = ({ children }: { children: React.ReactNode }) =
   }, []);
 
   const deleteItem = React.useCallback(async (id: string) => {
+    const previousVault = itemService.vaultForItem(id);
     const result = await itemService.deleteItem(id);
-    if (result.ok) setItems((current = []) => current.filter((item) => item.id !== id));
+    if (result.ok) {
+      if (previousVault) recordService.discardCredential(id, previousVault);
+      setItems((current = []) => current.filter((item) => item.id !== id));
+    }
     return result;
   }, []);
 
   const moveItem = React.useCallback(async (id: string, vaultId: string) => {
+    const previousVault = itemService.vaultForItem(id);
     const result = await itemService.moveItem(id, vaultId);
-    if (result.ok) setItems((current) => replaceIn(current, result.value));
+    if (result.ok) {
+      if (previousVault && previousVault !== vaultId) {
+        recordService.discardCredential(id, previousVault);
+      }
+      setItems((current) => replaceIn(current, result.value));
+    }
     return result;
   }, []);
 
@@ -126,13 +143,11 @@ export const useVaultData = (): VaultData => {
 };
 
 /** Search on this device across names, keys and field labels, and tags (PRD P-05). Never values. */
-export const matchesSearch = (item: VaultItem, query: string): boolean => {
-  const needle = query.trim().toLocaleLowerCase();
-  if (!needle) return true;
-
-  const haystack = [item.name, ...item.fields.map((itemField) => itemField.label), ...item.tags];
-  return haystack.some((text) => text.toLocaleLowerCase().includes(needle));
-};
+export const matchesSearch = (item: VaultItem, query: string): boolean =>
+  matchesQuery(
+    [item.name, ...item.fields.map(({ label }) => label), ...item.tags].join('\n'),
+    query,
+  );
 
 /** Checks a vault name against the rules and the other vaults' names, here in the browser. */
 export const vaultNameError = (
@@ -150,33 +165,4 @@ export const vaultNameError = (
       vault.id !== ignoreId && vault.name.toLocaleLowerCase() === trimmed.toLocaleLowerCase(),
   );
   return taken ? 'You already have a vault with this name.' : undefined;
-};
-
-export type SearchGroup = { vault: Vault; items: VaultItem[] };
-
-/**
- * Searches every vault on this device and groups the matches by vault, in the
- * vaults' order. Shows at most `limit` items; `total` counts all matches.
- */
-export const searchAllVaults = (
-  vaults: readonly Vault[],
-  items: readonly VaultItem[],
-  query: string,
-  limit: number,
-): { groups: SearchGroup[]; total: number; shown: number } => {
-  if (!query.trim()) return { groups: [], total: 0, shown: 0 };
-
-  const matches = items.filter((item) => matchesSearch(item, query));
-  let remaining = limit;
-  const groups: SearchGroup[] = [];
-
-  for (const vault of vaults) {
-    if (remaining === 0) break;
-    const inVault = matches.filter((item) => item.vaultId === vault.id).slice(0, remaining);
-    if (inVault.length === 0) continue;
-    groups.push({ vault, items: inVault });
-    remaining -= inVault.length;
-  }
-
-  return { groups, total: matches.length, shown: limit - remaining };
 };

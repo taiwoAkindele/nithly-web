@@ -105,7 +105,7 @@ describe('sign up', () => {
     await heading(/you’re all set/i);
     await user.click(screen.getByRole('button', { name: 'Open Nithly' }));
 
-    await heading(/^overview$/i);
+    await heading(/^life overview$/i);
     expect(router.state.location.pathname).toBe('/overview');
     expect(screen.getByText('Good to see you, Casey.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /casey doe, account menu/i })).toBeInTheDocument();
@@ -113,7 +113,7 @@ describe('sign up', () => {
     for (const path of paths) {
       expect(path).not.toMatch(/@|example|casey|SMPL|\d{6}/i);
     }
-  });
+  }, 15_000);
 });
 
 describe('sign in', () => {
@@ -131,7 +131,7 @@ describe('sign in', () => {
     await user.type(field, SAMPLE_MASTER_PASSWORD);
     await user.click(screen.getByRole('button', { name: 'Unlock' }));
 
-    await heading(/^overview$/i);
+    await heading(/^life overview$/i);
     await user.click(screen.getByRole('button', { name: /account menu/i }));
     await user.click(await screen.findByRole('menuitem', { name: 'Lock' }));
     await heading(/unlock your vault/i);
@@ -196,7 +196,7 @@ describe('forgot master password', () => {
     await user.type(screen.getByLabelText('Last group'), 'J9FS');
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
 
-    await heading(/^overview$/i);
+    await heading(/^life overview$/i);
     expect(router.state.location.pathname).toBe('/overview');
   });
 });

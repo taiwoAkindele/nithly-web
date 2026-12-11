@@ -1,136 +1,241 @@
-import { FileKeyIcon, PlusIcon, UserPlusIcon, UsersIcon } from 'lucide-react';
-import { Link } from 'react-router';
+import * as React from 'react';
+import {
+  BellRingIcon,
+  CalendarDaysIcon,
+  FilePlus2Icon,
+  PackagePlusIcon,
+  PinIcon,
+  HistoryIcon,
+} from 'lucide-react';
+import { Link, useNavigate } from 'react-router';
+import { useProfile } from '@/auth/session';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { GlobalSearch } from '@/layouts/global-search';
 import { PageHeader } from '@/layouts/page-header';
-import { cn } from '@/lib/utils';
-import { useProfile } from '@/auth/session';
-import { sampleMembers, sampleStats } from '@/sample/workspace';
-import { useVaultData } from '@/vault/vault-data';
-import { useSecuritySummary } from '../account/AccountPage';
+import { useConnectedRecords } from '@/records/connected-records';
+import {
+  calendarDate,
+  displayDate,
+  recordEvents,
+  recordKey,
+  recordPath,
+  type RecordEvent,
+  type RecordSummary,
+} from '@/records/model';
+import { RecordDialog } from '@/records/record-form';
+import { RecordIcon, SummaryLink } from '@/records/record-summary';
 
-const Stat = ({ value, label, warn = false }: { value: number; label: string; warn?: boolean }) => {
-  return (
-    <div className="flex flex-col gap-1 rounded-md border border-divider bg-surface p-4">
-      <span
-        className={cn(
-          'text-3xl font-semibold tracking-tight tabular-nums',
-          warn && value > 0 && 'text-destructive',
-        )}
-      >
-        {value}
-      </span>
-      <span className="text-sm text-muted-foreground">{label}</span>
+const EventSection = ({
+  title,
+  id,
+  icon: Icon,
+  events,
+  empty,
+  today,
+}: {
+  title: string;
+  id: string;
+  icon: typeof CalendarDaysIcon;
+  events: RecordEvent[];
+  empty: string;
+  today: string;
+}) => (
+  <section aria-labelledby={id} className="min-w-0 rounded-md border border-divider bg-surface">
+    <div className="flex items-center gap-2.5 p-4 sm:p-5">
+      <Icon className="size-5 text-link" aria-hidden />
+      <h2 id={id} className="font-semibold">
+        {title}
+      </h2>
     </div>
-  );
+    {events.length ? (
+      <ul className="divide-y divide-divider border-t border-divider">
+        {events.map(({ record, day, expiry, reminder }) => (
+          <li key={`${recordKey(record.ref)}/${day}`}>
+            <Link
+              to={recordPath(record.ref)}
+              className="flex min-h-16 items-start gap-3 rounded-md px-4 py-3 text-foreground no-underline hover:bg-hover sm:px-5"
+            >
+              <RecordIcon kind={record.ref.kind} />
+              <span className="min-w-0 flex-1">
+                <span className="block break-words font-medium">{record.name}</span>
+                <span className="block break-words text-sm text-muted-foreground">
+                  {expiry
+                    ? day < today
+                      ? 'Expired'
+                      : day === today
+                        ? 'Expires today'
+                        : 'Expires'
+                    : day < today
+                      ? 'Overdue reminder'
+                      : 'Reminder'}
+                  <span aria-hidden> · </span>
+                  <time dateTime={day}>{displayDate(day)}</time>
+                </span>
+                {reminder && (expiry || reminder.note) && (
+                  <span className="block break-words text-sm text-muted-foreground">
+                    {expiry ? 'Reminder set' : ''}
+                    {expiry && reminder.note ? ' · ' : ''}
+                    {reminder.note}
+                  </span>
+                )}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p className="px-4 pb-5 text-sm text-muted-foreground sm:px-5">{empty}</p>
+    )}
+  </section>
+);
+
+const RecordSection = ({
+  title,
+  id,
+  icon: Icon,
+  records,
+  empty,
+}: {
+  title: string;
+  id: string;
+  icon: typeof PinIcon;
+  records: RecordSummary[];
+  empty: string;
+}) => (
+  <section aria-labelledby={id} className="min-w-0 rounded-md border border-divider bg-surface">
+    <div className="flex items-center gap-2.5 p-4 sm:p-5">
+      <Icon className="size-5 text-link" aria-hidden />
+      <h2 id={id} className="font-semibold">
+        {title}
+      </h2>
+    </div>
+    {records.length ? (
+      <ul className="divide-y divide-divider border-t border-divider px-2">
+        {records.map((record) => (
+          <li key={recordKey(record.ref)}>
+            <SummaryLink record={record} />
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p className="px-4 pb-5 text-sm text-muted-foreground sm:px-5">{empty}</p>
+    )}
+  </section>
+);
+
+const useToday = () => {
+  const [today, setToday] = React.useState(() => calendarDate(new Date()));
+  React.useEffect(() => {
+    const update = () => setToday(calendarDate(new Date()));
+    const timer = window.setInterval(update, 60_000);
+    window.addEventListener('focus', update);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', update);
+    };
+  }, []);
+  return today;
 };
 
 export const OverviewPage = () => {
   const { name } = useProfile();
-  const firstName = name.split(' ')[0] ?? name;
-  const { summary } = useSecuritySummary();
-  const { items, vaults } = useVaultData();
-  const recentEvents = summary?.events.slice(0, 3) ?? [];
-  const pendingInvites = sampleMembers.filter((member) => member.invited).length;
-  const peopleCount = sampleMembers.length - pendingInvites;
+  const navigate = useNavigate();
+  const { data, catalog, ready, failed } = useConnectedRecords();
+  const today = useToday();
+  const events = recordEvents(data.records, data.reminders, catalog);
+  const pinned = data.pinned
+    .map((ref) => catalog.get(recordKey(ref)))
+    .filter((record) => record !== undefined);
+  const recent = data.recent
+    .map((ref) => catalog.get(recordKey(ref)))
+    .filter((record) => record !== undefined);
 
   return (
     <>
       <PageHeader
-        title="Overview"
-        description={`Good to see you, ${firstName}.`}
-        action={
-          <Button asChild>
-            <Link to="/vaults">
-              <PlusIcon aria-hidden />
-              New vault
-            </Link>
-          </Button>
+        title="Life Overview"
+        description={`Good to see you, ${name.split(' ')[0] ?? name}.`}
+        badge={
+          <span className="rounded-md border border-divider px-2 py-1 text-xs text-muted-foreground">
+            Demo · synthetic data
+          </span>
         }
       />
 
-      <div className="flex flex-col gap-6">
-        <Alert title="Sample data" variant="info">
-          These numbers and events are examples until vaults and the backend are built.
-        </Alert>
-
-        <section aria-labelledby="stats-title" className="flex flex-col gap-3">
-          <h2 id="stats-title" className="sr-only">
-            Your vaults at a glance
-          </h2>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Stat value={items?.length ?? 0} label="Items" />
-            <Stat value={vaults?.length ?? 0} label="Vaults" />
-            <Stat value={sampleStats.weak} label="Weak passwords" warn />
-            <Stat value={sampleStats.reused} label="Reused passwords" warn />
+      <div className="space-y-6">
+        <section aria-label="Find or add information" className="space-y-3">
+          <GlobalSearch prominent />
+          <div className="flex flex-wrap gap-2">
+            <RecordDialog
+              kind="document"
+              onSaved={(record) => {
+                void navigate(recordPath(record));
+              }}
+              trigger={
+                <Button disabled={!ready}>
+                  <FilePlus2Icon aria-hidden /> Add document
+                </Button>
+              }
+            />
+            <RecordDialog
+              kind="asset"
+              onSaved={(record) => {
+                void navigate(recordPath(record));
+              }}
+              trigger={
+                <Button variant="secondary" disabled={!ready}>
+                  <PackagePlusIcon aria-hidden /> Add asset
+                </Button>
+              }
+            />
           </div>
-          <p className="text-sm text-muted-foreground">
-            Weak and reused passwords are counted on this device. Nithly never sees them.
-          </p>
         </section>
 
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                <h2>Recent security events</h2>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ul className="flex flex-col">
-                {recentEvents.map((event) => (
-                  <li
-                    key={event.id}
-                    className="flex justify-between gap-4 border-t border-divider py-3 first:border-t-0 first:pt-0"
-                  >
-                    <span>{event.label}</span>
-                    <span className="whitespace-nowrap text-muted-foreground">{event.when}</span>
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <FileKeyIcon className="size-5 text-link" aria-hidden />
-                <h2>Recovery kit</h2>
-              </CardTitle>
-              <CardDescription>
-                {summary && `Confirmed ${summary.recoveryKitConfirmed}. `}Keep it somewhere safe and
-                offline.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button asChild variant="secondary">
-                <Link to="/account">Review security</Link>
-              </Button>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <UsersIcon className="size-5 text-link" aria-hidden />
-                <h2>People</h2>
-              </CardTitle>
-              <CardDescription>
-                {peopleCount} {peopleCount === 1 ? 'person' : 'people'}, {pendingInvites}{' '}
-                {pendingInvites === 1 ? 'invite' : 'invites'} pending.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button asChild variant="secondary">
-                <Link to="/people">
-                  <UserPlusIcon aria-hidden />
-                  Invite someone
-                </Link>
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
+        {failed ? (
+          <Alert title="Your records couldn’t load" variant="danger" />
+        ) : !ready ? (
+          <p role="status" className="text-muted-foreground">
+            Loading your records…
+          </p>
+        ) : (
+          <>
+            <div className="grid items-start gap-4 md:grid-cols-2">
+              <EventSection
+                id="home-attention"
+                title="Needs attention"
+                icon={BellRingIcon}
+                events={events.filter(({ day }) => day <= today)}
+                today={today}
+                empty="Nothing needs your attention today."
+              />
+              <EventSection
+                id="home-upcoming"
+                title="Upcoming"
+                icon={CalendarDaysIcon}
+                events={events.filter(({ day }) => day > today)}
+                today={today}
+                empty="No upcoming expiry dates or reminders."
+              />
+            </div>
+            <div className="grid items-start gap-4 md:grid-cols-2">
+              <RecordSection
+                id="home-pinned"
+                title="Pinned"
+                icon={PinIcon}
+                records={pinned}
+                empty="Pin a record to keep it handy."
+              />
+              <RecordSection
+                id="home-recent"
+                title="Recently accessed"
+                icon={HistoryIcon}
+                records={recent}
+                empty="Records you open will appear here."
+              />
+            </div>
+          </>
+        )}
       </div>
     </>
   );

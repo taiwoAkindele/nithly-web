@@ -2,8 +2,8 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetAccountPlaceholder } from '@/account/account-service';
 import { AppProviders } from '@/app-providers';
+import { resetRecordsPlaceholder } from '@/records/record-service';
 import { routes } from '@/routes';
 
 const renderOverview = () => {
@@ -22,25 +22,30 @@ const renderOverview = () => {
   return { router, user };
 };
 
-beforeEach(resetAccountPlaceholder);
+beforeEach(resetRecordsPlaceholder);
 
 describe('overview', () => {
-  it('has one New vault action and no quick actions', async () => {
+  it('prioritizes retrieval and capture without placeholder statistics', async () => {
     renderOverview();
-    await screen.findByRole('heading', { level: 1, name: /^overview$/i });
+    await screen.findByRole('heading', { level: 1, name: 'Life Overview' });
 
-    expect(screen.getAllByRole('link', { name: /new vault/i })).toHaveLength(1);
-    expect(screen.queryByRole('heading', { name: /quick actions/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Search your records' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add document' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add asset' })).toBeInTheDocument();
+    expect(screen.queryByText(/weak passwords/i)).not.toBeInTheDocument();
   });
 
-  it('invites people from the People card', async () => {
-    const { router, user } = renderOverview();
-    const title = await screen.findByRole('heading', { level: 2, name: 'People' });
-    const card = title.closest('[data-slot="card"]');
-    if (!(card instanceof HTMLElement)) throw new Error('People card not found');
-
-    expect(within(card).getByText('3 people, 1 invite pending.')).toBeInTheDocument();
-    await user.click(within(card).getByRole('link', { name: /invite someone/i }));
-    expect(router.state.location.pathname).toBe('/people');
+  it('separates expired documents and future dates and opens the source record', async () => {
+    const { user } = renderOverview();
+    const attention = within(await screen.findByRole('region', { name: 'Needs attention' }));
+    const upcoming = within(screen.getByRole('region', { name: 'Upcoming' }));
+    expect(
+      await attention.findByRole('link', { name: /travel passport.*expired/i }),
+    ).toBeInTheDocument();
+    expect(upcoming.queryByRole('link', { name: /travel passport/i })).not.toBeInTheDocument();
+    await user.click(upcoming.getByRole('link', { name: /vehicle registration.*expires/i }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Vehicle registration' }),
+    ).toBeInTheDocument();
   });
 });

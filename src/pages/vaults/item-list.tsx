@@ -20,9 +20,10 @@ import {
 } from '@/components/ui/table';
 import { SecretField } from '@/components/secret-field';
 import { LetterIcon } from '@/layouts/page-header';
+import { credentialRef, recordPath } from '@/records/model';
 import type { VaultItem } from '@/vault/item-service';
 
-export const itemPath = (item: VaultItem) => `/vaults/${item.vaultId}/items/${item.id}`;
+export const itemPath = (item: VaultItem) => recordPath(credentialRef(item));
 
 /** The line under an item's name: the key of a single value, or a field that isn't secret. */
 const summaryOf = (item: VaultItem): string => {

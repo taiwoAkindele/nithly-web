@@ -241,7 +241,7 @@ describe('auto-lock', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await accountService.setAutoLockMinutes(1);
     renderAt('/overview');
-    await heading(/^overview$/i);
+    await heading(/^life overview$/i);
 
     // Let the saved time arrive from the placeholder service before the clock moves.
     await act(async () => {

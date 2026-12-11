@@ -1,9 +1,11 @@
 import * as React from 'react';
 import {
+  FileTextIcon,
   HomeIcon,
   LockIcon,
   LogOutIcon,
   MenuIcon,
+  PackageIcon,
   UserIcon,
   UsersIcon,
   VaultIcon,
@@ -12,6 +14,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router';
 import { authService } from '@/auth/auth-service';
 import { AutoLockProvider } from '@/account/auto-lock';
 import { VaultDataProvider } from '@/vault/vault-data';
+import { ConnectedRecordsProvider } from '@/records/connected-records';
 import { useProfile, useSession } from '@/auth/session';
 import { Logo } from '@/components/logo';
 import { SkipLink } from '@/components/skip-link';
@@ -33,13 +36,15 @@ import {
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { initialsOf } from '@/sample/workspace';
-import { GlobalSearch } from './global-search';
+import { GlobalSearch, GlobalSearchProvider } from './global-search';
 import { Avatar } from './page-header';
 
 /** Account is not here: it opens from the account menu in the header. */
 const areas = [
-  { to: '/overview', label: 'Overview', icon: HomeIcon },
+  { to: '/overview', label: 'Home', icon: HomeIcon },
   { to: '/vaults', label: 'Vaults', icon: VaultIcon },
+  { to: '/documents', label: 'Documents', icon: FileTextIcon },
+  { to: '/assets', label: 'Assets', icon: PackageIcon },
   { to: '/people', label: 'People', icon: UsersIcon },
 ] as const;
 
@@ -119,64 +124,73 @@ const AccountMenu = () => {
  * The unlocked vaults and items are held around the whole shell, so the header
  * can search them. Locking unmounts the shell, and with it everything decrypted.
  */
-export const AppShell = () => {
+const UnlockedFrame = () => {
   const [menuOpen, setMenuOpen] = React.useState(false);
 
   return (
-    <AutoLockProvider>
-      <VaultDataProvider>
-        <SkipLink />
-        <div className="flex min-h-dvh">
-          <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-6 border-r border-divider bg-surface p-3 lg:flex">
-            <div className="px-3 pt-2">
-              <Logo className="h-7" />
-            </div>
-            <nav aria-label="Main">
-              <MainNav />
-            </nav>
-          </aside>
-
-          <div className="flex min-w-0 flex-1 flex-col">
-            <header className="sticky top-0 z-40 border-b border-divider bg-background/90 backdrop-blur">
-              <div className="flex items-center gap-3 px-4 py-3 sm:px-6">
-                {/* Left and right take equal space, so search sits in the middle. */}
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-                    <SheetTrigger asChild>
-                      <Button variant="ghost" className="px-3 lg:hidden">
-                        <MenuIcon aria-hidden />
-                        Menu
-                      </Button>
-                    </SheetTrigger>
-                    <SheetContent>
-                      <SheetTitle className="pt-2.5 pl-3">Menu</SheetTitle>
-                      <SheetDescription className="sr-only">
-                        Go to another part of Nithly
-                      </SheetDescription>
-                      <nav aria-label="Main">
-                        <MainNav onNavigate={() => setMenuOpen(false)} />
-                      </nav>
-                    </SheetContent>
-                  </Sheet>
-                  <Logo className="h-7 lg:hidden" />
-                </div>
-                <GlobalSearch />
-                <div className="flex min-w-0 flex-1 justify-end">
-                  <AccountMenu />
-                </div>
-              </div>
-            </header>
-
-            <main
-              id="main"
-              tabIndex={-1}
-              className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 outline-none sm:px-6 sm:py-10"
-            >
-              <Outlet />
-            </main>
+    <>
+      <SkipLink />
+      <div className="flex min-h-dvh">
+        <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-6 border-r border-divider bg-surface p-3 lg:flex">
+          <div className="px-3 pt-2">
+            <Logo className="h-7" />
           </div>
+          <nav aria-label="Main">
+            <MainNav />
+          </nav>
+        </aside>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="sticky top-0 z-40 border-b border-divider bg-background/90 backdrop-blur">
+            <div className="flex items-center gap-2 px-4 py-3 sm:gap-3 sm:px-6">
+              <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+                <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+                  <SheetTrigger asChild>
+                    <Button variant="ghost" className="px-3 lg:hidden">
+                      <MenuIcon aria-hidden />
+                      Menu
+                    </Button>
+                  </SheetTrigger>
+                  <SheetContent>
+                    <SheetTitle className="pt-2.5 pl-3">Menu</SheetTitle>
+                    <SheetDescription className="sr-only">
+                      Go to another part of Nithly
+                    </SheetDescription>
+                    <nav aria-label="Main">
+                      <MainNav onNavigate={() => setMenuOpen(false)} />
+                    </nav>
+                  </SheetContent>
+                </Sheet>
+                <Logo className="h-6 shrink-0 sm:h-7 lg:hidden" />
+              </div>
+              <GlobalSearch />
+              <div className="flex shrink-0 justify-end lg:min-w-0 lg:flex-1">
+                <AccountMenu />
+              </div>
+            </div>
+          </header>
+
+          <main
+            id="main"
+            tabIndex={-1}
+            className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 outline-none sm:px-6 sm:py-10"
+          >
+            <Outlet />
+          </main>
         </div>
-      </VaultDataProvider>
-    </AutoLockProvider>
+      </div>
+    </>
   );
 };
+
+export const AppShell = () => (
+  <AutoLockProvider>
+    <VaultDataProvider>
+      <ConnectedRecordsProvider>
+        <GlobalSearchProvider>
+          <UnlockedFrame />
+        </GlobalSearchProvider>
+      </ConnectedRecordsProvider>
+    </VaultDataProvider>
+  </AutoLockProvider>
+);
