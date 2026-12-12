@@ -325,31 +325,32 @@ export const GlobalSearch = ({ prominent = false }: { prominent?: boolean }) => 
   const show = React.useContext(SearchContext);
   const shortcut = isMac() ? '⌘K' : 'Ctrl K';
   return (
-    <button
-      type="button"
-      onClick={show ?? undefined}
-      aria-label={prominent ? 'Search your records' : 'Search all vaults'}
-      aria-keyshortcuts="Control+K Meta+K /"
-      className={cn(
-        'inline-flex min-h-(--control-min-height) cursor-pointer items-center gap-2 rounded-md text-muted-foreground hover:bg-hover hover:text-foreground',
-        prominent
-          ? 'min-h-14 w-full border border-input bg-surface px-4 text-left'
-          : 'min-w-(--control-min-height) justify-center lg:w-80 lg:justify-start lg:border lg:border-input lg:bg-surface lg:px-3',
-      )}
-    >
-      <SearchIcon className="size-[1.125rem] shrink-0" aria-hidden />
-      <span className={prominent ? 'flex-1' : 'sr-only lg:not-sr-only lg:flex-1 lg:text-left'}>
-        {prominent ? 'Search your records' : 'Search all vaults'}
-      </span>
+    <div className="relative">
+      <button
+        type="button"
+        onClick={show ?? undefined}
+        aria-keyshortcuts="Control+K Meta+K /"
+        className={cn(
+          'inline-flex min-h-(--control-min-height) cursor-pointer items-center gap-2 rounded-md text-muted-foreground hover:bg-hover hover:text-foreground',
+          prominent
+            ? 'min-h-14 w-full border border-input bg-surface px-4 text-left sm:pr-20'
+            : 'min-w-(--control-min-height) justify-center lg:w-80 lg:justify-start lg:border lg:border-input lg:bg-surface lg:pr-20 lg:pl-3',
+        )}
+      >
+        <SearchIcon className="size-[1.125rem] shrink-0" aria-hidden />
+        <span className={prominent ? 'flex-1' : 'sr-only lg:not-sr-only lg:text-left'}>
+          {prominent ? 'Search your records' : 'Search all vaults'}
+        </span>
+      </button>
       <kbd
         className={cn(
-          'hidden rounded border border-divider px-1 py-0.5 font-mono text-xs',
-          prominent ? 'sm:inline' : 'lg:inline',
+          'pointer-events-none absolute top-1/2 hidden -translate-y-1/2 rounded border border-divider px-1 py-0.5 font-mono text-xs text-muted-foreground',
+          prominent ? 'right-4 sm:inline' : 'right-3 lg:inline',
         )}
         aria-hidden
       >
         {shortcut}
       </kbd>
-    </button>
+    </div>
   );
 };

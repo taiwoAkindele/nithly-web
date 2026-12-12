@@ -1,5 +1,6 @@
 import * as React from 'react';
 import {
+  BellIcon,
   FileTextIcon,
   FolderHeartIcon,
   HomeIcon,
@@ -48,6 +49,7 @@ const areas = [
   { to: '/vaults', label: 'Vaults', icon: VaultIcon },
   { to: '/documents', label: 'Documents', icon: FileTextIcon },
   { to: '/assets', label: 'Assets', icon: PackageIcon },
+  { to: '/reminders', label: 'Reminders', icon: BellIcon },
   { to: '/preparation', label: 'Preparation', icon: FolderHeartIcon },
   { to: '/people', label: 'People', icon: UsersIcon },
 ] as const;
@@ -165,7 +167,9 @@ const UnlockedFrame = () => {
                     </nav>
                   </SheetContent>
                 </Sheet>
-                <Logo className="h-6 shrink-0 sm:h-7 lg:hidden" />
+                <div className="shrink-0 lg:hidden">
+                  <Logo className="h-6 sm:h-7" />
+                </div>
               </div>
               <GlobalSearch />
               <div className="flex shrink-0 justify-end lg:min-w-0 lg:flex-1">

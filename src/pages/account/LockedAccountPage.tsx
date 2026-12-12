@@ -2,7 +2,8 @@ import { ArrowLeftIcon, SettingsIcon } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { AuthScreen } from '../auth/auth-screen';
 import { TextLink } from '../auth/form-parts';
-import { SettingRow, useSecuritySummary } from './AccountPage';
+import { SettingRow } from './settings-layout';
+import { useSecuritySummary } from './use-security-summary';
 import { PasskeysDialog, SessionsDialog } from './security-dialogs';
 
 /**

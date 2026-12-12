@@ -25,40 +25,50 @@ import { PageHeader } from '@/layouts/page-header';
 import { CreateCredential } from '@/pages/vaults/item-dialog';
 import { useConnectedRecords } from '@/records/connected-records';
 import {
-  calendarDate,
   credentialRef,
   displayDate,
   instructionsPath,
   packetsPath,
-  recordEvents,
   recordKey,
   recordPath,
-  type RecordEvent,
   type RecordSummary,
 } from '@/records/model';
 import { RecordDialog } from '@/records/record-form';
 import { RecordIcon, SummaryLink } from '@/records/record-summary';
+import { attentionLabel, type AttentionRow } from '@/reminders/maintenance';
+import { useMaintenance } from '@/reminders/use-maintenance';
 
-const eventLabel = (kind: RecordEvent['kind'], day: string, today: string) => {
-  if (kind === 'expiry')
-    return day < today ? 'Expired' : day === today ? 'Expires today' : 'Expires';
-  if (kind === 'review')
-    return day < today ? 'Review overdue' : day === today ? 'Review today' : 'Review due';
-  return day < today ? 'Overdue reminder' : 'Reminder';
+const attentionPreviewSize = 8;
+
+const attentionPreview = (first: AttentionRow[], second: AttentionRow[]) => ({
+  rows: [
+    ...first.slice(0, attentionPreviewSize),
+    ...second.slice(0, Math.max(0, attentionPreviewSize - first.length)),
+  ],
+  total: first.length + second.length,
+});
+
+const reminderLine = ({ field, occurrences }: AttentionRow) => {
+  const note = occurrences.find((occurrence) => occurrence.reminder.note)?.reminder.note;
+  if (!field) return note;
+  if (!occurrences.length) return undefined;
+  return note ? `Reminder set · ${note}` : 'Reminder set';
 };
 
 const EventSection = ({
   title,
   id,
   icon: Icon,
-  events,
+  rows,
+  total,
   empty,
   today,
 }: {
   title: string;
   id: string;
   icon: typeof CalendarDaysIcon;
-  events: RecordEvent[];
+  rows: AttentionRow[];
+  total: number;
   empty: string;
   today: string;
 }) => (
@@ -68,37 +78,47 @@ const EventSection = ({
       <h2 id={id} className="font-semibold">
         {title}
       </h2>
+      <Button asChild variant="secondary" size="sm" className="ml-auto">
+        <Link to="/reminders">All reminders</Link>
+      </Button>
     </div>
-    {events.length ? (
+    {rows.length ? (
       <ul className="divide-y divide-divider border-t border-divider">
-        {events.map(({ record, day, kind, reminder }) => (
-          <li key={`${recordKey(record.ref)}/${day}`}>
-            <Link
-              to={recordPath(record.ref)}
-              className="flex min-h-16 items-start gap-3 rounded-md px-4 py-3 text-foreground no-underline hover:bg-hover sm:px-5"
-            >
-              <RecordIcon kind={record.presentation} />
-              <span className="min-w-0 flex-1">
-                <span className="block break-words font-medium">{record.name}</span>
-                <span className="block break-words text-sm text-muted-foreground">
-                  {eventLabel(kind, day, today)}
-                  <span aria-hidden> · </span>
-                  <time dateTime={day}>{displayDate(day)}</time>
-                </span>
-                {reminder && (kind !== 'reminder' || reminder.note) && (
-                  <span className="block break-words text-sm text-muted-foreground">
-                    {kind !== 'reminder' ? 'Reminder set' : ''}
-                    {kind !== 'reminder' && reminder.note ? ' · ' : ''}
-                    {reminder.note}
+        {rows.map((row) => {
+          const { record, day, field } = row;
+          const detail = reminderLine(row);
+          return (
+            <li key={row.id}>
+              <Link
+                to={recordPath(record.ref)}
+                className="flex min-h-16 items-start gap-3 rounded-md px-4 py-3 text-foreground no-underline hover:bg-hover sm:px-5"
+              >
+                <RecordIcon kind={record.presentation} />
+                <span className="min-w-0 flex-1">
+                  <span className="block wrap-anywhere font-medium">{record.name}</span>
+                  <span className="block wrap-anywhere text-sm text-muted-foreground">
+                    {attentionLabel(field, day, today)}
+                    <span aria-hidden> · </span>
+                    <time dateTime={day}>{displayDate(day)}</time>
                   </span>
-                )}
-              </span>
-            </Link>
-          </li>
-        ))}
+                  {detail && (
+                    <span className="block wrap-anywhere text-sm text-muted-foreground">
+                      {detail}
+                    </span>
+                  )}
+                </span>
+              </Link>
+            </li>
+          );
+        })}
       </ul>
     ) : (
       <p className="px-4 pb-5 text-sm text-muted-foreground sm:px-5">{empty}</p>
+    )}
+    {total > rows.length && (
+      <p className="border-t border-divider px-4 py-3 text-sm text-muted-foreground sm:px-5">
+        Showing {rows.length} of {total} items
+      </p>
     )}
   </section>
 );
@@ -137,26 +157,11 @@ const RecordSection = ({
   </section>
 );
 
-const useToday = () => {
-  const [today, setToday] = React.useState(() => calendarDate(new Date()));
-  React.useEffect(() => {
-    const update = () => setToday(calendarDate(new Date()));
-    const timer = window.setInterval(update, 60_000);
-    window.addEventListener('focus', update);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('focus', update);
-    };
-  }, []);
-  return today;
-};
-
 export const OverviewPage = () => {
   const { name } = useProfile();
   const navigate = useNavigate();
   const { data, catalog, ready, failed, passwordFindings } = useConnectedRecords();
-  const today = useToday();
-  const events = recordEvents(data.records, data.reminders, catalog);
+  const { view, today } = useMaintenance();
   const pinned = data.pinned
     .map((ref) => catalog.get(recordKey(ref)))
     .filter((record) => record !== undefined);
@@ -271,7 +276,7 @@ export const OverviewPage = () => {
                 id="home-attention"
                 title="Needs attention"
                 icon={BellRingIcon}
-                events={events.filter(({ day }) => day <= today)}
+                {...attentionPreview(view.overdue, view.today)}
                 today={today}
                 empty="Nothing needs your attention today."
               />
@@ -279,7 +284,7 @@ export const OverviewPage = () => {
                 id="home-upcoming"
                 title="Upcoming"
                 icon={CalendarDaysIcon}
-                events={events.filter(({ day }) => day > today)}
+                {...attentionPreview(view.upcoming, view.later)}
                 today={today}
                 empty="No upcoming expiry dates, reviews or reminders."
               />

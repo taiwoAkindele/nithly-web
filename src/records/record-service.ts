@@ -64,6 +64,19 @@ const hasRecord = (ref: RecordRef) =>
     ? itemService.vaultForItem(ref.id) === ref.vaultId
     : state.records.some((record) => sameRecord(record, ref)));
 
+const replaceReminder = (previous: Reminder | undefined, next?: Reminder): Result => {
+  const source = previous ?? next;
+  if (!source || !hasRecord(source.record)) return failure('unavailable');
+  if (previous && !state.reminders.includes(previous)) return failure('unavailable');
+  if (next && (next.id !== source.id || !sameRecord(next.record, source.record)))
+    return failure('invalid');
+  const reminders = previous
+    ? state.reminders.flatMap((entry) => (entry === previous ? (next ? [next] : []) : [entry]))
+    : [...state.reminders, source];
+  publish({ ...state, reminders });
+  return success(undefined);
+};
+
 const linkRecords = async (from: RecordRef, targets: readonly RecordRef[]): Promise<Result> => {
   if (!hasRecord(from) || targets.some((target) => !hasRecord(target))) {
     return failure('unavailable');
@@ -220,7 +233,9 @@ export const recordService = {
     const name = draft.name.trim();
     if (
       !name ||
-      (draft.kind === 'instruction' && draft.reviewOn && !isCalendarDate(draft.reviewOn)) ||
+      ((draft.kind === 'instruction' || draft.kind === 'asset') &&
+        draft.reviewOn &&
+        !isCalendarDate(draft.reviewOn)) ||
       (draft.kind === 'document' && !validDocumentDates(draft))
     )
       return failure('invalid');
@@ -257,6 +272,7 @@ export const recordService = {
     if (links.length !== state.links.length) publish({ ...state, links });
     return success(undefined);
   },
+  replaceReminder,
   saveReminder: async (
     ref: RecordRef,
     dueOn: string,
@@ -265,7 +281,9 @@ export const recordService = {
   ): Promise<Result> => {
     if (!hasRecord(ref)) return failure('unavailable');
     if (!isCalendarDate(dueOn)) return failure('invalid');
-    if (id && !state.reminders.some((entry) => entry.id === id && sameRecord(entry.record, ref))) {
+    const previous =
+      id && state.reminders.find((entry) => entry.id === id && sameRecord(entry.record, ref));
+    if (id && !previous) {
       return failure('unavailable');
     }
     const duplicate = state.reminders.some(
@@ -283,26 +301,7 @@ export const recordService = {
       note: note.trim(),
       completed: false,
     };
-    const reminders = id
-      ? state.reminders.map((entry) => (entry.id === id ? reminder : entry))
-      : [...state.reminders, reminder];
-    publish({ ...state, reminders });
-    return success(undefined);
-  },
-  completeReminder: async (id: string): Promise<Result> => {
-    const reminder = state.reminders.find((entry) => entry.id === id);
-    if (!reminder || !hasRecord(reminder.record)) return failure('unavailable');
-    const reminders = state.reminders.map((entry) =>
-      entry.id === id ? { ...entry, completed: true } : entry,
-    );
-    publish({ ...state, reminders });
-    return success(undefined);
-  },
-  deleteReminder: async (id: string): Promise<Result> => {
-    const reminder = state.reminders.find((entry) => entry.id === id);
-    if (!reminder || !hasRecord(reminder.record)) return failure('unavailable');
-    publish({ ...state, reminders: state.reminders.filter((entry) => entry.id !== id) });
-    return success(undefined);
+    return replaceReminder(previous || undefined, reminder);
   },
   togglePin: (ref: RecordRef) => {
     if (!hasRecord(ref)) return;

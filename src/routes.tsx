@@ -24,11 +24,6 @@ import {
   RecoverVaultFlow,
   UnlockPage,
 } from '@/pages/auth/unlock/UnlockPages';
-import { AppShell } from '@/layouts/app-shell';
-import { AccountPage } from '@/pages/account/AccountPage';
-import { LockedAccountPage } from '@/pages/account/LockedAccountPage';
-import { PeoplePage } from '@/pages/people/PeoplePage';
-import { VaultPage, VaultsPage } from '@/pages/vaults/VaultsPages';
 
 /** The design-system reference is a development tool; production builds leave it out. */
 const devOnlyRoutes: RouteObject[] = import.meta.env.DEV
@@ -44,7 +39,7 @@ const devOnlyRoutes: RouteObject[] = import.meta.env.DEV
   : [];
 
 /**
- * No route carries an email, code, password or key: those stay in memory (SAD §04).
+ * No route carries an email, code, password or key: those stay in memory (SAD Â§04).
  * Vaults and items appear by opaque ID only, never by name.
  */
 export const routes: RouteObject[] = [
@@ -72,10 +67,20 @@ export const routes: RouteObject[] = [
   },
   {
     element: <RequireSession status="locked" />,
+    hydrateFallbackElement: (
+      <p role="status" className="p-6 text-muted-foreground">
+        Loading account settings…
+      </p>
+    ),
     children: [
       { path: '/signin/new-passkey', element: <NewPasskeyPage /> },
       { path: '/unlock', element: <UnlockPage /> },
-      { path: '/unlock/account', element: <LockedAccountPage /> },
+      {
+        path: '/unlock/account',
+        lazy: async () => ({
+          Component: (await import('@/pages/account/LockedAccountPage')).LockedAccountPage,
+        }),
+      },
       {
         path: '/unlock/recover',
         element: <RecoverVaultFlow />,
@@ -92,10 +97,10 @@ export const routes: RouteObject[] = [
     element: <RequireSession status="unlocked" />,
     children: [
       {
-        element: <AppShell />,
+        lazy: async () => ({ Component: (await import('@/layouts/app-shell')).AppShell }),
         hydrateFallbackElement: (
           <p role="status" className="p-6 text-muted-foreground">
-            Loading your workspace…
+            Loading your workspaceâ€¦
           </p>
         ),
         children: [
@@ -134,6 +139,12 @@ export const routes: RouteObject[] = [
             path: '/assets/:recordId',
             lazy: async () => ({
               Component: (await import('@/pages/records/RecordPages')).AssetPage,
+            }),
+          },
+          {
+            path: '/reminders',
+            lazy: async () => ({
+              Component: (await import('@/pages/reminders/RemindersPage')).RemindersPage,
             }),
           },
           {
@@ -183,7 +194,12 @@ export const routes: RouteObject[] = [
               },
             ],
           },
-          { path: '/vaults', element: <VaultsPage /> },
+          {
+            path: '/vaults',
+            lazy: async () => ({
+              Component: (await import('@/pages/vaults/VaultsPages')).VaultsPage,
+            }),
+          },
           {
             path: '/passwords',
             lazy: async () => ({
@@ -196,7 +212,12 @@ export const routes: RouteObject[] = [
               Component: (await import('@/pages/vaults/PasswordsPage')).PasswordReviewPage,
             }),
           },
-          { path: '/vaults/:vaultId', element: <VaultPage /> },
+          {
+            path: '/vaults/:vaultId',
+            lazy: async () => ({
+              Component: (await import('@/pages/vaults/VaultsPages')).VaultPage,
+            }),
+          },
           {
             path: '/vaults/:vaultId/items/:itemId',
             lazy: async () => ({
@@ -209,8 +230,25 @@ export const routes: RouteObject[] = [
               Component: (await import('@/pages/import/ImportPage')).ImportPage,
             }),
           },
-          { path: '/people', element: <PeoplePage /> },
-          { path: '/account', element: <AccountPage /> },
+          {
+            path: '/people',
+            lazy: async () => ({
+              Component: (await import('@/pages/people/PeoplePage')).PeoplePage,
+            }),
+          },
+          {
+            path: '/account',
+            lazy: async () => ({
+              Component: (await import('@/pages/account/AccountPage')).AccountPage,
+            }),
+          },
+          {
+            path: '/account/reminder-notifications',
+            lazy: async () => ({
+              Component: (await import('@/pages/account/ReminderNotificationsPage'))
+                .ReminderNotificationsPage,
+            }),
+          },
         ],
       },
     ],

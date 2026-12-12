@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { parseTags, type InstructionRecord, type RecordRef } from '@/records/model';
 import { recordErrorMessages, recordService } from '@/records/record-service';
+import { RecordScheduleDate } from '@/records/record-schedule-date';
 import { useVaultData } from '@/vault/vault-data';
 import { PreparationVaultField } from './PreparationVaultField';
 
@@ -119,14 +120,7 @@ export default function InstructionForm({
               />
             )}
           </Field>
-          <Field
-            label="Review date (optional)"
-            hint="This date appears on Home. You can set a reminder separately."
-          >
-            {(control) => (
-              <Input {...control} name="reviewOn" type="date" defaultValue={record.reviewOn} />
-            )}
-          </Field>
+          <RecordScheduleDate source={record} field="review" initial={record.reviewOn} />
         </>
       )}
       <div className="flex flex-wrap justify-end gap-2">

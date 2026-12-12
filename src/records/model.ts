@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { VaultItem } from '@/vault/item-service';
 import type { Vault } from '@/vault/vault-service';
+import type { OccurrenceChange, OccurrenceHistory, ReminderTiming } from '@/reminders/types';
 
 export type PropertyRecordKind = 'document' | 'asset';
 export type RecordKind = PropertyRecordKind | 'credential' | 'instruction' | 'emergency-packet';
@@ -32,7 +33,7 @@ export type DocumentDraft = PropertyFields & {
   referenceNumber?: string;
 };
 
-type PropertyDraft = DocumentDraft | (PropertyFields & { kind: 'asset' });
+type PropertyDraft = DocumentDraft | (PropertyFields & { kind: 'asset'; reviewOn?: string });
 export type DocumentRef = RecordRef & { kind: 'document' };
 export type DocumentRecord = DocumentDraft & { id: string };
 
@@ -62,6 +63,11 @@ export type Reminder = {
   dueOn: string;
   note: string;
   completed: boolean;
+  timing?: ReminderTiming;
+  nextOn?: string | null;
+  revision?: number;
+  change?: OccurrenceChange;
+  history?: readonly OccurrenceHistory[];
 };
 
 export type RecordSummary = {
@@ -221,13 +227,6 @@ export const recordCatalog = (
   return summaries;
 };
 
-export type RecordEvent = {
-  record: RecordSummary;
-  day: string;
-  kind: 'expiry' | 'review' | 'reminder';
-  reminder?: Reminder;
-};
-
 export const searchRecords = (
   catalog: ReadonlyMap<string, RecordSummary>,
   vaults: readonly Vault[],
@@ -270,42 +269,4 @@ export const searchRecords = (
     shown,
     vaultCount: [...byVault.values()].filter(({ ranked }) => ranked.length).length,
   };
-};
-
-/** A reminder on the same day as an expiry or review uses the existing event row. */
-export const recordEvents = (
-  records: readonly LifeRecord[],
-  reminders: readonly Reminder[],
-  catalog: ReadonlyMap<string, RecordSummary>,
-) => {
-  const events = new Map<string, RecordEvent>();
-  for (const record of records) {
-    if (record.kind !== 'instruction' && record.kind !== 'document') continue;
-    const day = record.kind === 'instruction' ? record.reviewOn : record.expiresOn;
-    if (!day) continue;
-    const summary = catalog.get(recordKey(record));
-    if (summary) {
-      events.set(`${recordKey(record)}/${day}`, {
-        record: summary,
-        day,
-        kind: record.kind === 'instruction' ? 'review' : 'expiry',
-      });
-    }
-  }
-  for (const reminder of reminders) {
-    if (reminder.completed) continue;
-    const summary = catalog.get(recordKey(reminder.record));
-    if (!summary) continue;
-    const key = `${recordKey(reminder.record)}/${reminder.dueOn}`;
-    events.set(key, {
-      record: summary,
-      day: reminder.dueOn,
-      kind: events.get(key)?.kind ?? 'reminder',
-      reminder,
-    });
-  }
-  return [...events.values()].sort(
-    (left, right) =>
-      left.day.localeCompare(right.day) || left.record.name.localeCompare(right.record.name),
-  );
 };

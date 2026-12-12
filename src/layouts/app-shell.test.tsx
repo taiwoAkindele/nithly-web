@@ -45,6 +45,7 @@ describe('app shell', () => {
       'Vaults',
       'Documents',
       'Assets',
+      'Reminders',
       'Preparation',
       'People',
     ]);

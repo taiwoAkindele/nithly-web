@@ -165,7 +165,11 @@ export const RecordPage = ({
         }
       />
       <div className="grid items-start gap-4">
-        {(kind === 'document' || record.notes || record.organization || !!record.tags?.length) && (
+        {(record.kind === 'document' ||
+          record.reviewOn ||
+          record.notes ||
+          record.organization ||
+          !!record.tags?.length) && (
           <section
             aria-labelledby="record-details"
             className="rounded-md border border-divider bg-surface p-4 sm:p-5"
@@ -205,6 +209,14 @@ export const RecordPage = ({
                     </dd>
                   </div>
                 </>
+              )}
+              {record.kind === 'asset' && record.reviewOn && (
+                <div>
+                  <dt className="text-sm text-muted-foreground">Review date</dt>
+                  <dd className="mt-1">
+                    <time dateTime={record.reviewOn}>{displayDate(record.reviewOn)}</time>
+                  </dd>
+                </div>
               )}
               {record.notes && (
                 <div className="sm:col-span-2">

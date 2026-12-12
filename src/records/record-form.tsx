@@ -22,6 +22,7 @@ import {
   type RecordRef,
 } from './model';
 import { recordErrorMessages, recordService } from './record-service';
+import { RecordScheduleDate } from './record-schedule-date';
 import { useVaultData } from '@/vault/vault-data';
 
 type RecordFormProps = {
@@ -98,7 +99,7 @@ export const RecordForm = ({ kind, record, linkTo, onSaved, onCancel }: RecordFo
             issuedOn: valueOf(form, 'issuedOn'),
             referenceNumber: valueOf(form, 'referenceNumber'),
           }
-        : { ...fields, kind },
+        : { ...fields, kind, reviewOn: valueOf(form, 'reviewOn') },
       record?.id,
       linkTo,
     );
@@ -183,21 +184,11 @@ export const RecordForm = ({ kind, record, linkTo, onSaved, onCancel }: RecordFo
           <option key={label} value={label} />
         ))}
       </datalist>
-      {kind === 'document' && (
-        <Field
-          label="Expiry date (optional)"
-          hint="The date appears on Home. You can set a reminder separately."
-        >
-          {(control) => (
-            <Input
-              {...control}
-              type="date"
-              name="expiry"
-              defaultValue={record?.kind === 'document' ? record.expiresOn : undefined}
-            />
-          )}
-        </Field>
-      )}
+      <RecordScheduleDate
+        source={record}
+        field={kind === 'document' ? 'expiry' : 'review'}
+        initial={record?.kind === 'document' ? record.expiresOn : record?.reviewOn}
+      />
       <Field label="Notes (optional)">
         {(control) => <Textarea {...control} name="notes" defaultValue={record?.notes} rows={3} />}
       </Field>
@@ -277,7 +268,7 @@ export const RecordDialog = ({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent>
+      <DialogContent data-cover-toasts="">
         <DialogHeader>
           <DialogTitle>{record ? `Edit ${kind}` : `Add ${kind}`}</DialogTitle>
           <DialogDescription>

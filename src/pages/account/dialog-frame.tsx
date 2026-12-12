@@ -33,12 +33,14 @@ export const ActionDialog = ({
   trigger,
   title,
   description,
+  coverToasts,
   onClosed,
   children,
 }: {
   trigger: React.ReactNode;
   title: string;
   description: string;
+  coverToasts?: boolean;
   /** Called after the dialog closes, to refresh what the page shows. */
   onClosed?: () => void;
   children: (close: () => void) => React.ReactNode;
@@ -55,7 +57,7 @@ export const ActionDialog = ({
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent>
+      <DialogContent data-cover-toasts={coverToasts ? '' : undefined}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

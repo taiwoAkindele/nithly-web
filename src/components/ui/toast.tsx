@@ -70,7 +70,7 @@ const ToastProvider = ({ children }: { children: React.ReactNode }) => {
         })}
         <ToastPrimitive.Viewport
           label="Notifications ({hotkey})"
-          className="fixed inset-x-2 bottom-2 z-[100] flex flex-col gap-2 outline-none sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96"
+          className="fixed inset-x-2 bottom-2 z-[100] flex flex-col gap-2 outline-none sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96 [body:has([data-cover-toasts][data-state=open])_&]:z-40"
         />
       </ToastPrimitive.Provider>
     </ToastContext.Provider>
