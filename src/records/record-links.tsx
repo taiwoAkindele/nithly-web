@@ -7,6 +7,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -17,6 +18,7 @@ import { useToast } from '@/components/ui/toast';
 import { ItemForm } from '@/pages/vaults/item-dialog';
 import { useConnectedRecords } from './connected-records';
 import {
+  canLinkRecords,
   credentialRef,
   linkIncludes,
   matchesQuery,
@@ -24,52 +26,78 @@ import {
   recordLabels,
   recordPath,
   relatedRef,
-  sameRecord,
-  type RecordKind,
   type RecordRef,
 } from './model';
 import { RecordForm } from './record-form';
 import { recordErrorMessages, recordService } from './record-service';
 
-const kinds = ['document', 'asset', 'credential', 'secure-note'] satisfies (
-  RecordKind | 'secure-note'
-)[];
+const kinds = ['document', 'asset', 'credential', 'secure-note', 'instruction'] as const;
+const InstructionForm = React.lazy(() => import('@/pages/preparation/InstructionForm'));
 
 const LinkPicker = ({ source, finish }: { source: RecordRef; finish: () => void }) => {
   const { catalog, data } = useConnectedRecords();
   const notify = useToast();
-  const [createKind, setCreateKind] = React.useState<RecordKind | 'secure-note'>();
+  const [createKind, setCreateKind] = React.useState<(typeof kinds)[number]>();
   const [retry, setRetry] = React.useState<RecordRef>();
   const [query, setQuery] = React.useState('');
+  const [selected, setSelected] = React.useState(() => new Map<string, RecordRef>());
   const [error, setError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const linked = data.links
     .filter((link) => linkIncludes(link, source))
-    .map((link) => relatedRef(link, source));
+    .map((link) => recordKey(relatedRef(link, source)));
+  const linkedKeys = new Set(linked);
   const candidates = [...catalog.values()].filter(
     ({ ref, searchText }) =>
-      ref.vaultId === source.vaultId &&
-      !sameRecord(source, ref) &&
-      !linked.some((target) => sameRecord(target, ref)) &&
+      canLinkRecords(source, ref) &&
+      !linkedKeys.has(recordKey(ref)) &&
       matchesQuery(searchText, query),
   );
+  const createdAndLinked = () => {
+    notify({ title: 'Record created and linked', variant: 'success' });
+    setRetry(undefined);
+    setError('');
+    if (selected.size) setCreateKind(undefined);
+    else finish();
+  };
 
-  const addLink = async (target: RecordRef, created = false) => {
+  const linkCreatedRecord = async (target: RecordRef) => {
     setBusy(true);
     setError('');
     const result = await recordService.link(source, target);
     setBusy(false);
     if (!result.ok) {
-      if (created) setRetry(target);
+      setRetry(target);
       setCreateKind(undefined);
-      setError(
-        created
-          ? `The credential was saved. It couldn’t be linked. ${recordErrorMessages[result.error]}`
-          : recordErrorMessages[result.error],
-      );
+      setError(`The record was saved. It couldn’t be linked. ${recordErrorMessages[result.error]}`);
       return;
     }
-    notify({ title: 'Records linked', variant: 'success' });
+    createdAndLinked();
+  };
+
+  const changeSelection = (ref: RecordRef, checked: boolean) => {
+    setSelected((current) => {
+      const next = new Map(current);
+      const key = recordKey(ref);
+      if (checked) next.set(key, ref);
+      else next.delete(key);
+      return next;
+    });
+  };
+
+  const linkSelected = async () => {
+    setBusy(true);
+    setError('');
+    const result = await recordService.linkMany(source, [...selected.values()]);
+    setBusy(false);
+    if (!result.ok) {
+      setSelected(
+        (current) => new Map([...current].filter(([, ref]) => recordService.hasRecord(ref))),
+      );
+      setError(recordErrorMessages[result.error]);
+      return;
+    }
+    notify({ title: selected.size === 1 ? 'Record linked' : 'Records linked', variant: 'success' });
     finish();
   };
 
@@ -79,12 +107,12 @@ const LinkPicker = ({ source, finish }: { source: RecordRef; finish: () => void 
         <DialogTitle>
           {createKind
             ? `Create and link a ${recordLabels[createKind].toLocaleLowerCase()}`
-            : 'Link a record'}
+            : 'Link records'}
         </DialogTitle>
         <DialogDescription>
           {createKind
             ? 'The new record will be saved in this vault.'
-            : 'Choose an existing record from this vault or create a new one.'}
+            : 'Select records from this vault or create and link a new one.'}
         </DialogDescription>
       </DialogHeader>
       {createKind === 'credential' || createKind === 'secure-note' ? (
@@ -94,19 +122,24 @@ const LinkPicker = ({ source, finish }: { source: RecordRef; finish: () => void 
           {...(createKind === 'secure-note' ? { initialTemplate: 'secure-note' as const } : {})}
           onBack={() => setCreateKind(undefined)}
           onSaved={(item) => {
-            void addLink(credentialRef(item), true);
+            void linkCreatedRecord(credentialRef(item));
           }}
           close={() => undefined}
         />
+      ) : createKind === 'instruction' ? (
+        <React.Suspense fallback={<p role="status">Loading instruction form…</p>}>
+          <InstructionForm
+            linkTo={source}
+            onCancel={() => setCreateKind(undefined)}
+            onSaved={createdAndLinked}
+          />
+        </React.Suspense>
       ) : createKind ? (
         <RecordForm
           kind={createKind}
           linkTo={source}
           onCancel={() => setCreateKind(undefined)}
-          onSaved={() => {
-            notify({ title: 'Record created and linked', variant: 'success' });
-            finish();
-          }}
+          onSaved={createdAndLinked}
         />
       ) : (
         <>
@@ -120,7 +153,7 @@ const LinkPicker = ({ source, finish }: { source: RecordRef; finish: () => void 
               <Button
                 disabled={busy}
                 onClick={() => {
-                  void addLink(retry, true);
+                  void linkCreatedRecord(retry);
                 }}
               >
                 Retry link
@@ -155,19 +188,19 @@ const LinkPicker = ({ source, finish }: { source: RecordRef; finish: () => void 
             >
               {candidates.map(({ ref, name, presentation }) => (
                 <li key={recordKey(ref)}>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      void addLink(ref);
-                    }}
-                    className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left hover:bg-hover"
-                  >
-                    <span className="min-w-0 break-words">{name}</span>
-                    <span className="shrink-0 text-sm text-muted-foreground">
+                  <label className="flex min-h-12 cursor-pointer items-center gap-3 px-3 py-2 hover:bg-hover has-checked:bg-hover">
+                    <input
+                      type="checkbox"
+                      checked={selected.has(recordKey(ref))}
+                      disabled={busy}
+                      onChange={(event) => changeSelection(ref, event.target.checked)}
+                      className="size-4 shrink-0 accent-primary"
+                    />
+                    <span className="min-w-0 flex-1 wrap-anywhere">{name}</span>
+                    <span className="max-w-28 text-right text-sm text-muted-foreground">
                       {recordLabels[presentation]}
                     </span>
-                  </button>
+                  </label>
                 </li>
               ))}
             </ul>
@@ -176,19 +209,31 @@ const LinkPicker = ({ source, finish }: { source: RecordRef; finish: () => void 
           )}
           {!retry && (
             <div className="flex flex-wrap gap-2 border-t border-divider pt-4">
-              {kinds.map((kind) => (
-                <Button
-                  key={kind}
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => setCreateKind(kind)}
-                >
-                  <PlusIcon aria-hidden />
-                  {`New ${recordLabels[kind].toLocaleLowerCase()}`}
-                </Button>
-              ))}
+              {kinds
+                .filter((kind) => kind !== 'instruction' || source.kind !== 'instruction')
+                .map((kind) => (
+                  <Button
+                    key={kind}
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => setCreateKind(kind)}
+                  >
+                    <PlusIcon aria-hidden />
+                    {`New ${recordLabels[kind].toLocaleLowerCase()}`}
+                  </Button>
+                ))}
             </div>
           )}
+          <DialogFooter>
+            <Button variant="secondary" onClick={finish} disabled={busy}>
+              Cancel
+            </Button>
+            <Button onClick={() => void linkSelected()} disabled={busy || !selected.size}>
+              {selected.size
+                ? `Link ${selected.size} ${selected.size === 1 ? 'record' : 'records'}`
+                : 'Link selected'}
+            </Button>
+          </DialogFooter>
         </>
       )}
     </>
@@ -230,7 +275,7 @@ export const RecordLinks = ({ source }: { source: RecordRef }) => {
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
             <Button variant="secondary">
-              <PlusIcon aria-hidden /> Link a record
+              <PlusIcon aria-hidden /> Link records
             </Button>
           </DialogTrigger>
           <DialogContent>

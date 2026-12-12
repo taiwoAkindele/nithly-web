@@ -28,6 +28,7 @@ import { useConnectedRecords } from '@/records/connected-records';
 import {
   credentialRef,
   linkIncludes,
+  packetIncludes,
   recordKey,
   relatedRef,
   type RecordRef,
@@ -318,6 +319,10 @@ const MoveItemForm = ({
     .filter((link) => linkIncludes(link, item))
     .map((link) => catalog.get(recordKey(relatedRef(link, item))))
     .filter((record) => record && record.ref.vaultId !== destinationId);
+  const affectedPackets = data.records
+    .filter((record) => packetIncludes(record, item))
+    .map((record) => catalog.get(recordKey(record)))
+    .filter((record) => record !== undefined);
 
   if (destinations.length === 0) {
     return (
@@ -400,6 +405,17 @@ const MoveItemForm = ({
             Those records stay in their current vault. Your favourites and reminders move with this
             record.
           </p>
+        </Alert>
+      )}
+
+      {destination && affectedPackets.length > 0 && (
+        <Alert title="Packet entries that will become unavailable" variant="warning">
+          <ul className="list-disc pl-5">
+            {affectedPackets.map((record) => (
+              <li key={recordKey(record.ref)}>{record.name}</li>
+            ))}
+          </ul>
+          <p>You can replace or remove these entries from each packet.</p>
         </Alert>
       )}
 

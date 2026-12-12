@@ -2,8 +2,8 @@ import { z } from 'zod';
 import type { VaultItem } from '@/vault/item-service';
 import type { Vault } from '@/vault/vault-service';
 
-export type RecordKind = 'document' | 'asset' | 'credential';
-export type LifeRecordKind = Exclude<RecordKind, 'credential'>;
+export type PropertyRecordKind = 'document' | 'asset';
+export type RecordKind = PropertyRecordKind | 'credential' | 'instruction' | 'emergency-packet';
 export type RecordPresentation = RecordKind | 'password' | 'secure-note';
 
 export type RecordRef = {
@@ -12,19 +12,40 @@ export type RecordRef = {
   vaultId: string;
 };
 
-export type RecordDraft = {
-  kind: LifeRecordKind;
+type RecordFields = {
   name: string;
   vaultId: string;
   category?: string;
   tags?: string[];
+};
+
+type PropertyDraft = RecordFields & {
+  kind: PropertyRecordKind;
   organization?: string;
   notes?: string;
   location?: string;
   expiresOn?: string;
 };
 
-export type LifeRecord = RecordDraft & { id: string };
+export type PacketMember = { id: string; ref: RecordRef; unavailable?: true };
+
+type InstructionDraft = RecordFields & {
+  kind: 'instruction';
+  content: string;
+  reviewOn?: string;
+};
+
+type PacketDraft = RecordFields & {
+  kind: 'emergency-packet';
+  purpose: string;
+  members: readonly PacketMember[];
+};
+
+export type RecordDraft = PropertyDraft | InstructionDraft | PacketDraft;
+export type PropertyRecord = PropertyDraft & { id: string };
+export type InstructionRecord = InstructionDraft & { id: string };
+export type PacketRecord = PacketDraft & { id: string };
+export type LifeRecord = PropertyRecord | InstructionRecord | PacketRecord;
 export type RecordLink = { from: RecordRef; to: RecordRef };
 export type Reminder = {
   id: string;
@@ -42,6 +63,7 @@ export type RecordSummary = {
   tags: readonly string[];
   vaultName: string;
   searchText: string;
+  draft?: true;
 };
 
 export const recordLabels = {
@@ -50,6 +72,8 @@ export const recordLabels = {
   credential: 'Credential',
   password: 'Password',
   'secure-note': 'Secure note',
+  instruction: 'Personal instruction',
+  'emergency-packet': 'Emergency packet',
 } satisfies Record<RecordPresentation, string>;
 
 export const toRecordRef = ({ kind, id, vaultId }: RecordRef): RecordRef => ({ kind, id, vaultId });
@@ -65,8 +89,35 @@ export const recordKey = ({ kind, id, vaultId }: RecordRef) => `${vaultId}/${kin
 export const sameRecord = (left: RecordRef, right: RecordRef) =>
   left.id === right.id && left.kind === right.kind && left.vaultId === right.vaultId;
 
-export const recordPath = ({ kind, vaultId, id }: RecordRef) =>
-  kind === 'credential' ? `/vaults/${vaultId}/items/${id}` : `/${kind}s/${id}`;
+export const instructionsPath = '/preparation/instructions';
+export const packetsPath = '/preparation/packets';
+
+export const recordPath = ({ kind, vaultId, id }: RecordRef) => {
+  switch (kind) {
+    case 'credential':
+      return `/vaults/${vaultId}/items/${id}`;
+    case 'instruction':
+      return `${instructionsPath}/${id}`;
+    case 'emergency-packet':
+      return `${packetsPath}/${id}`;
+    default:
+      return `/${kind}s/${id}`;
+  }
+};
+
+export const canIncludeInPacket = (vaultId: string, ref: RecordRef) =>
+  ref.vaultId === vaultId && ref.kind !== 'emergency-packet';
+
+export const canLinkRecords = (from: RecordRef, to: RecordRef) =>
+  from.kind !== 'emergency-packet' &&
+  to.kind !== 'emergency-packet' &&
+  from.vaultId === to.vaultId &&
+  !(from.kind === 'instruction' && to.kind === 'instruction') &&
+  !sameRecord(from, to);
+
+export const packetIncludes = (packet: LifeRecord, ref: RecordRef): packet is PacketRecord =>
+  packet.kind === 'emergency-packet' &&
+  packet.members.some((member) => !member.unavailable && sameRecord(member.ref, ref));
 
 export const linkIncludes = ({ from, to }: RecordLink, ref: RecordRef) =>
   sameRecord(from, ref) || sameRecord(to, ref);
@@ -102,7 +153,7 @@ export const parseTags = (text: string) => {
     });
 };
 
-/** Explicit allowlist. The catalog contains no credential field values, notes, or locations. */
+/** Only searchable metadata enters the catalog. Bodies, purposes and membership stay in records. */
 export const recordCatalog = (
   vaults: readonly Vault[],
   items: readonly VaultItem[],
@@ -117,6 +168,7 @@ export const recordCatalog = (
     category: string,
     tags: readonly string[],
     labels: readonly string[] = [],
+    draft = false,
   ) => {
     const vaultName = vaultNames.get(ref.vaultId);
     if (vaultName === undefined) return;
@@ -127,6 +179,7 @@ export const recordCatalog = (
       category,
       tags,
       vaultName,
+      ...(draft ? { draft: true } : {}),
       searchText: [name, category, recordLabels[presentation], ...tags, ...labels]
         .join('\n')
         .toLocaleLowerCase(),
@@ -146,7 +199,15 @@ export const recordCatalog = (
     add(credentialRef(item), item.name, presentation, item.category ?? '', item.tags, labels);
   }
   for (const record of records) {
-    add(toRecordRef(record), record.name, record.kind, record.category ?? '', record.tags ?? []);
+    add(
+      toRecordRef(record),
+      record.name,
+      record.kind,
+      record.category ?? '',
+      record.tags ?? [],
+      [],
+      record.kind === 'instruction' && !record.content.trim(),
+    );
   }
   return summaries;
 };
@@ -154,7 +215,7 @@ export const recordCatalog = (
 export type RecordEvent = {
   record: RecordSummary;
   day: string;
-  expiry: boolean;
+  kind: 'expiry' | 'review' | 'reminder';
   reminder?: Reminder;
 };
 
@@ -202,7 +263,7 @@ export const searchRecords = (
   };
 };
 
-/** A record/date appears once even when an explicitly created reminder coincides with expiry. */
+/** A reminder on the same day as an expiry or review uses the existing event row. */
 export const recordEvents = (
   records: readonly LifeRecord[],
   reminders: readonly Reminder[],
@@ -210,13 +271,15 @@ export const recordEvents = (
 ) => {
   const events = new Map<string, RecordEvent>();
   for (const record of records) {
-    if (!record.expiresOn) continue;
+    if (record.kind === 'emergency-packet') continue;
+    const day = record.kind === 'instruction' ? record.reviewOn : record.expiresOn;
+    if (!day) continue;
     const summary = catalog.get(recordKey(record));
     if (summary) {
-      events.set(`${recordKey(record)}/${record.expiresOn}`, {
+      events.set(`${recordKey(record)}/${day}`, {
         record: summary,
-        day: record.expiresOn,
-        expiry: true,
+        day,
+        kind: record.kind === 'instruction' ? 'review' : 'expiry',
       });
     }
   }
@@ -228,7 +291,7 @@ export const recordEvents = (
     events.set(key, {
       record: summary,
       day: reminder.dueOn,
-      expiry: events.get(key)?.expiry ?? false,
+      kind: events.get(key)?.kind ?? 'reminder',
       reminder,
     });
   }

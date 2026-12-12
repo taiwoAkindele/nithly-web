@@ -1,0 +1,70 @@
+import * as React from 'react';
+import { Trash2Icon } from 'lucide-react';
+import { useNavigate } from 'react-router';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { useToast } from '@/components/ui/toast';
+import { useConnectedRecords } from './connected-records';
+import { packetIncludes, type LifeRecord } from './model';
+import { recordErrorMessages, recordService } from './record-service';
+
+export const DeleteRecord = ({ record, returnTo }: { record: LifeRecord; returnTo: string }) => {
+  const navigate = useNavigate();
+  const notify = useToast();
+  const { data } = useConnectedRecords();
+  const [open, setOpen] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const inPacket = data.records.some((entry) => packetIncludes(entry, record));
+  const remove = async (event: React.MouseEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    const result = await recordService.deleteRecord(record);
+    setBusy(false);
+    if (!result.ok) {
+      notify({
+        title: 'Not deleted',
+        description: recordErrorMessages[result.error],
+        variant: 'danger',
+      });
+      return;
+    }
+    setOpen(false);
+    void navigate(returnTo, { replace: true });
+  };
+  return (
+    <AlertDialog open={open} onOpenChange={setOpen}>
+      <AlertDialogTrigger asChild>
+        <Button variant="secondary">
+          <Trash2Icon aria-hidden /> Delete
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete “{record.name}”?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {record.kind === 'emergency-packet'
+              ? 'This removes the packet and its reminders. The selected records stay in the vault.'
+              : 'Its links and reminders will be removed. The other linked records will remain in their vault.'}
+            {inPacket && ' Its entries in emergency packets will be marked unavailable.'}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>Keep record</AlertDialogCancel>
+          <AlertDialogAction disabled={busy} onClick={remove}>
+            Delete record
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+};

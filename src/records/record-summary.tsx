@@ -1,8 +1,10 @@
 import * as React from 'react';
 import {
   FileTextIcon,
+  FolderHeartIcon,
   KeyRoundIcon,
   LockKeyholeIcon,
+  ListChecksIcon,
   NotebookPenIcon,
   PackageIcon,
   PinIcon,
@@ -31,6 +33,8 @@ const recordIcons = {
   credential: KeyRoundIcon,
   password: LockKeyholeIcon,
   'secure-note': NotebookPenIcon,
+  instruction: ListChecksIcon,
+  'emergency-packet': FolderHeartIcon,
 };
 
 export const RecordIcon = ({ kind }: { kind: RecordPresentation }) => {
@@ -57,6 +61,7 @@ export const SummaryLink = ({ record }: { record: RecordSummary }) => (
       <span className="block break-words text-sm text-muted-foreground">
         {recordLabels[record.presentation]} · {record.vaultName}
         {record.category ? ` · ${record.category}` : ''}
+        {record.draft ? ' · Draft' : ''}
       </span>
     </span>
   </Link>

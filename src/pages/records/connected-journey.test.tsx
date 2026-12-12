@@ -84,9 +84,9 @@ describe('connected frontend journey', () => {
       const assetPath = router.state.location.pathname;
       expect(assetPath).toMatch(/^\/assets\/[0-9a-f-]+$/);
 
-      await user.click(links().getByRole('button', { name: 'Link a record' }));
+      await user.click(links().getByRole('button', { name: 'Link records' }));
       await user.click(
-        within(await dialog('Link a record')).getByRole('button', { name: 'New document' }),
+        within(await dialog('Link records')).getByRole('button', { name: 'New document' }),
       );
       const docForm = within(await dialog('Create and link a document'));
       await user.type(docForm.getByLabelText('Name'), 'Weekend van registration');
@@ -102,10 +102,21 @@ describe('connected frontend journey', () => {
       expect(router.state.location.pathname).toBe(assetPath);
       expect(await links().findByRole('link', { name: 'Weekend van registration' })).toBeVisible();
 
-      await user.click(links().getByRole('button', { name: 'Link a record' }));
-      const picker = within(await dialog('Link a record'));
-      await user.type(picker.getByLabelText('Find an existing record'), 'Email account');
-      await user.click(picker.getByRole('button', { name: /email account.*password/i }));
+      await user.click(links().getByRole('button', { name: 'Link records' }));
+      const picker = within(await dialog('Link records'));
+      const findRecord = picker.getByLabelText('Find an existing record');
+      await user.type(findRecord, 'Email account');
+      await user.click(picker.getByRole('checkbox', { name: /email account.*password/i }));
+      await user.clear(findRecord);
+      await user.type(findRecord, 'Oak');
+      const property = picker.getByRole('checkbox', { name: /oak street property/i });
+      await user.click(property);
+      expect(picker.getByRole('button', { name: 'Link 2 records' })).toBeEnabled();
+      await user.click(property);
+      expect(picker.getByRole('button', { name: 'Link 1 record' })).toBeEnabled();
+      await user.click(property);
+      await user.click(picker.getByRole('button', { name: 'Link 2 records' }));
+      expect(await links().findByRole('link', { name: 'Oak Street property' })).toBeVisible();
       await user.click(await links().findByRole('link', { name: 'Email account' }));
       await heading('Email account');
       expect(links().getByRole('link', { name: 'Weekend van' })).toBeVisible();
@@ -168,9 +179,9 @@ describe('connected frontend journey', () => {
     await heading('Riverbank savings account');
     const assetPath = router.state.location.pathname;
     expect(links().getByRole('link', { name: 'Savings account opening letter' })).toBeVisible();
-    await user.click(links().getByRole('button', { name: 'Link a record' }));
+    await user.click(links().getByRole('button', { name: 'Link records' }));
     await user.click(
-      within(await dialog('Link a record')).getByRole('button', { name: 'New credential' }),
+      within(await dialog('Link records')).getByRole('button', { name: 'New credential' }),
     );
     const form = within(await dialog('Create and link a credential'));
     await user.type(form.getByLabelText('Name'), 'Savings portal');
@@ -240,6 +251,15 @@ describe('connected frontend journey', () => {
       ok: false,
       error: 'different_vault',
     });
+    expect(
+      await recordService.linkMany(record, [
+        credentialRef(credential),
+        credentialRef(otherCredential),
+      ]),
+    ).toMatchObject({
+      ok: false,
+      error: 'different_vault',
+    });
     expect(recordService.snapshot().links).toBe(originalLinks);
 
     const { palette } = await openSearch(user, 'Email account');
@@ -296,8 +316,8 @@ describe('connected frontend journey', () => {
     await heading('Silver hatchback');
     const options = { rules: { 'color-contrast': { enabled: false } } };
     expect((await axe.run(document.body, options)).violations.map(({ id }) => id)).toEqual([]);
-    await user.click(links().getByRole('button', { name: 'Link a record' }));
-    const picker = await dialog('Link a record');
+    await user.click(links().getByRole('button', { name: 'Link records' }));
+    const picker = await dialog('Link records');
     expect((await axe.run(picker, options)).violations.map(({ id }) => id)).toEqual([]);
   });
 
@@ -397,15 +417,17 @@ describe('connected frontend journey', () => {
       .spyOn(recordService, 'link')
       .mockResolvedValueOnce({ ok: false, error: 'unavailable' });
     try {
-      await user.click(links().getByRole('button', { name: 'Link a record' }));
-      await user.click(
-        within(await dialog('Link a record')).getByRole('button', { name: 'New secure note' }),
-      );
+      await user.click(links().getByRole('button', { name: 'Link records' }));
+      const picker = within(await dialog('Link records'));
+      await user.click(picker.getByRole('checkbox', { name: /email account/i }));
+      await user.click(picker.getByRole('button', { name: 'New secure note' }));
       const form = within(await dialog('Create and link a secure note'));
       await user.type(form.getByLabelText('Name'), 'Vehicle notes');
       await user.click(form.getByRole('button', { name: 'Create and link' }));
       await user.click(await screen.findByRole('button', { name: 'Retry link' }));
+      await user.click(picker.getByRole('button', { name: 'Link 1 record' }));
       expect(await links().findByRole('link', { name: 'Vehicle notes' })).toBeVisible();
+      expect(links().getByRole('link', { name: 'Email account' })).toBeVisible();
       const items = await itemService.listItems();
       expect(items.ok && items.value.filter(({ name }) => name === 'Vehicle notes')).toHaveLength(
         1,

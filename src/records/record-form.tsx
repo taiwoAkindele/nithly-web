@@ -17,15 +17,16 @@ import {
   parseTags,
   recordLabels,
   type LifeRecord,
-  type LifeRecordKind,
+  type PropertyRecord,
+  type PropertyRecordKind,
   type RecordRef,
 } from './model';
 import { recordErrorMessages, recordService } from './record-service';
 import { useVaultData } from '@/vault/vault-data';
 
 type RecordFormProps = {
-  kind: LifeRecordKind;
-  record?: LifeRecord;
+  kind: PropertyRecordKind;
+  record?: PropertyRecord;
   linkTo?: RecordRef;
   onSaved: (record: LifeRecord) => void;
   onCancel: () => void;
@@ -234,8 +235,8 @@ export const RecordDialog = ({
   onSaved,
   trigger,
 }: {
-  kind: LifeRecordKind;
-  record?: LifeRecord;
+  kind: PropertyRecordKind;
+  record?: PropertyRecord;
   onSaved?: (record: LifeRecord) => void;
   trigger: React.ReactElement;
 }) => {

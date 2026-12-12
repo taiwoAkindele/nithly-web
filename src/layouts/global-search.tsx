@@ -312,7 +312,7 @@ export const GlobalSearchProvider = ({ children }: { children: React.ReactNode }
         >
           <DialogTitle className="sr-only">Search all vaults</DialogTitle>
           <DialogDescription className="sr-only">
-            Searches credentials, documents and assets on this device.
+            Searches record names and other approved details on this device.
           </DialogDescription>
           {open && <SearchPalette openResult={openResult} />}
         </DialogContent>

@@ -3,6 +3,7 @@ import {
   BellRingIcon,
   CalendarDaysIcon,
   FilePlus2Icon,
+  FolderHeartIcon,
   PackagePlusIcon,
   PinIcon,
   HistoryIcon,
@@ -13,6 +14,12 @@ import { Link, useNavigate } from 'react-router';
 import { useProfile } from '@/auth/session';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { GlobalSearch } from '@/layouts/global-search';
 import { PageHeader } from '@/layouts/page-header';
 import { CreateCredential } from '@/pages/vaults/item-dialog';
@@ -21,6 +28,8 @@ import {
   calendarDate,
   credentialRef,
   displayDate,
+  instructionsPath,
+  packetsPath,
   recordEvents,
   recordKey,
   recordPath,
@@ -29,6 +38,14 @@ import {
 } from '@/records/model';
 import { RecordDialog } from '@/records/record-form';
 import { RecordIcon, SummaryLink } from '@/records/record-summary';
+
+const eventLabel = (kind: RecordEvent['kind'], day: string, today: string) => {
+  if (kind === 'expiry')
+    return day < today ? 'Expired' : day === today ? 'Expires today' : 'Expires';
+  if (kind === 'review')
+    return day < today ? 'Review overdue' : day === today ? 'Review today' : 'Review due';
+  return day < today ? 'Overdue reminder' : 'Reminder';
+};
 
 const EventSection = ({
   title,
@@ -54,32 +71,24 @@ const EventSection = ({
     </div>
     {events.length ? (
       <ul className="divide-y divide-divider border-t border-divider">
-        {events.map(({ record, day, expiry, reminder }) => (
+        {events.map(({ record, day, kind, reminder }) => (
           <li key={`${recordKey(record.ref)}/${day}`}>
             <Link
               to={recordPath(record.ref)}
               className="flex min-h-16 items-start gap-3 rounded-md px-4 py-3 text-foreground no-underline hover:bg-hover sm:px-5"
             >
-              <RecordIcon kind={record.ref.kind} />
+              <RecordIcon kind={record.presentation} />
               <span className="min-w-0 flex-1">
                 <span className="block break-words font-medium">{record.name}</span>
                 <span className="block break-words text-sm text-muted-foreground">
-                  {expiry
-                    ? day < today
-                      ? 'Expired'
-                      : day === today
-                        ? 'Expires today'
-                        : 'Expires'
-                    : day < today
-                      ? 'Overdue reminder'
-                      : 'Reminder'}
+                  {eventLabel(kind, day, today)}
                   <span aria-hidden> · </span>
                   <time dateTime={day}>{displayDate(day)}</time>
                 </span>
-                {reminder && (expiry || reminder.note) && (
+                {reminder && (kind !== 'reminder' || reminder.note) && (
                   <span className="block break-words text-sm text-muted-foreground">
-                    {expiry ? 'Reminder set' : ''}
-                    {expiry && reminder.note ? ' · ' : ''}
+                    {kind !== 'reminder' ? 'Reminder set' : ''}
+                    {kind !== 'reminder' && reminder.note ? ' · ' : ''}
                     {reminder.note}
                   </span>
                 )}
@@ -214,6 +223,21 @@ export const OverviewPage = () => {
                 </Button>
               }
             />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="secondary" disabled={!ready || failed}>
+                  <FolderHeartIcon aria-hidden /> Prepare
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem asChild>
+                  <Link to={`${instructionsPath}/new`}>New personal instruction</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link to={`${packetsPath}/new`}>New emergency packet</Link>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </section>
 
@@ -257,7 +281,7 @@ export const OverviewPage = () => {
                 icon={CalendarDaysIcon}
                 events={events.filter(({ day }) => day > today)}
                 today={today}
-                empty="No upcoming expiry dates or reminders."
+                empty="No upcoming expiry dates, reviews or reminders."
               />
             </div>
             <div className="grid items-start gap-4 md:grid-cols-2">

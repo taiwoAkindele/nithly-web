@@ -1,6 +1,7 @@
 import * as React from 'react';
 import {
   FileTextIcon,
+  FolderHeartIcon,
   HomeIcon,
   KeyRoundIcon,
   LockIcon,
@@ -47,6 +48,7 @@ const areas = [
   { to: '/vaults', label: 'Vaults', icon: VaultIcon },
   { to: '/documents', label: 'Documents', icon: FileTextIcon },
   { to: '/assets', label: 'Assets', icon: PackageIcon },
+  { to: '/preparation', label: 'Preparation', icon: FolderHeartIcon },
   { to: '/people', label: 'People', icon: UsersIcon },
 ] as const;
 

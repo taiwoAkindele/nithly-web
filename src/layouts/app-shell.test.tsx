@@ -33,13 +33,21 @@ const sidebarNav = () => {
 };
 
 describe('app shell', () => {
-  it('lists Home, Vaults, Documents, Assets and People in the sidebar', async () => {
+  it('lists workspace areas, including Preparation, in the sidebar', async () => {
     renderUnlockedAt('/overview');
     await heading(/^life overview$/i);
     const links = within(sidebarNav())
       .getAllByRole('link')
       .map((link) => link.textContent);
-    expect(links).toEqual(['Home', 'Passwords', 'Vaults', 'Documents', 'Assets', 'People']);
+    expect(links).toEqual([
+      'Home',
+      'Passwords',
+      'Vaults',
+      'Documents',
+      'Assets',
+      'Preparation',
+      'People',
+    ]);
     expect(within(sidebarNav()).getByRole('link', { name: 'Home' })).toHaveAttribute(
       'aria-current',
       'page',

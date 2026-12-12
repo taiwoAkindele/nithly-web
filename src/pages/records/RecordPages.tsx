@@ -1,21 +1,9 @@
 import * as React from 'react';
-import { ArrowLeftIcon, FolderInputIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { ArrowLeftIcon, FolderInputIcon, PencilIcon, PlusIcon } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { useToast } from '@/components/ui/toast';
 import { PageHeader } from '@/layouts/page-header';
 import { useConnectedRecords, useRecordVisit } from '@/records/connected-records';
 import {
@@ -23,13 +11,14 @@ import {
   recordKey,
   recordLabels,
   recordPath,
-  type LifeRecord,
-  type LifeRecordKind,
+  type PropertyRecord,
+  type PropertyRecordKind,
 } from '@/records/model';
+import { DeleteRecord } from '@/records/record-delete';
 import { RecordDialog } from '@/records/record-form';
 import { RecordLinks } from '@/records/record-links';
 import { RecordReminders } from '@/records/record-reminders';
-import { recordErrorMessages, recordService } from '@/records/record-service';
+import { recordService } from '@/records/record-service';
 import { PinRecord, RecordCollection } from '@/records/record-summary';
 import { MoveRecordDialog } from '@/pages/vaults/vault-dialogs';
 
@@ -44,7 +33,7 @@ const listCopy = {
   },
 };
 
-const RecordListPage = ({ kind }: { kind: LifeRecordKind }) => {
+const RecordListPage = ({ kind }: { kind: PropertyRecordKind }) => {
   const { catalog, ready, failed } = useConnectedRecords();
   const { title, description } = listCopy[kind];
   const navigate = useNavigate();
@@ -86,58 +75,13 @@ const RecordListPage = ({ kind }: { kind: LifeRecordKind }) => {
   );
 };
 
-const DeleteRecord = ({ record }: { record: LifeRecord }) => {
-  const navigate = useNavigate();
-  const notify = useToast();
-  const [open, setOpen] = React.useState(false);
-  const [busy, setBusy] = React.useState(false);
-  const remove = async (event: React.MouseEvent) => {
-    event.preventDefault();
-    setBusy(true);
-    const result = await recordService.deleteRecord(record);
-    setBusy(false);
-    if (!result.ok) {
-      notify({
-        title: 'Not deleted',
-        description: recordErrorMessages[result.error],
-        variant: 'danger',
-      });
-      return;
-    }
-    setOpen(false);
-    void navigate(`/${record.kind}s`, { replace: true });
-  };
-  return (
-    <AlertDialog open={open} onOpenChange={setOpen}>
-      <AlertDialogTrigger asChild>
-        <Button variant="secondary">
-          <Trash2Icon aria-hidden /> Delete
-        </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete “{record.name}”?</AlertDialogTitle>
-          <AlertDialogDescription>
-            Its links and reminders will be removed. The other linked records will remain in their
-            vault.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>Keep record</AlertDialogCancel>
-          <AlertDialogAction disabled={busy} onClick={remove}>
-            Delete record
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-};
-
-const RecordPage = ({ kind }: { kind: LifeRecordKind }) => {
+const RecordPage = ({ kind }: { kind: PropertyRecordKind }) => {
   const { recordId } = useParams();
   const { data, catalog, ready, failed } = useConnectedRecords();
   const [moveOpen, setMoveOpen] = React.useState(false);
-  const record = data.records.find(({ kind: type, id }) => type === kind && id === recordId);
+  const record = data.records.find(
+    (entry): entry is PropertyRecord => entry.kind === kind && entry.id === recordId,
+  );
   const summary = record && catalog.get(recordKey(record));
   useRecordVisit(kind, summary?.ref.id, summary?.ref.vaultId);
 
@@ -186,7 +130,7 @@ const RecordPage = ({ kind }: { kind: LifeRecordKind }) => {
                 </Button>
               }
             />
-            <DeleteRecord record={record} />
+            <DeleteRecord record={record} returnTo={`/${kind}s`} />
             <Button variant="secondary" onClick={() => setMoveOpen(true)}>
               <FolderInputIcon aria-hidden /> Move
             </Button>

@@ -129,6 +129,53 @@ export const routes: RouteObject[] = [
               Component: (await import('@/pages/records/RecordPages')).AssetPage,
             }),
           },
+          {
+            path: '/preparation',
+            lazy: async () => ({
+              Component: (await import('@/pages/preparation/PreparationPages')).PreparationLayout,
+            }),
+            children: [
+              { index: true, element: <Navigate to="instructions" replace /> },
+              {
+                path: 'instructions',
+                lazy: async () => ({
+                  Component: (await import('@/pages/preparation/PreparationPages'))
+                    .InstructionsPage,
+                }),
+              },
+              {
+                path: 'instructions/new',
+                lazy: async () => ({
+                  Component: (await import('@/pages/preparation/InstructionPages'))
+                    .NewInstructionPage,
+                }),
+              },
+              {
+                path: 'instructions/:recordId',
+                lazy: async () => ({
+                  Component: (await import('@/pages/preparation/InstructionPages')).InstructionPage,
+                }),
+              },
+              {
+                path: 'packets',
+                lazy: async () => ({
+                  Component: (await import('@/pages/preparation/PreparationPages')).PacketsPage,
+                }),
+              },
+              {
+                path: 'packets/new',
+                lazy: async () => ({
+                  Component: (await import('@/pages/preparation/PacketPages')).NewPacketPage,
+                }),
+              },
+              {
+                path: 'packets/:recordId',
+                lazy: async () => ({
+                  Component: (await import('@/pages/preparation/PacketPages')).PacketPage,
+                }),
+              },
+            ],
+          },
           { path: '/vaults', element: <VaultsPage /> },
           {
             path: '/passwords',

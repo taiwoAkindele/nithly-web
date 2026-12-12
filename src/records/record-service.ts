@@ -1,11 +1,16 @@
 import { itemService } from '@/vault/item-service';
 import { vaultService } from '@/vault/vault-service';
 import {
+  canIncludeInPacket,
+  canLinkRecords,
   isCalendarDate,
   linkIncludes,
+  recordKey,
+  relatedRef,
   sameRecord,
   toRecordRef,
   type LifeRecord,
+  type PacketMember,
   type RecordDraft,
   type RecordLink,
   type RecordRef,
@@ -21,7 +26,8 @@ type RecordState = {
   recent: readonly RecordRef[];
 };
 
-type RecordError = 'unavailable' | 'different_vault' | 'invalid' | 'duplicate_reminder';
+type RecordError =
+  'unavailable' | 'different_vault' | 'invalid' | 'duplicate_reminder' | 'invalid_member';
 type Result<T = undefined> = { ok: true; value: T } | { ok: false; error: RecordError };
 
 export const recordErrorMessages = {
@@ -29,6 +35,7 @@ export const recordErrorMessages = {
   different_vault: 'Choose a different record from the same vault.',
   invalid: 'Check the name and dates before saving.',
   duplicate_reminder: 'This record already has a reminder for that date.',
+  invalid_member: 'Choose available records from this vault. Include each record once.',
 } satisfies Record<RecordError, string>;
 
 const initialState = (): RecordState => ({
@@ -55,14 +62,75 @@ const hasRecord = (ref: RecordRef) =>
     ? itemService.vaultForItem(ref.id) === ref.vaultId
     : state.records.some((record) => sameRecord(record, ref)));
 
+const linkRecords = async (from: RecordRef, targets: readonly RecordRef[]): Promise<Result> => {
+  if (!hasRecord(from) || targets.some((target) => !hasRecord(target))) {
+    return failure('unavailable');
+  }
+  if (targets.some((target) => !canLinkRecords(from, target))) return failure('different_vault');
+
+  const linked = new Set(
+    state.links
+      .filter((link) => linkIncludes(link, from))
+      .map((link) => recordKey(relatedRef(link, from))),
+  );
+  const source = toRecordRef(from);
+  const added: RecordLink[] = [];
+  for (const target of targets) {
+    const key = recordKey(target);
+    if (linked.has(key)) continue;
+    linked.add(key);
+    added.push({ from: source, to: toRecordRef(target) });
+  }
+  if (added.length) publish({ ...state, links: [...state.links, ...added] });
+  return success(undefined);
+};
+
+const markUnavailable = (record: LifeRecord, matches: (ref: RecordRef) => boolean): LifeRecord => {
+  if (record.kind !== 'emergency-packet') return record;
+  const members = record.members.map((member): PacketMember =>
+    !member.unavailable && matches(member.ref) ? { ...member, unavailable: true } : member,
+  );
+  return members.some((member, index) => member !== record.members[index])
+    ? { ...record, members }
+    : record;
+};
+
+const validateMembers = (
+  vaultId: string,
+  selected: readonly PacketMember[],
+  saved: readonly PacketMember[],
+): Result<PacketMember[]> => {
+  const previous = new Map(saved.map((member) => [member.id, member]));
+  const refs = new Set<string>();
+  const ids = new Set<string>();
+  const members: PacketMember[] = [];
+  for (const { id, ref } of selected) {
+    const key = recordKey(ref);
+    if (!canIncludeInPacket(vaultId, ref) || refs.has(key) || ids.has(id)) {
+      return failure('invalid_member');
+    }
+    const existing = previous.get(id);
+    if (existing && !sameRecord(existing.ref, ref)) return failure('invalid_member');
+    if (!existing && !hasRecord(ref)) return failure('invalid_member');
+    refs.add(key);
+    ids.add(id);
+    // A new selection has its own ID. Saving an old edit preserves any intervening invalidation.
+    members.push(existing ?? { id, ref: toRecordRef(ref) });
+  }
+  return success(members);
+};
+
 const removeReferences = (remove: (ref: RecordRef) => boolean) => {
-  const records = state.records.filter((record) => !remove(record));
+  const records = state.records
+    .filter((record) => !remove(record))
+    .map((record) => markUnavailable(record, remove));
   const links = state.links.filter(({ from, to }) => !remove(from) && !remove(to));
   const reminders = state.reminders.filter(({ record }) => !remove(record));
   const pinned = state.pinned.filter((record) => !remove(record));
   const recent = state.recent.filter((record) => !remove(record));
   if (
     records.length !== state.records.length ||
+    records.some((record, index) => record !== state.records[index]) ||
     links.length !== state.links.length ||
     reminders.length !== state.reminders.length ||
     pinned.length !== state.pinned.length ||
@@ -77,7 +145,11 @@ const relocate = (ref: RecordRef, vaultId: string) => {
   const moveRef = (entry: RecordRef): RecordRef =>
     sameRecord(entry, ref) ? { ...entry, vaultId } : entry;
   publish({
-    records: state.records.map((entry) => (sameRecord(entry, ref) ? { ...entry, vaultId } : entry)),
+    records: state.records.map((entry) =>
+      sameRecord(entry, ref)
+        ? { ...entry, vaultId }
+        : markUnavailable(entry, (target) => sameRecord(target, ref)),
+    ),
     links: state.links
       .map(({ from, to }) => ({ from: moveRef(from), to: moveRef(to) }))
       .filter(({ from, to }) => from.vaultId === to.vaultId),
@@ -101,7 +173,12 @@ export const recordService = {
   },
   hasRecord,
   moveRecord: async (ref: RecordRef, vaultId: string): Promise<Result> => {
-    if (ref.kind === 'credential' || !hasRecord(ref) || !vaultService.hasVault(vaultId)) {
+    if (
+      ref.kind === 'credential' ||
+      ref.kind === 'emergency-packet' ||
+      !hasRecord(ref) ||
+      !vaultService.hasVault(vaultId)
+    ) {
       return failure('unavailable');
     }
     relocate(ref, vaultId);
@@ -115,19 +192,34 @@ export const recordService = {
     linkTo?: RecordRef,
   ): Promise<Result<LifeRecord>> => {
     if (!vaultService.hasVault(draft.vaultId)) return failure('unavailable');
-    if (id && !hasRecord({ ...draft, id })) return failure('unavailable');
+    const ref = toRecordRef({ ...draft, id: id ?? crypto.randomUUID() });
+    const previous = id ? state.records.find((entry) => sameRecord(entry, ref)) : undefined;
+    if (id && !previous) return failure('unavailable');
     if (linkTo && !hasRecord(linkTo)) return failure('unavailable');
-    if (linkTo && (id || linkTo.vaultId !== draft.vaultId)) return failure('different_vault');
+    if (linkTo && (id || !canLinkRecords(linkTo, ref))) return failure('different_vault');
     const name = draft.name.trim();
-    if (!name || (draft.expiresOn && !isCalendarDate(draft.expiresOn))) return failure('invalid');
+    const day =
+      draft.kind === 'instruction'
+        ? draft.reviewOn
+        : draft.kind === 'emergency-packet'
+          ? undefined
+          : draft.expiresOn;
+    if (!name || (day && !isCalendarDate(day))) return failure('invalid');
 
-    const record: LifeRecord = { ...draft, name, id: id ?? crypto.randomUUID() };
+    let record: LifeRecord = { ...draft, name, id: ref.id };
+    if (record.kind === 'emergency-packet') {
+      const result = validateMembers(
+        record.vaultId,
+        record.members,
+        previous?.kind === 'emergency-packet' ? previous.members : [],
+      );
+      if (!result.ok) return result;
+      record = { ...record, members: result.value };
+    }
     const records = id
       ? state.records.map((entry) => (sameRecord(entry, record) ? record : entry))
       : [record, ...state.records];
-    const links = linkTo
-      ? [...state.links, { from: toRecordRef(linkTo), to: toRecordRef(record) }]
-      : state.links;
+    const links = linkTo ? [...state.links, { from: toRecordRef(linkTo), to: ref }] : state.links;
     publish({ ...state, records, links });
     return success(record);
   },
@@ -136,18 +228,8 @@ export const recordService = {
     removeReferences((candidate) => sameRecord(candidate, ref));
     return success(undefined);
   },
-  link: async (from: RecordRef, to: RecordRef): Promise<Result> => {
-    if (!hasRecord(from) || !hasRecord(to)) return failure('unavailable');
-    if (from.vaultId !== to.vaultId || sameRecord(from, to)) return failure('different_vault');
-    const exists = state.links.some((link) => linkIncludes(link, from) && linkIncludes(link, to));
-    if (!exists) {
-      publish({
-        ...state,
-        links: [...state.links, { from: toRecordRef(from), to: toRecordRef(to) }],
-      });
-    }
-    return success(undefined);
-  },
+  link: (from: RecordRef, to: RecordRef) => linkRecords(from, [to]),
+  linkMany: linkRecords,
   unlink: async (from: RecordRef, to: RecordRef): Promise<Result> => {
     if (!hasRecord(from)) return failure('unavailable');
     const links = state.links.filter(
