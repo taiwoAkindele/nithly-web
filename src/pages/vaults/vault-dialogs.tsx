@@ -297,10 +297,12 @@ const MoveItemForm = ({
   item,
   close,
   onMove,
+  attachmentCount,
 }: {
   item: RecordRef & { name: string };
   close: () => void;
   onMove: (vaultId: string) => Promise<{ ok: boolean }>;
+  attachmentCount: number;
 }) => {
   const notify = useToast();
   const { vaults = [] } = useVaultData();
@@ -419,6 +421,14 @@ const MoveItemForm = ({
         </Alert>
       )}
 
+      {destination && attachmentCount > 0 && (
+        <Alert title="Attachments move with this document" variant="info">
+          All {attachmentCount}{' '}
+          {attachmentCount === 1 ? 'attachment and its' : 'attachments and their'} retained versions
+          will move to {destination.name}.
+        </Alert>
+      )}
+
       {destination && (losesAccess || gainsAccess) && (
         <Alert title="Who can see it changes" variant="warning">
           <ul className="list-disc pl-5">
@@ -457,11 +467,13 @@ export const MoveRecordDialog = ({
   open,
   onOpenChange,
   onMove,
+  attachmentCount = 0,
 }: {
   item: RecordRef & { name: string };
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onMove: (vaultId: string) => Promise<{ ok: boolean }>;
+  attachmentCount?: number;
 }) => {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -470,7 +482,14 @@ export const MoveRecordDialog = ({
           <DialogTitle>Move “{item.name}”</DialogTitle>
           <DialogDescription>Choose the vault it goes to.</DialogDescription>
         </DialogHeader>
-        {open && <MoveItemForm item={item} close={() => onOpenChange(false)} onMove={onMove} />}
+        {open && (
+          <MoveItemForm
+            item={item}
+            close={() => onOpenChange(false)}
+            onMove={onMove}
+            attachmentCount={attachmentCount}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

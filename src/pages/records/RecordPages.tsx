@@ -11,8 +11,10 @@ import {
   recordKey,
   recordLabels,
   recordPath,
+  type DocumentRecord,
   type PropertyRecord,
   type PropertyRecordKind,
+  type RecordSummary,
 } from '@/records/model';
 import { DeleteRecord } from '@/records/record-delete';
 import { RecordDialog } from '@/records/record-form';
@@ -25,7 +27,7 @@ import { MoveRecordDialog } from '@/pages/vaults/vault-dialogs';
 const listCopy = {
   document: {
     title: 'Documents',
-    description: 'Keep track of important documents and where the originals are stored.',
+    description: 'Find important documents, digital copies and where the originals are stored.',
   },
   asset: {
     title: 'Assets',
@@ -33,7 +35,15 @@ const listCopy = {
   },
 };
 
-const RecordListPage = ({ kind }: { kind: PropertyRecordKind }) => {
+export const RecordListPage = ({
+  kind,
+  extraAction,
+  detail,
+}: {
+  kind: PropertyRecordKind;
+  extraAction?: React.ReactNode;
+  detail?: (summary: RecordSummary, favourite: boolean) => React.ReactNode;
+}) => {
   const { catalog, ready, failed } = useConnectedRecords();
   const { title, description } = listCopy[kind];
   const navigate = useNavigate();
@@ -45,17 +55,20 @@ const RecordListPage = ({ kind }: { kind: PropertyRecordKind }) => {
         title={title}
         description={description}
         action={
-          <RecordDialog
-            kind={kind}
-            onSaved={(record) => {
-              void navigate(recordPath(record));
-            }}
-            trigger={
-              <Button disabled={!ready}>
-                <PlusIcon aria-hidden /> Add {kind}
-              </Button>
-            }
-          />
+          <div className="flex flex-wrap gap-2">
+            <RecordDialog
+              kind={kind}
+              onSaved={(record) => {
+                void navigate(recordPath(record));
+              }}
+              trigger={
+                <Button disabled={!ready}>
+                  <PlusIcon aria-hidden /> Add {kind}
+                </Button>
+              }
+            />
+            {ready && extraAction}
+          </div>
         }
       />
       {failed ? (
@@ -65,7 +78,12 @@ const RecordListPage = ({ kind }: { kind: PropertyRecordKind }) => {
           Loading {title.toLowerCase()}…
         </p>
       ) : records.length ? (
-        <RecordCollection key={kind} label={title} records={records} />
+        <RecordCollection
+          key={kind}
+          label={title}
+          records={records}
+          {...(detail ? { pageSize: 25, detail } : {})}
+        />
       ) : (
         <p className="rounded-md border border-divider bg-surface p-5 text-muted-foreground">
           No {title.toLowerCase()} yet.
@@ -75,7 +93,15 @@ const RecordListPage = ({ kind }: { kind: PropertyRecordKind }) => {
   );
 };
 
-const RecordPage = ({ kind }: { kind: PropertyRecordKind }) => {
+export const RecordPage = ({
+  kind,
+  attachments,
+  attachmentCount,
+}: {
+  kind: PropertyRecordKind;
+  attachments?: (record: DocumentRecord) => React.ReactNode;
+  attachmentCount?: (record: DocumentRecord) => number;
+}) => {
   const { recordId } = useParams();
   const { data, catalog, ready, failed } = useConnectedRecords();
   const [moveOpen, setMoveOpen] = React.useState(false);
@@ -83,6 +109,7 @@ const RecordPage = ({ kind }: { kind: PropertyRecordKind }) => {
     (entry): entry is PropertyRecord => entry.kind === kind && entry.id === recordId,
   );
   const summary = record && catalog.get(recordKey(record));
+  const files = record?.kind === 'document' ? (attachmentCount?.(record) ?? 0) : 0;
   useRecordVisit(kind, summary?.ref.id, summary?.ref.vaultId);
 
   const back = (
@@ -130,7 +157,7 @@ const RecordPage = ({ kind }: { kind: PropertyRecordKind }) => {
                 </Button>
               }
             />
-            <DeleteRecord record={record} returnTo={`/${kind}s`} />
+            <DeleteRecord record={record} returnTo={`/${kind}s`} attachmentCount={files} />
             <Button variant="secondary" onClick={() => setMoveOpen(true)}>
               <FolderInputIcon aria-hidden /> Move
             </Button>
@@ -147,12 +174,26 @@ const RecordPage = ({ kind }: { kind: PropertyRecordKind }) => {
               Details
             </h2>
             <dl className="mt-4 grid gap-4 sm:grid-cols-2">
-              {kind === 'document' && (
+              {record.kind === 'document' && (
                 <>
                   <div>
                     <dt className="text-sm text-muted-foreground">Physical location</dt>
                     <dd className="mt-1 break-words">{record.location || 'Location not added'}</dd>
                   </div>
+                  {record.issuedOn && (
+                    <div>
+                      <dt className="text-sm text-muted-foreground">Issue date</dt>
+                      <dd>
+                        <time dateTime={record.issuedOn}>{displayDate(record.issuedOn)}</time>
+                      </dd>
+                    </div>
+                  )}
+                  {record.referenceNumber && (
+                    <div>
+                      <dt className="text-sm text-muted-foreground">Reference number</dt>
+                      <dd className="wrap-anywhere">{record.referenceNumber}</dd>
+                    </div>
+                  )}
                   <div>
                     <dt className="text-sm text-muted-foreground">Expiry date</dt>
                     <dd className="mt-1">
@@ -194,6 +235,7 @@ const RecordPage = ({ kind }: { kind: PropertyRecordKind }) => {
             </dl>
           </section>
         )}
+        {record.kind === 'document' && attachments?.(record)}
         <RecordLinks key={recordKey(record)} source={summary.ref} />
         <RecordReminders key={`${recordKey(record)}-reminders`} source={summary.ref} />
       </div>
@@ -202,12 +244,11 @@ const RecordPage = ({ kind }: { kind: PropertyRecordKind }) => {
         open={moveOpen}
         onOpenChange={setMoveOpen}
         onMove={(vaultId) => recordService.moveRecord(summary.ref, vaultId)}
+        attachmentCount={files}
       />
     </>
   );
 };
 
-export const DocumentsPage = () => <RecordListPage kind="document" />;
-export const DocumentPage = () => <RecordPage kind="document" />;
 export const AssetsPage = () => <RecordListPage kind="asset" />;
 export const AssetPage = () => <RecordPage kind="asset" />;

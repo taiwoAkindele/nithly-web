@@ -128,7 +128,7 @@ describe('import', () => {
     const { user } = renderAt('/import', { applyAccept: false });
     await heading('Import items');
 
-    await user.click(screen.getByRole('button', { name: 'Read file' }));
+    await user.click(await screen.findByRole('button', { name: 'Read file' }));
     expect(screen.getByText('Choose a file to import.')).toBeInTheDocument();
 
     await chooseFile(user, new File(['x'], 'old.xls'));

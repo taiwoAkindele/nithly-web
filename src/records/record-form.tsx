@@ -77,24 +77,28 @@ export const RecordForm = ({ kind, record, linkTo, onSaved, onCancel }: RecordFo
     }
     setError('');
     setBusy(true);
-    const result = await recordService.saveRecord(
-      {
-        kind,
-        vaultId: fixedVault ?? valueOf(form, 'vault'),
-        name,
-        category: valueOf(form, 'category'),
-        tags: parseTags(valueOf(form, 'tags')),
-        organization: hasOrganization
+    const fields = {
+      vaultId: fixedVault ?? valueOf(form, 'vault'),
+      name,
+      category: valueOf(form, 'category'),
+      tags: parseTags(valueOf(form, 'tags')),
+      organization:
+        kind === 'document' || hasOrganization
           ? valueOf(form, 'organization')
           : (record?.organization ?? ''),
-        notes: valueOf(form, 'notes'),
-        ...(kind === 'document'
-          ? {
-              location: valueOf(form, 'location'),
-              expiresOn: valueOf(form, 'expiry'),
-            }
-          : {}),
-      },
+      notes: valueOf(form, 'notes'),
+    };
+    const result = await recordService.saveRecord(
+      kind === 'document'
+        ? {
+            ...fields,
+            kind,
+            location: valueOf(form, 'location'),
+            expiresOn: valueOf(form, 'expiry'),
+            issuedOn: valueOf(form, 'issuedOn'),
+            referenceNumber: valueOf(form, 'referenceNumber'),
+          }
+        : { ...fields, kind },
       record?.id,
       linkTo,
     );
@@ -155,7 +159,7 @@ export const RecordForm = ({ kind, record, linkTo, onSaved, onCancel }: RecordFo
               {...control}
               name="location"
               autoComplete="off"
-              defaultValue={record?.location}
+              defaultValue={record?.kind === 'document' ? record.location : undefined}
               placeholder="e.g. Blue folder in the hall cabinet"
             />
           )}
@@ -185,7 +189,12 @@ export const RecordForm = ({ kind, record, linkTo, onSaved, onCancel }: RecordFo
           hint="The date appears on Home. You can set a reminder separately."
         >
           {(control) => (
-            <Input {...control} type="date" name="expiry" defaultValue={record?.expiresOn} />
+            <Input
+              {...control}
+              type="date"
+              name="expiry"
+              defaultValue={record?.kind === 'document' ? record.expiresOn : undefined}
+            />
           )}
         </Field>
       )}
@@ -202,7 +211,7 @@ export const RecordForm = ({ kind, record, linkTo, onSaved, onCancel }: RecordFo
           />
         )}
       </Field>
-      {hasOrganization && (
+      {(kind === 'document' || hasOrganization) && (
         <details className="rounded-md border border-divider px-3">
           <summary className="cursor-pointer py-2.5 font-medium">Additional details</summary>
           <Field className="pb-3" label={`${organizationLabel} (optional)`}>
@@ -215,6 +224,30 @@ export const RecordForm = ({ kind, record, linkTo, onSaved, onCancel }: RecordFo
               />
             )}
           </Field>
+          {kind === 'document' && (
+            <div className="grid gap-3 pb-3 sm:grid-cols-2">
+              <Field label="Reference number (optional)">
+                {(control) => (
+                  <Input
+                    {...control}
+                    name="referenceNumber"
+                    autoComplete="off"
+                    defaultValue={record?.kind === 'document' ? record.referenceNumber : undefined}
+                  />
+                )}
+              </Field>
+              <Field label="Issue date (optional)">
+                {(control) => (
+                  <Input
+                    {...control}
+                    name="issuedOn"
+                    type="date"
+                    defaultValue={record?.kind === 'document' ? record.issuedOn : undefined}
+                  />
+                )}
+              </Field>
+            </div>
+          )}
         </details>
       )}
       <DialogFooter>

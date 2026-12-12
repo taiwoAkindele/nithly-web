@@ -108,13 +108,20 @@ export const routes: RouteObject[] = [
           {
             path: '/documents',
             lazy: async () => ({
-              Component: (await import('@/pages/records/RecordPages')).DocumentsPage,
+              Component: (await import('@/pages/documents/DocumentPages')).DocumentsPage,
             }),
           },
           {
             path: '/documents/:recordId',
             lazy: async () => ({
-              Component: (await import('@/pages/records/RecordPages')).DocumentPage,
+              Component: (await import('@/pages/documents/DocumentPages')).DocumentPage,
+            }),
+          },
+          {
+            path: '/documents/from-files',
+            lazy: async () => ({
+              Component: (await import('@/pages/documents/DocumentsFromFilesPage'))
+                .DocumentsFromFilesPage,
             }),
           },
           {

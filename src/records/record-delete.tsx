@@ -18,7 +18,15 @@ import { useConnectedRecords } from './connected-records';
 import { packetIncludes, type LifeRecord } from './model';
 import { recordErrorMessages, recordService } from './record-service';
 
-export const DeleteRecord = ({ record, returnTo }: { record: LifeRecord; returnTo: string }) => {
+export const DeleteRecord = ({
+  record,
+  returnTo,
+  attachmentCount = 0,
+}: {
+  record: LifeRecord;
+  returnTo: string;
+  attachmentCount?: number;
+}) => {
   const navigate = useNavigate();
   const notify = useToast();
   const { data } = useConnectedRecords();
@@ -56,6 +64,8 @@ export const DeleteRecord = ({ record, returnTo }: { record: LifeRecord; returnT
               ? 'This removes the packet and its reminders. The selected records stay in the vault.'
               : 'Its links and reminders will be removed. The other linked records will remain in their vault.'}
             {inPacket && ' Its entries in emergency packets will be marked unavailable.'}
+            {attachmentCount > 0 &&
+              ` This also removes ${attachmentCount} ${attachmentCount === 1 ? 'attachment' : 'attachments'} and all retained versions.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

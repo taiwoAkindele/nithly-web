@@ -25,6 +25,7 @@ export type Session =
 
 type SessionContextValue = {
   session: Session;
+  getUnlockedSignal: () => AbortSignal | undefined;
   signIn: (profile: Profile) => void;
   /** Signed in with a recovery code: the next screen offers to add a passkey. */
   signInWithRecoveryCode: (profile: Profile, recoveryCodesLeft: number) => void;
@@ -59,7 +60,18 @@ export const SessionProvider = ({
   initialSession?: Session;
 }) => {
   const [session, setSession] = React.useState<Session>(initialSession);
+  const [initialWork] = React.useState(() =>
+    initialSession.status === 'unlocked' ? new AbortController() : undefined,
+  );
+  const unlockedWork = React.useRef(initialWork);
+  const canUnlock = React.useRef(initialSession.status !== 'signed-out');
   const channelRef = React.useRef<BroadcastChannel | null>(null);
+  const getUnlockedSignal = React.useCallback(() => unlockedWork.current?.signal, []);
+  const endUnlockedWork = React.useCallback(() => {
+    const current = unlockedWork.current;
+    unlockedWork.current = undefined;
+    current?.abort();
+  }, []);
 
   React.useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return;
@@ -68,6 +80,8 @@ export const SessionProvider = ({
     channel.onmessage = (event: MessageEvent<unknown>) => {
       if (!isSessionBroadcast(event.data)) return;
       const message = event.data;
+      if (message === 'sign-out') canUnlock.current = false;
+      endUnlockedWork();
       setSession((current) => (message === 'lock' ? locked(current) : signedOut));
     };
     channelRef.current = channel;
@@ -76,21 +90,28 @@ export const SessionProvider = ({
       channel.close();
       channelRef.current = null;
     };
-  }, []);
+  }, [endUnlockedWork]);
 
   const broadcast = React.useCallback((message: SessionBroadcast) => {
     channelRef.current?.postMessage(message);
   }, []);
 
-  const signIn = React.useCallback((profile: Profile) => {
-    setSession({ status: 'locked', profile });
-  }, []);
+  const signIn = React.useCallback(
+    (profile: Profile) => {
+      endUnlockedWork();
+      canUnlock.current = true;
+      setSession({ status: 'locked', profile });
+    },
+    [endUnlockedWork],
+  );
 
   const signInWithRecoveryCode = React.useCallback(
     (profile: Profile, recoveryCodesLeft: number) => {
+      endUnlockedWork();
+      canUnlock.current = true;
       setSession({ status: 'locked', profile, recoveryCodesLeft });
     },
-    [],
+    [endUnlockedWork],
   );
 
   const finishRecoverySignIn = React.useCallback(() => {
@@ -108,24 +129,30 @@ export const SessionProvider = ({
   }, []);
 
   const unlock = React.useCallback(() => {
+    if (!canUnlock.current) return;
+    unlockedWork.current ??= new AbortController();
     setSession((current) =>
       current.status === 'signed-out' ? current : { status: 'unlocked', profile: current.profile },
     );
   }, []);
 
   const lock = React.useCallback(() => {
+    endUnlockedWork();
     setSession(locked);
     broadcast('lock');
-  }, [broadcast]);
+  }, [broadcast, endUnlockedWork]);
 
   const signOut = React.useCallback(() => {
+    canUnlock.current = false;
+    endUnlockedWork();
     setSession(signedOut);
     broadcast('sign-out');
-  }, [broadcast]);
+  }, [broadcast, endUnlockedWork]);
 
   const value = React.useMemo(
     () => ({
       session,
+      getUnlockedSignal,
       signIn,
       signInWithRecoveryCode,
       finishRecoverySignIn,
@@ -136,6 +163,7 @@ export const SessionProvider = ({
     }),
     [
       session,
+      getUnlockedSignal,
       signIn,
       signInWithRecoveryCode,
       finishRecoverySignIn,

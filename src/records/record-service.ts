@@ -9,6 +9,8 @@ import {
   relatedRef,
   sameRecord,
   toRecordRef,
+  type DocumentDraft,
+  type DocumentRecord,
   type LifeRecord,
   type PacketMember,
   type RecordDraft,
@@ -159,6 +161,11 @@ const relocate = (ref: RecordRef, vaultId: string) => {
   });
 };
 
+const validDocumentDates = ({ issuedOn, expiresOn }: DocumentDraft) =>
+  (!issuedOn || isCalendarDate(issuedOn)) &&
+  (!expiresOn || isCalendarDate(expiresOn)) &&
+  (!issuedOn || !expiresOn || issuedOn <= expiresOn);
+
 /**
  * Synthetic frontend adapter. Record and preference state lasts for this page load only.
  * The unlocked provider builds and owns the search projection. No browser persistence or API.
@@ -186,6 +193,19 @@ export const recordService = {
   },
   relocateCredential: (id: string, from: string, to: string) =>
     relocate({ kind: 'credential', id, vaultId: from }, to),
+  /** Commit a prepared synthetic attachment before publishing its new parent. */
+  createDocumentWithAttachment: (
+    draft: DocumentDraft,
+    commitAttachment: (document: DocumentRecord) => void,
+  ): Result<DocumentRecord> => {
+    if (!vaultService.hasVault(draft.vaultId)) return failure('unavailable');
+    const name = draft.name.trim();
+    if (!name || !validDocumentDates(draft)) return failure('invalid');
+    const document = { ...draft, id: crypto.randomUUID(), name };
+    commitAttachment(document);
+    publish({ ...state, records: [document, ...state.records] });
+    return success(document);
+  },
   saveRecord: async (
     draft: RecordDraft,
     id?: string,
@@ -198,13 +218,12 @@ export const recordService = {
     if (linkTo && !hasRecord(linkTo)) return failure('unavailable');
     if (linkTo && (id || !canLinkRecords(linkTo, ref))) return failure('different_vault');
     const name = draft.name.trim();
-    const day =
-      draft.kind === 'instruction'
-        ? draft.reviewOn
-        : draft.kind === 'emergency-packet'
-          ? undefined
-          : draft.expiresOn;
-    if (!name || (day && !isCalendarDate(day))) return failure('invalid');
+    if (
+      !name ||
+      (draft.kind === 'instruction' && draft.reviewOn && !isCalendarDate(draft.reviewOn)) ||
+      (draft.kind === 'document' && !validDocumentDates(draft))
+    )
+      return failure('invalid');
 
     let record: LifeRecord = { ...draft, name, id: ref.id };
     if (record.kind === 'emergency-packet') {

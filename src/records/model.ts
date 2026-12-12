@@ -19,13 +19,22 @@ type RecordFields = {
   tags?: string[];
 };
 
-type PropertyDraft = RecordFields & {
-  kind: PropertyRecordKind;
+type PropertyFields = RecordFields & {
   organization?: string;
   notes?: string;
+};
+
+export type DocumentDraft = PropertyFields & {
+  kind: 'document';
   location?: string;
   expiresOn?: string;
+  issuedOn?: string;
+  referenceNumber?: string;
 };
+
+type PropertyDraft = DocumentDraft | (PropertyFields & { kind: 'asset' });
+export type DocumentRef = RecordRef & { kind: 'document' };
+export type DocumentRecord = DocumentDraft & { id: string };
 
 export type PacketMember = { id: string; ref: RecordRef; unavailable?: true };
 
@@ -271,7 +280,7 @@ export const recordEvents = (
 ) => {
   const events = new Map<string, RecordEvent>();
   for (const record of records) {
-    if (record.kind === 'emergency-packet') continue;
+    if (record.kind !== 'instruction' && record.kind !== 'document') continue;
     const day = record.kind === 'instruction' ? record.reviewOn : record.expiresOn;
     if (!day) continue;
     const summary = catalog.get(recordKey(record));

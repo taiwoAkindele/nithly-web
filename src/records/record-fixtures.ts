@@ -1,5 +1,11 @@
 import { sampleVaults } from '@/sample/workspace';
-import { calendarDate, toRecordRef, type PropertyRecord, type RecordLink } from './model';
+import {
+  calendarDate,
+  toRecordRef,
+  type DocumentDraft,
+  type PropertyRecord,
+  type RecordLink,
+} from './model';
 
 const dateFromNow = (days: number) => {
   const date = new Date();
@@ -44,7 +50,10 @@ export const sampleConnectedRecords = () => {
     },
     { kind: 'document', name: 'University transcript', category: 'Education' },
     { kind: 'document', name: 'Appliance warranty', category: 'Receipts and warranties' },
-  ] satisfies Omit<PropertyRecord, 'id' | 'vaultId'>[];
+  ] satisfies (
+    | Omit<DocumentDraft, 'vaultId'>
+    | Omit<Extract<PropertyRecord, { kind: 'asset' }>, 'id' | 'vaultId'>
+  )[];
 
   const records: PropertyRecord[] = seeds.map((seed, index) => ({
     ...seed,
