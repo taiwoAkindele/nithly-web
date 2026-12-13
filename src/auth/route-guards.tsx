@@ -6,9 +6,10 @@ const homeFor = (session: Session): string => {
     case 'signed-out':
       return '/signin';
     case 'locked':
+      if (session.recipientId) return '/received/unlock';
       return session.recoveryCodesLeft === undefined ? '/unlock' : '/signin/new-passkey';
     case 'unlocked':
-      return '/overview';
+      return session.recipientId ? '/received' : '/overview';
   }
 };
 
@@ -23,10 +24,19 @@ export const HomeRedirect = () => {
  * Screens never navigate after changing the session: this redirect does it, so the
  * two can't race.
  */
-export const RequireSession = ({ status }: { status: Session['status'] }) => {
+export const RequireSession = ({
+  status,
+  recipient = false,
+}: {
+  status: Session['status'];
+  recipient?: boolean;
+}) => {
   const { session } = useSession();
 
-  if (session.status !== status) {
+  if (
+    session.status !== status ||
+    (session.status !== 'signed-out' && Boolean(session.recipientId) !== recipient)
+  ) {
     return <Navigate to={homeFor(session)} replace />;
   }
   return <Outlet />;

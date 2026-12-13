@@ -37,6 +37,7 @@ import { RecordDialog } from '@/records/record-form';
 import { RecordIcon, SummaryLink } from '@/records/record-summary';
 import { attentionLabel, type AttentionRow } from '@/reminders/maintenance';
 import { useMaintenance } from '@/reminders/use-maintenance';
+import { needsSharingAttention } from '@/sharing/impact';
 
 const attentionPreviewSize = 8;
 
@@ -182,6 +183,11 @@ export const OverviewPage = () => {
       />
 
       <div className="space-y-6">
+        {needsSharingAttention() && (
+          <Alert title="Sharing needs attention" variant="warning">
+            <Link to="/people">Review recipient readiness in People</Link>
+          </Alert>
+        )}
         <section aria-label="Find or add information" className="space-y-3">
           <GlobalSearch prominent />
           <div className="flex flex-wrap gap-2">

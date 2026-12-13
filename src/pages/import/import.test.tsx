@@ -78,7 +78,7 @@ describe('import', () => {
 
     await user.click(screen.getByRole('link', { name: 'Open Work' }));
     await heading('Work');
-    expect(screen.getByText(/4 items · shared with 2/i)).toBeInTheDocument();
+    expect(screen.getByText(/4 items · private vault/i)).toBeInTheDocument();
   });
 
   it('starts with the vault it was opened from', async () => {
@@ -160,7 +160,8 @@ describe('import', () => {
 
     const { user } = renderAt('/import');
     await heading('Import items');
-    await user.click(screen.getByRole('button', { name: 'Excel template' }));
+    // The heading also renders while vaults load, so wait for the loaded page.
+    await user.click(await screen.findByRole('button', { name: 'Excel template' }));
     await user.click(screen.getByRole('button', { name: 'CSV template' }));
 
     expect(downloads).toEqual(['nithly-import-template.xlsx', 'nithly-import-template.csv']);

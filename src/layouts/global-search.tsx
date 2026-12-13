@@ -55,7 +55,7 @@ const Results = ({
   onOpen,
 }: {
   listboxId: string;
-  groups: ReturnType<typeof searchRecords>['groups'];
+  groups: SearchResults['groups'];
   activeId: string | undefined;
   optionId: (item: RecordSummary) => string;
   onHover: (item: RecordSummary) => void;
@@ -90,7 +90,7 @@ const Results = ({
                 <RecordIcon kind={item.presentation} />
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 block break-words font-medium">{item.name}</span>
-                  <span className="block truncate text-sm text-muted-foreground">
+                  <span className="block truncate text-sm text-muted-foreground group-hover:text-foreground group-aria-selected:text-foreground">
                     {recordLabels[item.presentation]}
                     {item.category ? ` · ${item.category}` : ''}
                   </span>
@@ -111,22 +111,52 @@ const Results = ({
   );
 };
 
-/** The palette itself: the field on top, results under it, key hints at the bottom. */
-const SearchPalette = ({ openResult }: { openResult: (path: string) => void }) => {
+type SearchResults = ReturnType<typeof searchRecords>;
+export type ReceivedSearch = {
+  search: (query: string, rejected: ReadonlySet<string>) => SearchResults;
+  resolve: (record: RecordSummary) => string | undefined;
+};
+
+const OwnedPalette = ({ openResult }: { openResult: (path: string) => void }) => {
   const { vaults } = useVaultData();
   const { catalog, ready, failed } = useConnectedRecords();
+  return (
+    <SearchPalette
+      openResult={openResult}
+      ready={ready}
+      failed={failed}
+      search={(query, rejected) =>
+        searchRecords(
+          rejected.size ? new Map([...catalog].filter(([key]) => !rejected.has(key))) : catalog,
+          vaults ?? [],
+          query,
+          MAX_SEARCH_RESULTS,
+        )
+      }
+      resolve={({ ref }) => (recordService.hasRecord(ref) ? recordPath(ref) : undefined)}
+    />
+  );
+};
+
+const SearchPalette = ({
+  openResult,
+  search,
+  resolve,
+  ready = true,
+  failed = false,
+  received = false,
+}: ReceivedSearch & {
+  openResult: (path: string) => void;
+  ready?: boolean;
+  failed?: boolean;
+  received?: boolean;
+}) => {
   const [query, setQuery] = React.useState('');
   const [activeIndex, setActiveIndex] = React.useState(0);
   const [unavailable, setUnavailable] = React.useState(false);
   const [rejected, setRejected] = React.useState<ReadonlySet<string>>(() => new Set());
   const listboxId = React.useId();
-
-  const { groups, total, shown, vaultCount } = searchRecords(
-    rejected.size ? new Map([...catalog].filter(([key]) => !rejected.has(key))) : catalog,
-    vaults ?? [],
-    query,
-    MAX_SEARCH_RESULTS,
-  );
+  const { groups, total, shown, vaultCount } = search(query, rejected);
   const results = groups.flatMap((group) => group.records);
   const optionId = ({ ref }: RecordSummary) =>
     `${listboxId}-option-${ref.kind}-${ref.vaultId}-${ref.id}`;
@@ -138,13 +168,15 @@ const SearchPalette = ({ openResult }: { openResult: (path: string) => void }) =
     if (activeId) document.getElementById(activeId)?.scrollIntoView?.({ block: 'nearest' });
   }, [activeId]);
 
-  const open = ({ ref }: RecordSummary) => {
-    if (!recordService.hasRecord(ref)) {
+  const open = (item: RecordSummary) => {
+    const path = resolve(item);
+    const { ref } = item;
+    if (!path) {
       setRejected((current) => new Set([...current, recordKey(ref)]));
       setUnavailable(true);
       return;
     }
-    openResult(recordPath(ref));
+    openResult(path);
   };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -175,7 +207,7 @@ const SearchPalette = ({ openResult }: { openResult: (path: string) => void }) =
           <input
             type="search"
             role="combobox"
-            aria-label="Search all vaults"
+            aria-label={received ? 'Search shared information' : 'Search all vaults'}
             aria-expanded={results.length > 0}
             aria-controls={listboxId}
             aria-autocomplete="list"
@@ -187,7 +219,7 @@ const SearchPalette = ({ openResult }: { openResult: (path: string) => void }) =
               setUnavailable(false);
             }}
             onKeyDown={onKeyDown}
-            placeholder="Search records, keys and tags"
+            placeholder={received ? 'Search received records' : 'Search records, keys and tags'}
             autoComplete="off"
             spellCheck={false}
             className="min-h-12 w-full rounded-md border border-input bg-background pr-3 pl-11 text-base text-foreground placeholder:text-muted-foreground"
@@ -212,8 +244,12 @@ const SearchPalette = ({ openResult }: { openResult: (path: string) => void }) =
           <p className="py-12 text-center text-muted-foreground">Loading your records…</p>
         ) : !searching ? (
           <div className="px-4 py-10 text-center">
-            <p className="font-medium">Search every vault</p>
-            <p className="mt-1 text-sm text-muted-foreground">Try a name, category or tag.</p>
+            <p className="font-medium">
+              {received ? 'Search Shared with me' : 'Search every vault'}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {received ? 'Try a record name or category.' : 'Try a name, category or tag.'}
+            </p>
           </div>
         ) : total === 0 ? (
           <p className="py-12 text-center text-muted-foreground">No results for “{query.trim()}”</p>
@@ -267,7 +303,13 @@ const SearchPalette = ({ openResult }: { openResult: (path: string) => void }) =
  */
 const SearchContext = React.createContext<(() => void) | null>(null);
 
-export const GlobalSearchProvider = ({ children }: { children: React.ReactNode }) => {
+export const GlobalSearchProvider = ({
+  children,
+  received,
+}: {
+  children: React.ReactNode;
+  received?: ReceivedSearch;
+}) => {
   const navigate = useNavigate();
   const [open, setOpen] = React.useState(false);
   const returnFocus = React.useRef<HTMLElement | null>(null);
@@ -310,18 +352,31 @@ export const GlobalSearchProvider = ({ children }: { children: React.ReactNode }
           }}
           className="top-3 bottom-auto flex max-h-[min(32rem,calc(100dvh-1.5rem))] min-h-32 flex-col gap-0 overflow-hidden p-0 data-[state=open]:slide-in-from-bottom-0 sm:top-16 sm:max-h-[min(32rem,calc(100dvh-5rem))] sm:max-w-2xl sm:translate-y-0 sm:p-0"
         >
-          <DialogTitle className="sr-only">Search all vaults</DialogTitle>
+          <DialogTitle className="sr-only">
+            {received ? 'Search shared information' : 'Search all vaults'}
+          </DialogTitle>
           <DialogDescription className="sr-only">
             Searches record names and other approved details on this device.
           </DialogDescription>
-          {open && <SearchPalette openResult={openResult} />}
+          {open &&
+            (received ? (
+              <SearchPalette {...received} received openResult={openResult} />
+            ) : (
+              <OwnedPalette openResult={openResult} />
+            ))}
         </DialogContent>
       </Dialog>
     </SearchContext.Provider>
   );
 };
 
-export const GlobalSearch = ({ prominent = false }: { prominent?: boolean }) => {
+export const GlobalSearch = ({
+  prominent = false,
+  received = false,
+}: {
+  prominent?: boolean;
+  received?: boolean;
+}) => {
   const show = React.useContext(SearchContext);
   const shortcut = isMac() ? '⌘K' : 'Ctrl K';
   return (
@@ -339,7 +394,11 @@ export const GlobalSearch = ({ prominent = false }: { prominent?: boolean }) => 
       >
         <SearchIcon className="size-[1.125rem] shrink-0" aria-hidden />
         <span className={prominent ? 'flex-1' : 'sr-only lg:not-sr-only lg:text-left'}>
-          {prominent ? 'Search your records' : 'Search all vaults'}
+          {received
+            ? 'Search shared information'
+            : prominent
+              ? 'Search your records'
+              : 'Search all vaults'}
         </span>
       </button>
       <kbd

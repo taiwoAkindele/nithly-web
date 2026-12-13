@@ -104,7 +104,7 @@ export const EditProfileDialog = ({ onClosed }: { onClosed: () => void }) => {
     <ActionDialog
       trigger={<Button variant="secondary">Edit</Button>}
       title="Edit profile"
-      description="Your name is shown to people you share vaults with."
+      description="Your name is shown to people you share information with."
       onClosed={onClosed}
     >
       {(close) => <EditProfileContent close={close} />}

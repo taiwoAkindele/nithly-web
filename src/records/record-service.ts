@@ -1,3 +1,4 @@
+import { matchesSharingImpact } from '@/sharing/impact';
 import { itemService } from '@/vault/item-service';
 import { vaultService } from '@/vault/vault-service';
 import {
@@ -29,7 +30,12 @@ type RecordState = {
 };
 
 type RecordError =
-  'unavailable' | 'different_vault' | 'invalid' | 'duplicate_reminder' | 'invalid_member';
+  | 'unavailable'
+  | 'different_vault'
+  | 'invalid'
+  | 'duplicate_reminder'
+  | 'invalid_member'
+  | 'sharing_changed';
 type Result<T = undefined> = { ok: true; value: T } | { ok: false; error: RecordError };
 
 export const recordErrorMessages = {
@@ -38,6 +44,7 @@ export const recordErrorMessages = {
   invalid: 'Check the name and dates before saving.',
   duplicate_reminder: 'This record already has a reminder for that date.',
   invalid_member: 'Choose available records from this vault. Include each record once.',
+  sharing_changed: 'The affected shares changed. Review the current impact and try again.',
 } satisfies Record<RecordError, string>;
 
 const initialState = (): RecordState => ({
@@ -192,7 +199,11 @@ export const recordService = {
     };
   },
   hasRecord,
-  moveRecord: async (ref: RecordRef, vaultId: string): Promise<Result> => {
+  moveRecord: async (
+    ref: RecordRef,
+    vaultId: string,
+    confirmedSharing?: string,
+  ): Promise<Result> => {
     if (
       ref.kind === 'credential' ||
       ref.kind === 'emergency-packet' ||
@@ -201,6 +212,8 @@ export const recordService = {
     ) {
       return failure('unavailable');
     }
+    if (ref.vaultId !== vaultId && !matchesSharingImpact([ref], confirmedSharing))
+      return failure('sharing_changed');
     relocate(ref, vaultId);
     return success(undefined);
   },
@@ -257,8 +270,9 @@ export const recordService = {
     publish({ ...state, records, links });
     return success(record);
   },
-  deleteRecord: async (ref: RecordRef): Promise<Result> => {
+  deleteRecord: async (ref: RecordRef, confirmedSharing?: string): Promise<Result> => {
     if (ref.kind === 'credential' || !hasRecord(ref)) return failure('unavailable');
+    if (!matchesSharingImpact([ref], confirmedSharing)) return failure('sharing_changed');
     removeReferences((candidate) => sameRecord(candidate, ref));
     return success(undefined);
   },

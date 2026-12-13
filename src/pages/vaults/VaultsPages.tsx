@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Alert } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -32,9 +31,6 @@ import { DeleteItemDialog } from './delete-item';
 import { ItemDialog } from './item-dialog';
 import { ItemList } from './item-list';
 import { DeleteVaultDialog, MoveItemDialog, VaultNameDialog } from './vault-dialogs';
-
-export const sharingLabel = (vault: Vault) =>
-  vault.sharedWith === 0 ? 'Only you' : `Shared with ${vault.sharedWith}`;
 
 const itemsLabel = (count: number) => `${count} ${count === 1 ? 'item' : 'items'}`;
 
@@ -65,7 +61,7 @@ export const VaultsPage = () => {
     <>
       <PageHeader
         title="Vaults"
-        description="Group your items. Share a vault to share everything in it."
+        description="Organize your private items into vaults."
         action={
           <div className="flex flex-wrap gap-3">
             <Button asChild variant="secondary">
@@ -100,9 +96,6 @@ export const VaultsPage = () => {
                       {itemsLabel(countOf(vault.id) ?? 0)}
                     </span>
                   </span>
-                  <Badge variant={vault.sharedWith === 0 ? 'neutral' : 'outline'}>
-                    {sharingLabel(vault)}
-                  </Badge>
                   <ChevronRightIcon className="size-5 text-muted-foreground" aria-hidden />
                 </Link>
               </li>
@@ -241,7 +234,7 @@ export const VaultPage = () => {
       <BackToVaults />
       <PageHeader
         title={vault.name}
-        description={`${itemsLabel(inVault.length)} · ${sharingLabel(vault)}`}
+        description={`${itemsLabel(inVault.length)} · Private vault`}
         action={
           <div className="flex flex-wrap gap-3">
             <Button onClick={() => setAdding(true)}>

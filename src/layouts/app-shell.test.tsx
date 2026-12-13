@@ -77,7 +77,8 @@ describe('app shell', () => {
   it('opens a vault by its ID, never its name, and keeps Vaults marked', async () => {
     const { router, user } = renderUnlockedAt('/vaults');
     await heading(/^vaults$/i);
-    await user.click(screen.getByRole('link', { name: /family/i }));
+    // The heading also renders while vaults load, so wait for the loaded list.
+    await user.click(await screen.findByRole('link', { name: /family/i }));
     await heading(/^family$/i);
 
     const family = sampleVaults.find((vault) => vault.name === 'Family');
@@ -94,26 +95,31 @@ describe('app shell', () => {
     await heading(/vault not found/i);
   });
 
-  it('adds an invite as pending', async () => {
+  it('adds a private contact and creates a pending invitation without vault permissions', async () => {
     const { user } = renderUnlockedAt('/people');
     await heading(/^people$/i);
-    await user.click(screen.getByRole('button', { name: 'Invite' }));
+    await user.click(screen.getByRole('button', { name: 'Add trusted person' }));
+    const form = await screen.findByRole('dialog', { name: 'Add trusted person' });
+    await user.type(within(form).getByLabelText('Name'), 'Casey Rivera');
+    await user.type(within(form).getByLabelText('Email'), 'not-an-email');
+    await user.click(within(form).getByRole('button', { name: 'Save contact' }));
+    expect(form).toBeVisible();
+    await user.clear(within(form).getByLabelText('Email'));
+    await user.type(within(form).getByLabelText('Email'), 'casey@example.com');
+    await user.click(within(form).getByRole('button', { name: 'Save contact' }));
 
-    const dialog = await screen.findByRole('dialog', { name: 'Invite someone' });
-    await user.click(within(dialog).getByRole('button', { name: 'Send invite' }));
-    expect(await within(dialog).findByText(/enter an email address/i)).toBeInTheDocument();
-
-    await user.type(within(dialog).getByLabelText('Email'), 'casey@example.com');
-    await user.click(within(dialog).getByRole('radio', { name: 'Admin' }));
-    await user.click(within(dialog).getByRole('button', { name: 'Send invite' }));
-
-    const row = (await screen.findByText('casey@example.com')).closest('li');
-    if (!row) throw new Error('Invite row not found');
-    expect(within(row).getByText('Invited')).toBeInTheDocument();
-    expect(within(row).getByText('Admin')).toBeInTheDocument();
-    // No name until they accept: nothing is guessed from the email.
-    expect(within(row).getByText('Name shows once they accept')).toBeInTheDocument();
-    expect(within(row).queryByText('casey')).not.toBeInTheDocument();
+    const row = (await screen.findByText('Casey Rivera')).closest('li');
+    if (!row) throw new Error('Contact row not found');
+    expect(within(row).getByText('Contact created')).toBeInTheDocument();
+    expect(within(row).queryByRole('link', { name: 'Share information' })).not.toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: 'Invite' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Create demo invitation' });
+    expect(within(dialog).getByText(/Casey Rivera · casey@example.com/i)).toBeInTheDocument();
+    expect(within(dialog).queryByRole('radio', { name: 'Admin' })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Create demo invitation' }));
+    expect(await within(row).findByText(/invitation pending/i)).toBeInTheDocument();
+    expect(within(row).getByRole('link', { name: 'Open demo invitation' })).toBeInTheDocument();
+    expect(within(row).queryByRole('link', { name: 'Share information' })).not.toBeInTheDocument();
   });
 
   it.each([

@@ -9,8 +9,14 @@ import { cn } from '@/lib/utils';
  * Never put a secret value in a notification.
  */
 type ToastVariant = 'success' | 'info' | 'danger';
-type ToastInput = { title: string; description?: string; variant?: ToastVariant };
+type ToastInput = {
+  title: string;
+  description?: string;
+  variant?: ToastVariant;
+  retainOn?: 'locked' | 'signed-out';
+};
 type ToastItem = ToastInput & { id: number; open: boolean };
+type ToastScope = { status: string; recipient?: string | undefined };
 
 const ToastContext = React.createContext<((toast: ToastInput) => void) | null>(null);
 
@@ -21,18 +27,43 @@ const iconColor = {
   danger: 'text-destructive',
 } as const;
 
-const ToastProvider = ({ children }: { children: React.ReactNode }) => {
-  const [toasts, setToasts] = React.useState<ToastItem[]>([]);
+const ToastProvider = ({ children, scope }: { children: React.ReactNode; scope?: ToastScope }) => {
+  const [state, setState] = React.useState<{ scope: ToastScope | undefined; toasts: ToastItem[] }>({
+    scope,
+    toasts: [],
+  });
+  if (state.scope !== scope) {
+    const toasts =
+      state.scope?.recipient === scope?.recipient
+        ? state.toasts.filter((toast) => toast.retainOn && toast.retainOn === scope?.status)
+        : [];
+    setState({ scope, toasts });
+  }
+  const toasts = state.scope === scope ? state.toasts : [];
   const nextId = React.useRef(0);
 
-  const notify = React.useCallback((toast: ToastInput) => {
-    const id = nextId.current++;
-    setToasts((all) => [...all.slice(-2), { ...toast, id, open: true }]);
-  }, []);
+  const notify = React.useCallback(
+    (toast: ToastInput) => {
+      const id = nextId.current++;
+      setState((current) =>
+        current.scope === scope
+          ? { scope, toasts: [...current.toasts.slice(-2), { ...toast, id, open: true }] }
+          : current,
+      );
+    },
+    [scope],
+  );
 
   const close = (id: number) =>
-    setToasts((all) => all.map((toast) => (toast.id === id ? { ...toast, open: false } : toast)));
-  const remove = (id: number) => setToasts((all) => all.filter((toast) => toast.id !== id));
+    setState((current) => ({
+      ...current,
+      toasts: current.toasts.map((toast) => (toast.id === id ? { ...toast, open: false } : toast)),
+    }));
+  const remove = (id: number) =>
+    setState((current) => ({
+      ...current,
+      toasts: current.toasts.filter((toast) => toast.id !== id),
+    }));
 
   return (
     <ToastContext.Provider value={notify}>

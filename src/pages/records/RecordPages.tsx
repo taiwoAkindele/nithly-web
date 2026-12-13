@@ -1,3 +1,4 @@
+import { ShareLink } from '@/sharing/share-link';
 import * as React from 'react';
 import { ArrowLeftIcon, FolderInputIcon, PencilIcon, PlusIcon } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -157,6 +158,7 @@ export const RecordPage = ({
                 </Button>
               }
             />
+            <ShareLink id={record.id} />
             <DeleteRecord record={record} returnTo={`/${kind}s`} attachmentCount={files} />
             <Button variant="secondary" onClick={() => setMoveOpen(true)}>
               <FolderInputIcon aria-hidden /> Move
@@ -255,7 +257,9 @@ export const RecordPage = ({
         item={record}
         open={moveOpen}
         onOpenChange={setMoveOpen}
-        onMove={(vaultId) => recordService.moveRecord(summary.ref, vaultId)}
+        onMove={(vaultId, confirmedSharing) =>
+          recordService.moveRecord(summary.ref, vaultId, confirmedSharing)
+        }
         attachmentCount={files}
       />
     </>

@@ -109,7 +109,7 @@ describe('deleting vaults', () => {
 
     const confirm = await screen.findByRole('alertdialog', { name: 'Delete “Work”?' });
     expect(within(confirm).getByText(/2 items in it are deleted too/i)).toBeInTheDocument();
-    expect(within(confirm).getByText(/2 people it’s shared with lose access/i)).toBeInTheDocument();
+    expect(within(confirm).queryByText(/people .* shared with/i)).not.toBeInTheDocument();
     expect(within(confirm).getByText(/backups are deleted within 30 days/i)).toBeInTheDocument();
 
     await user.type(within(confirm).getByLabelText('Type Work to confirm'), 'work');
@@ -166,7 +166,7 @@ describe('deleting vaults', () => {
 });
 
 describe('moving items', () => {
-  it('moves an item from the list and says who loses access', async () => {
+  it('moves an item from the list without suggesting vault membership grants', async () => {
     const { user } = renderAt(vaultPath(work));
     const table = await screen.findByRole('table');
     await user.click(
@@ -180,10 +180,10 @@ describe('moving items', () => {
     expect(within(dialog).getByText('Choose a vault.')).toBeVisible();
 
     await user.click(within(dialog).getByRole('radio', { name: 'Personal' }));
-    expect(within(dialog).getByText(/only work won’t see it any more/i)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/only work won’t see it any more/i)).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Move item' }));
 
-    expect(await screen.findByText(/1 item · shared with 2/i)).toBeInTheDocument();
+    expect(await screen.findByText(/1 item · private vault/i)).toBeInTheDocument();
     expect(
       within(screen.getByRole('table')).queryByText('Stripe test key'),
     ).not.toBeInTheDocument();
@@ -199,7 +199,7 @@ describe('moving items', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Move “Staging database”' });
     await user.click(within(dialog).getByRole('radio', { name: 'Family' }));
-    expect(within(dialog).getByText(/3 people family is shared with/i)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/people family is shared with/i)).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Move item' }));
 
     expect(await screen.findByText(/in family/i)).toBeInTheDocument();

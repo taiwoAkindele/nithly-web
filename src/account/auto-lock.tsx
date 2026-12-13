@@ -50,6 +50,7 @@ export const AutoLockProvider = ({ children }: { children: React.ReactNode }) =>
         title: 'Vault locked',
         description: `Locked after ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} without activity.`,
         variant: 'info',
+        retainOn: 'locked',
       });
     }, CHECK_EVERY_MS);
 

@@ -1,3 +1,4 @@
+import { ShareLink } from '@/sharing/share-link';
 import * as React from 'react';
 import { PencilIcon } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router';
@@ -50,6 +51,7 @@ const PacketDetail = ({ record, vaultName }: { record: PacketRecord; vaultName: 
             <Button onClick={() => setEditing(true)}>
               <PencilIcon aria-hidden /> Edit
             </Button>
+            <ShareLink id={record.id} />
             <DeleteRecord record={record} returnTo={packetsPath} />
           </div>
         }

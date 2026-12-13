@@ -13,8 +13,6 @@ export type Vault = {
   /** Opaque ID, as the API will use (src/api/contracts/ids.ts). Names never go in URLs. */
   id: string;
   name: string;
-  /** How many other people can open it. Sharing itself is P-09. */
-  sharedWith: number;
 };
 
 export type VaultError = 'not_found' | 'last_vault' | 'unavailable';
@@ -36,7 +34,7 @@ export const vaultService = {
     succeed(vaults.map((vault) => ({ ...vault }))),
 
   createVault: async (name: string): Promise<VaultResult<Vault>> => {
-    const vault: Vault = { id: crypto.randomUUID(), name, sharedWith: 0 };
+    const vault: Vault = { id: crypto.randomUUID(), name };
     vaults = [...vaults, vault];
     return succeed({ ...vault });
   },

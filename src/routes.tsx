@@ -45,6 +45,63 @@ const devOnlyRoutes: RouteObject[] = import.meta.env.DEV
 export const routes: RouteObject[] = [
   { path: '/', element: <HomeRedirect /> },
   {
+    path: '/demo/invitation/:inviteId',
+    lazy: async () => ({
+      Component: (await import('@/pages/people/InvitationPage')).InvitationPage,
+    }),
+    hydrateFallbackElement: (
+      <p role="status" className="p-6">
+        Opening demo invitation…
+      </p>
+    ),
+  },
+  {
+    element: <RequireSession status="locked" recipient />,
+    hydrateFallbackElement: (
+      <p role="status" className="p-6">
+        Loading recipient workspace…
+      </p>
+    ),
+    children: [
+      {
+        path: '/received/unlock',
+        lazy: async () => ({
+          Component: (await import('@/pages/people/ReceivedPages')).RecipientUnlock,
+        }),
+      },
+    ],
+  },
+  {
+    element: <RequireSession status="unlocked" recipient />,
+    hydrateFallbackElement: (
+      <p role="status" className="p-6">
+        Loading recipient workspace…
+      </p>
+    ),
+    children: [
+      {
+        path: '/received',
+        lazy: async () => ({
+          Component: (await import('@/pages/people/ReceivedPages')).RecipientShell,
+        }),
+        children: [
+          {
+            index: true,
+            lazy: async () => ({
+              Component: (await import('@/pages/people/ReceivedPages')).ReceivedPage,
+            }),
+          },
+          {
+            path: ':shareId/:entryId',
+            lazy: async () => ({
+              Component: (await import('@/pages/people/ReceivedPages')).ReceivedRecordPage,
+            }),
+          },
+        ],
+      },
+    ],
+  },
+  {
     element: <RequireSession status="signed-out" />,
     children: [
       { path: '/signin', element: <SignInPage /> },
@@ -235,6 +292,16 @@ export const routes: RouteObject[] = [
             lazy: async () => ({
               Component: (await import('@/pages/people/PeoplePage')).PeoplePage,
             }),
+          },
+          ...['/people/shared-by-me', '/people/shared-with-me'].map((path) => ({
+            path,
+            lazy: async () => ({
+              Component: (await import('@/pages/people/PeoplePage')).PeoplePage,
+            }),
+          })),
+          {
+            path: '/people/share',
+            lazy: async () => ({ Component: (await import('@/pages/people/SharePage')).SharePage }),
           },
           {
             path: '/account',

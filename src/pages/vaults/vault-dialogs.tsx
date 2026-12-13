@@ -1,3 +1,5 @@
+import { sharingImpact } from '@/sharing/impact';
+import { ImpactNotice } from '@/sharing/impact-notice';
 import * as React from 'react';
 import { Alert } from '@/components/ui/alert';
 import {
@@ -45,7 +47,6 @@ const vaultErrorMessages: Record<VaultError, string> = {
 };
 
 const itemsLabel = (count: number) => `${count} ${count === 1 ? 'item' : 'items'}`;
-const peopleLabel = (count: number) => `${count} ${count === 1 ? 'person' : 'people'}`;
 
 const VaultNameForm = ({
   vault,
@@ -169,6 +170,8 @@ const DeleteVaultForm = ({
 }) => {
   const notify = useToast();
   const { deleteVault } = useVaultData();
+  const { data } = useConnectedRecords();
+  const impact = sharingImpact(data.records.filter(({ vaultId }) => vaultId === vault.id));
   const formRef = React.useRef<HTMLFormElement>(null);
   const [errors, setErrors] = React.useState<FieldErrors>({});
   const [error, setError] = React.useState<VaultError>();
@@ -187,7 +190,7 @@ const DeleteVaultForm = ({
     setErrors({});
     setError(undefined);
     setBusy(true);
-    const result = await deleteVault(vault.id);
+    const result = await deleteVault(vault.id, impact.token);
     setBusy(false);
 
     // Only report it deleted once the server confirms (PRD §03).
@@ -209,13 +212,14 @@ const DeleteVaultForm = ({
               ? 'The vault is empty, so no items are deleted.'
               : `${itemsLabel(itemCount)} in it ${itemCount === 1 ? 'is' : 'are'} deleted too, on all your devices.`}
           </li>
-          {vault.sharedWith > 0 && (
-            <li>The {peopleLabel(vault.sharedWith)} it’s shared with lose access too.</li>
-          )}
           <li>Encrypted backups are deleted within 30 days.</li>
           <li>You can’t undo this.</li>
         </ul>
       </Alert>
+      <ImpactNotice
+        impact={impact}
+        message="Deleting this vault stops people opening the records you shared from it."
+      />
       {error && (
         <Alert title="Not deleted" variant="danger">
           {vaultErrorMessages[error]}
@@ -301,7 +305,7 @@ const MoveItemForm = ({
 }: {
   item: RecordRef & { name: string };
   close: () => void;
-  onMove: (vaultId: string) => Promise<{ ok: boolean }>;
+  onMove: (vaultId: string, confirmedSharing?: string) => Promise<{ ok: boolean }>;
   attachmentCount: number;
 }) => {
   const notify = useToast();
@@ -314,9 +318,9 @@ const MoveItemForm = ({
   const labelId = React.useId();
   const errorId = React.useId();
 
-  const source = vaults.find((vault) => vault.id === item.vaultId);
   const destinations = vaults.filter((vault) => vault.id !== item.vaultId);
   const destination = destinations.find((vault) => vault.id === destinationId);
+  const impact = destination ? sharingImpact([item]) : { token: '', shares: [] };
   const broken = data.links
     .filter((link) => linkIncludes(link, item))
     .map((link) => catalog.get(recordKey(relatedRef(link, item))))
@@ -349,7 +353,7 @@ const MoveItemForm = ({
     setChoiceError(undefined);
     setFailed(false);
     setBusy(true);
-    const result = await onMove(destination.id);
+    const result = await onMove(destination.id, impact.token);
     setBusy(false);
 
     if (!result.ok) {
@@ -359,9 +363,6 @@ const MoveItemForm = ({
     close();
     notify({ title: `“${item.name}” moved to ${destination.name}`, variant: 'success' });
   };
-
-  const losesAccess = item.kind === 'credential' && source && source.sharedWith > 0;
-  const gainsAccess = item.kind === 'credential' && destination && destination.sharedWith > 0;
 
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-5">
@@ -429,21 +430,10 @@ const MoveItemForm = ({
         </Alert>
       )}
 
-      {destination && (losesAccess || gainsAccess) && (
-        <Alert title="Who can see it changes" variant="warning">
-          <ul className="list-disc pl-5">
-            {gainsAccess && (
-              <li>
-                The {peopleLabel(destination.sharedWith)} {destination.name} is shared with will be
-                able to open it.
-              </li>
-            )}
-            {losesAccess && source && (
-              <li>People who can open only {source.name} won’t see it any more.</li>
-            )}
-          </ul>
-        </Alert>
-      )}
+      <ImpactNotice
+        impact={impact}
+        message="Moving this record suspends existing access. Share it again from the destination vault to restore access."
+      />
 
       <Alert title="Sample vault" variant="info">
         The real move re-encrypts the item with the new vault’s key. Here it’s only moved in memory.
@@ -472,7 +462,7 @@ export const MoveRecordDialog = ({
   item: RecordRef & { name: string };
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onMove: (vaultId: string) => Promise<{ ok: boolean }>;
+  onMove: (vaultId: string, confirmedSharing?: string) => Promise<{ ok: boolean }>;
   attachmentCount?: number;
 }) => {
   return (

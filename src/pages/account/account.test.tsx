@@ -64,6 +64,7 @@ describe('account page', () => {
   it('saves a new name and shows it in the account menu', async () => {
     const { user } = renderAt('/account');
     await heading(/^account$/i);
+    await screen.findAllByText('Alex Morgan');
 
     const dialog = await openDialog(user, 'Alex Morgan', 'Edit', 'Edit profile');
     const name = within(dialog).getByLabelText('Name');
@@ -78,6 +79,7 @@ describe('account page', () => {
   it('changes the email only after a passkey check and a code', async () => {
     const { user } = renderAt('/account');
     await heading(/^account$/i);
+    await screen.findAllByText('Alex Morgan');
 
     const dialog = await openDialog(user, 'Alex Morgan', 'Edit', 'Edit profile');
     const email = within(dialog).getByLabelText('Email');
@@ -95,6 +97,7 @@ describe('account page', () => {
   it('rejects a wrong current master password, then changes it and signs out other devices', async () => {
     const { user } = renderAt('/account');
     await heading(/^account$/i);
+    await screen.findByText('Signed-in devices');
     expect(within(row('Signed-in devices')).getByText('3 signed in')).toBeInTheDocument();
 
     const dialog = await openDialog(user, 'Master password', 'Change', 'Change master password');
@@ -125,6 +128,7 @@ describe('account page', () => {
   it('removes a passkey but never the last one, and adds a new one', async () => {
     const { user } = renderAt('/account');
     await heading(/^account$/i);
+    await screen.findByText('Passkeys');
 
     const dialog = await openDialog(user, 'Passkeys', 'Manage', 'Passkeys');
     await confirmWithPasskey(user, dialog);
@@ -146,6 +150,7 @@ describe('account page', () => {
   it('signs out every other device', async () => {
     const { user } = renderAt('/account');
     await heading(/^account$/i);
+    await screen.findByText('Signed-in devices');
 
     const dialog = await openDialog(user, 'Signed-in devices', 'Review', 'Signed-in devices');
     await user.click(within(dialog).getByRole('button', { name: 'Sign out all other devices' }));
@@ -158,6 +163,7 @@ describe('account page', () => {
   it('replaces the recovery kit after checking the new one was saved', async () => {
     const { user } = renderAt('/account');
     await heading(/^account$/i);
+    await screen.findByText('Recovery kit');
 
     const dialog = await openDialog(user, 'Recovery kit', 'Replace', 'Replace recovery kit');
     await confirmWithPasskey(user, dialog);
@@ -174,6 +180,7 @@ describe('account page', () => {
   it('makes new recovery codes and shows each once', async () => {
     const { user } = renderAt('/account');
     await heading(/^account$/i);
+    await screen.findByText('Recovery codes');
     expect(within(row('Recovery codes')).getByText(/7 codes left/i)).toBeInTheDocument();
 
     const dialog = await openDialog(user, 'Recovery codes', 'Make new codes', 'Recovery codes');
@@ -188,6 +195,7 @@ describe('account page', () => {
   it('saves the lock time on the server', async () => {
     const { user } = renderAt('/account');
     await heading(/^account$/i);
+    await screen.findByText('Lock after inactivity');
 
     const dialog = await openDialog(
       user,
@@ -206,6 +214,7 @@ describe('account page', () => {
   it('closes the account only after typing the email, then signs out', async () => {
     const { router, user } = renderAt('/account');
     await heading(/^account$/i);
+    await screen.findAllByText('Close account');
 
     const dialog = await openDialog(user, 'Close account', 'Close account', 'Close your account');
     await confirmWithPasskey(user, dialog);

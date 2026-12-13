@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { withdrawOwnerSharing } from '@/sharing/impact';
 import { CopyIcon, DownloadIcon, PlusIcon } from 'lucide-react';
 import {
   accountService,
@@ -596,7 +597,7 @@ export const CloseAccountDialog = () => {
 
 const CloseAccountForm = () => {
   const { email } = useProfile();
-  const { signOut } = useSession();
+  const { signOut, getUnlockedSignal } = useSession();
   const notify = useToast();
   const formRef = React.useRef<HTMLFormElement>(null);
   const [errors, setErrors] = React.useState<FieldErrors>({});
@@ -615,7 +616,9 @@ const CloseAccountForm = () => {
 
     setErrors({});
     setBusy(true);
+    const signal = getUnlockedSignal();
     const result = await accountService.closeAccount();
+    if (!signal || signal.aborted) return;
     setBusy(false);
 
     // Only report it closed once the server confirms (PRD §03).
@@ -623,9 +626,11 @@ const CloseAccountForm = () => {
       setError(result.error);
       return;
     }
+    withdrawOwnerSharing();
     await authService.signOut();
+    if (signal.aborted) return;
     signOut();
-    notify({ title: 'Your account is closed', variant: 'info' });
+    notify({ title: 'Your account is closed', variant: 'info', retainOn: 'signed-out' });
   };
 
   return (
@@ -633,7 +638,10 @@ const CloseAccountForm = () => {
       <PrototypeNotice />
       <Alert title="What happens" variant="warning">
         <ul className="list-disc pl-5">
-          <li>Your vaults and everything in them are deleted, for everyone they’re shared with.</li>
+          <li>
+            Private vaults and their contents are deleted. People you shared information with can no
+            longer open it.
+          </li>
           <li>Encrypted backups are deleted within 30 days.</li>
           <li>A record of security events is kept for 90 days, then deleted.</li>
         </ul>

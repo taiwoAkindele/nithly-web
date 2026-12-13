@@ -1,3 +1,5 @@
+import { sharingImpact } from '@/sharing/impact';
+import { ImpactNotice } from '@/sharing/impact-notice';
 import * as React from 'react';
 import { EllipsisIcon, PaperclipIcon, PlusIcon } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
@@ -62,6 +64,9 @@ export const AttachmentsPanel = ({
   const find = (id: string | undefined) => group.attachments.find((entry) => entry.id === id);
   const editing = editor?.kind === 'rename' ? find(editor.id) : undefined;
   const removing = find(remove);
+  const removeImpact = sharingImpact([
+    { ...document, versions: removing?.versions.map(({ id }) => id) ?? [] },
+  ]);
 
   const openPreview = (id: string) => {
     previewOpener.current =
@@ -331,12 +336,18 @@ export const AttachmentsPanel = ({
                 document.
               </AlertDialogDescription>
             </AlertDialogHeader>
+            <ImpactNotice
+              impact={removeImpact}
+              message="Removing this attachment stops recipients opening the versions you shared."
+            />
             <AlertDialogFooter>
               <AlertDialogCancel>Keep attachment</AlertDialogCancel>
               <AlertDialogAction
                 onClick={() => {
-                  if (!scope.remove(document, remove))
-                    setError('The attachment is no longer available.');
+                  if (!scope.remove(document, remove, removeImpact.token))
+                    setError(
+                      'The attachment or its sharing impact changed. Open Remove again to review it.',
+                    );
                   setRemove(undefined);
                 }}
               >

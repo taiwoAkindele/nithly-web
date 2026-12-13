@@ -1,3 +1,4 @@
+import { matchesSharingImpact } from '@/sharing/impact';
 import * as React from 'react';
 import { matchesQuery } from '@/records/model';
 import { recordService } from '@/records/record-service';
@@ -11,7 +12,7 @@ type VaultData = {
   failed: boolean;
   createVault: (name: string) => Promise<VaultResult<Vault>>;
   renameVault: (id: string, name: string) => Promise<VaultResult<Vault>>;
-  deleteVault: (id: string) => Promise<VaultResult>;
+  deleteVault: (id: string, confirmedSharing?: string) => Promise<VaultResult>;
   saveItem: (draft: ItemDraft) => Promise<ItemResult<VaultItem>>;
   deleteItem: (id: string) => Promise<ItemResult>;
   moveItem: (id: string, vaultId: string) => Promise<ItemResult<VaultItem>>;
@@ -68,15 +69,25 @@ export const VaultDataProvider = ({ children }: { children: React.ReactNode }) =
     return result;
   }, []);
 
-  const deleteVault = React.useCallback(async (id: string) => {
-    const result = await vaultService.deleteVault(id);
-    if (result.ok) {
-      recordService.discardVault(id);
-      setVaults((current = []) => current.filter((vault) => vault.id !== id));
-      setItems((current = []) => current.filter((item) => item.vaultId !== id));
-    }
-    return result;
-  }, []);
+  const deleteVault = React.useCallback(
+    async (id: string, confirmedSharing?: string): Promise<VaultResult> => {
+      if (
+        !matchesSharingImpact(
+          recordService.snapshot().records.filter(({ vaultId }) => vaultId === id),
+          confirmedSharing,
+        )
+      )
+        return { ok: false, error: 'unavailable' };
+      const result = await vaultService.deleteVault(id);
+      if (result.ok) {
+        recordService.discardVault(id);
+        setVaults((current = []) => current.filter((vault) => vault.id !== id));
+        setItems((current = []) => current.filter((item) => item.vaultId !== id));
+      }
+      return result;
+    },
+    [],
+  );
 
   const saveItem = React.useCallback(async (draft: ItemDraft) => {
     if (!vaultService.hasVault(draft.vaultId)) return { ok: false, error: 'not_found' } as const;

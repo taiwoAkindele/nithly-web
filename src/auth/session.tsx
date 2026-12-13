@@ -18,15 +18,17 @@ export type Session =
   | {
       status: 'locked';
       profile: Profile;
+      recipientId?: string;
       /** Set after signing in with a recovery code, until a new passkey is added or skipped. */
       recoveryCodesLeft?: number;
     }
-  | { status: 'unlocked'; profile: Profile };
+  | { status: 'unlocked'; profile: Profile; recipientId?: string };
 
 type SessionContextValue = {
   session: Session;
   getUnlockedSignal: () => AbortSignal | undefined;
   signIn: (profile: Profile) => void;
+  signInDemoRecipient: (id: string, profile: Profile) => void;
   /** Signed in with a recovery code: the next screen offers to add a passkey. */
   signInWithRecoveryCode: (profile: Profile, recoveryCodesLeft: number) => void;
   /** The new-passkey prompt after a recovery code is finished. */
@@ -49,7 +51,7 @@ const isSessionBroadcast = (value: unknown): value is SessionBroadcast =>
   value === 'lock' || value === 'sign-out';
 
 const locked = (current: Session): Session =>
-  current.status === 'unlocked' ? { status: 'locked', profile: current.profile } : current;
+  current.status === 'unlocked' ? { ...current, status: 'locked' } : current;
 
 export const SessionProvider = ({
   children,
@@ -105,6 +107,16 @@ export const SessionProvider = ({
     [endUnlockedWork],
   );
 
+  const signInDemoRecipient = React.useCallback(
+    (recipientId: string, profile: Profile) => {
+      endUnlockedWork();
+      canUnlock.current = true;
+      unlockedWork.current = new AbortController();
+      setSession({ status: 'unlocked', recipientId, profile });
+    },
+    [endUnlockedWork],
+  );
+
   const signInWithRecoveryCode = React.useCallback(
     (profile: Profile, recoveryCodesLeft: number) => {
       endUnlockedWork();
@@ -132,7 +144,13 @@ export const SessionProvider = ({
     if (!canUnlock.current) return;
     unlockedWork.current ??= new AbortController();
     setSession((current) =>
-      current.status === 'signed-out' ? current : { status: 'unlocked', profile: current.profile },
+      current.status === 'signed-out'
+        ? current
+        : {
+            status: 'unlocked',
+            profile: current.profile,
+            ...(current.recipientId ? { recipientId: current.recipientId } : {}),
+          },
     );
   }, []);
 
@@ -154,6 +172,7 @@ export const SessionProvider = ({
       session,
       getUnlockedSignal,
       signIn,
+      signInDemoRecipient,
       signInWithRecoveryCode,
       finishRecoverySignIn,
       updateProfile,
@@ -165,6 +184,7 @@ export const SessionProvider = ({
       session,
       getUnlockedSignal,
       signIn,
+      signInDemoRecipient,
       signInWithRecoveryCode,
       finishRecoverySignIn,
       updateProfile,

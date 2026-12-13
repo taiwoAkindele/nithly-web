@@ -1,3 +1,4 @@
+import { RecordChoice } from './record-choice';
 import * as React from 'react';
 import { LinkIcon, PlusIcon, UnlinkIcon } from 'lucide-react';
 import { Link } from 'react-router';
@@ -188,19 +189,12 @@ const LinkPicker = ({ source, finish }: { source: RecordRef; finish: () => void 
             >
               {candidates.map(({ ref, name, presentation }) => (
                 <li key={recordKey(ref)}>
-                  <label className="flex min-h-12 cursor-pointer items-center gap-3 px-3 py-2 hover:bg-hover has-checked:bg-hover">
-                    <input
-                      type="checkbox"
-                      checked={selected.has(recordKey(ref))}
-                      disabled={busy}
-                      onChange={(event) => changeSelection(ref, event.target.checked)}
-                      className="size-4 shrink-0 accent-primary"
-                    />
-                    <span className="min-w-0 flex-1 wrap-anywhere">{name}</span>
-                    <span className="max-w-28 text-right text-sm text-muted-foreground">
-                      {recordLabels[presentation]}
-                    </span>
-                  </label>
+                  <RecordChoice
+                    record={{ name, presentation }}
+                    checked={selected.has(recordKey(ref))}
+                    disabled={busy}
+                    onChange={(checked) => changeSelection(ref, checked)}
+                  />
                 </li>
               ))}
             </ul>

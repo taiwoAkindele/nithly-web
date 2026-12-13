@@ -1,3 +1,5 @@
+import { sharingImpact } from '@/sharing/impact';
+import { ImpactNotice } from '@/sharing/impact-notice';
 import * as React from 'react';
 import { FileUpIcon } from 'lucide-react';
 import { Link } from 'react-router';
@@ -95,7 +97,7 @@ export default function UploadQueue({ scope, mode }: { scope: AttachmentScope; m
   const [vaultId, setVaultId] = React.useState(vaults[0]?.id ?? '');
   const [category, setCategory] = React.useState('');
   const [tags, setTags] = React.useState('');
-  const [confirmed, setConfirmed] = React.useState(false);
+  const [confirmed, setConfirmed] = React.useState<string>();
   const [notice, setNotice] = React.useState('');
   const [dragging, setDragging] = React.useState(false);
   const [announced, setAnnounced] = React.useState('');
@@ -103,6 +105,22 @@ export default function UploadQueue({ scope, mode }: { scope: AttachmentScope; m
   const quota = scope.quota();
   const isReplacement = mode.kind === 'replace';
   const oldest = isReplacement ? mode.replacement.removeVersion : undefined;
+  const affected =
+    mode.kind === 'replace'
+      ? sharingImpact([
+          {
+            ...mode.document,
+            versions:
+              scope
+                .list(mode.document)
+                ?.attachments.find(({ id }) => id === mode.replacement.attachmentId)
+                ?.versions.map(({ id }) => id) ?? [],
+          },
+        ])
+      : { token: '', shares: [] };
+  const needsApproval = Boolean(oldest || affected.token);
+  const approval = [oldest?.id ?? '', affected.token].join('|');
+  const approved = !needsApproval || confirmed === approval;
   const capacity = isReplacement ? 1 : scope.limits.batchFiles;
   const pending = rows.filter((row) => isPending(row.status)).length;
   const ready = rows.filter(({ status }) => status.phase === 'ready');
@@ -162,7 +180,7 @@ export default function UploadQueue({ scope, mode }: { scope: AttachmentScope; m
     setRows((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)));
 
   const start = (row: Row) => {
-    if (attempts.current.has(row.id) || !canStart || (oldest && !confirmed)) return;
+    if (attempts.current.has(row.id) || !canStart || !approved) return;
     const target: UploadTarget =
       mode.kind === 'create'
         ? {
@@ -183,6 +201,7 @@ export default function UploadQueue({ scope, mode }: { scope: AttachmentScope; m
               attachmentId: mode.replacement.attachmentId,
               expectedVersionId: mode.replacement.expectedVersionId,
               ...(oldest ? { confirmedRemoval: oldest.id } : {}),
+              ...(affected.token ? { confirmedSharing: affected.token } : {}),
             };
     const controller = new AbortController();
     attempts.current.set(row.id, controller);
@@ -252,17 +271,26 @@ export default function UploadQueue({ scope, mode }: { scope: AttachmentScope; m
         </div>
       )}
 
-      {oldest && completed === 0 && (
-        <Alert title={`Version ${oldest.number} will be removed`} variant="warning">
+      <ImpactNotice
+        impact={affected}
+        message="Recipients keep access to a shared version while it is retained. If this replacement removes a shared version, recipients can no longer open it."
+      />
+      {needsApproval && completed === 0 && (
+        <Alert
+          title={oldest ? 'Version ' + oldest.number + ' will be removed' : 'Confirm replacement'}
+          variant="warning"
+        >
           <label className="mt-2 flex items-start gap-2">
             <input
               type="checkbox"
               className="mt-1 size-4 accent-primary"
-              checked={confirmed}
+              checked={approved}
               disabled={pending > 0 || completed > 0}
-              onChange={(event) => setConfirmed(event.target.checked)}
+              onChange={(event) => setConfirmed(event.target.checked ? approval : undefined)}
             />
-            Remove version {oldest.number} after the replacement succeeds.
+            {oldest
+              ? 'Remove version ' + oldest.number + ' after the replacement succeeds.'
+              : 'Confirm the effect on these shares.'}
           </label>
         </Alert>
       )}
@@ -354,7 +382,7 @@ export default function UploadQueue({ scope, mode }: { scope: AttachmentScope; m
                         <Button
                           variant="secondary"
                           aria-label={`Retry ${file.name}`}
-                          disabled={!canStart || Boolean(oldest && !confirmed)}
+                          disabled={!canStart || !approved}
                           onClick={() => start(row)}
                         >
                           Retry
@@ -440,10 +468,7 @@ export default function UploadQueue({ scope, mode }: { scope: AttachmentScope; m
           )}
           <div className="flex flex-wrap gap-2">
             {ready.length > 0 && (
-              <Button
-                disabled={!canStart || Boolean(oldest && !confirmed)}
-                onClick={() => ready.forEach(start)}
-              >
+              <Button disabled={!canStart || !approved} onClick={() => ready.forEach(start)}>
                 {mode.kind === 'create'
                   ? `Create ${ready.length} ${ready.length === 1 ? 'document' : 'documents'}`
                   : isReplacement

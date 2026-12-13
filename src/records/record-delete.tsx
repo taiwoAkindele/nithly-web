@@ -14,6 +14,8 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
+import { sharingImpact } from '@/sharing/impact';
+import { ImpactNotice } from '@/sharing/impact-notice';
 import { useConnectedRecords } from './connected-records';
 import { packetIncludes, type LifeRecord } from './model';
 import { recordErrorMessages, recordService } from './record-service';
@@ -33,10 +35,11 @@ export const DeleteRecord = ({
   const [open, setOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const inPacket = data.records.some((entry) => packetIncludes(entry, record));
+  const impact = open ? sharingImpact([record]) : { token: '', shares: [] };
   const remove = async (event: React.MouseEvent) => {
     event.preventDefault();
     setBusy(true);
-    const result = await recordService.deleteRecord(record);
+    const result = await recordService.deleteRecord(record, impact.token);
     setBusy(false);
     if (!result.ok) {
       notify({
@@ -68,6 +71,10 @@ export const DeleteRecord = ({
               ` This also removes ${attachmentCount} ${attachmentCount === 1 ? 'attachment' : 'attachments'} and all retained versions.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
+        <ImpactNotice
+          impact={impact}
+          message="Deleting this record ends hosted access to its shared snapshots."
+        />
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>Keep record</AlertDialogCancel>
           <AlertDialogAction disabled={busy} onClick={remove}>

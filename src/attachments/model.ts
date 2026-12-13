@@ -79,10 +79,12 @@ export type Replacement = {
 export type UploadTarget =
   | { kind: 'create'; draft: DocumentDraft }
   | { kind: 'attach'; document: DocumentRef }
-  | ({ kind: 'replace'; document: DocumentRef; confirmedRemoval?: string } & Omit<
-      Replacement,
-      'removeVersion'
-    >);
+  | ({
+      kind: 'replace';
+      document: DocumentRef;
+      confirmedRemoval?: string;
+      confirmedSharing?: string;
+    } & Omit<Replacement, 'removeVersion'>);
 
 export type UploadRequest = { id: string; file: FileSelection; target: UploadTarget };
 export type UploadProgress = { phase: 'queued' | 'uploading' | 'finalizing'; percent: number };

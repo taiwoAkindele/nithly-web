@@ -1,3 +1,4 @@
+import { matchesSharingImpact } from '@/sharing/impact';
 import { recordService } from '@/records/record-service';
 import type { DocumentRecord, DocumentRef } from '@/records/model';
 import { vaultService } from '@/vault/vault-service';
@@ -86,6 +87,13 @@ export const createAttachmentService = (
     const info = replacementInfo(attachment);
     if (info.expectedVersionId !== target.expectedVersionId) return 'conflict';
     if (info.removeVersion && info.removeVersion.id !== target.confirmedRemoval) return 'retention';
+    if (
+      !matchesSharingImpact(
+        [{ ...target.document, versions: attachment.versions.map(({ id }) => id) }],
+        target.confirmedSharing,
+      )
+    )
+      return 'conflict';
   };
 
   const append = (document: DocumentRef, version: AttachmentVersion, attachment?: Attachment) => {
@@ -269,8 +277,17 @@ export const createAttachmentService = (
         publish();
         return true;
       },
-      remove: (document: DocumentRef, attachmentId: string) => {
-        if (!authorized(document) || !findAttachment(document, attachmentId)) return false;
+      remove: (document: DocumentRef, attachmentId: string, confirmedSharing?: string) => {
+        const attachment = findAttachment(document, attachmentId);
+        if (
+          !authorized(document) ||
+          !attachment ||
+          !matchesSharingImpact(
+            [{ ...document, versions: attachment.versions.map(({ id }) => id) }],
+            confirmedSharing,
+          )
+        )
+          return false;
         const group = groupFor(document.id);
         const attachments = group.attachments.filter(({ id }) => id !== attachmentId);
         if (attachments.length) {
@@ -329,6 +346,10 @@ export const createAttachmentService = (
 
   return {
     open,
+    hasVersion: (document: DocumentRef, attachmentId: string, versionId: string) =>
+      !stopped &&
+      ownsDocument(document) &&
+      Boolean(findAttachment(document, attachmentId)?.versions.some(({ id }) => id === versionId)),
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {

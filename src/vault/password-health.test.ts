@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { reviewPasswords } from './password-health';
 import type { VaultItem } from './item-service';
 
-const vaults = ['personal', 'work'].map((id) => ({ id, name: id, sharedWith: 0 }));
+const vaults = ['personal', 'work'].map((id) => ({ id, name: id }));
 const item = (id: string, vaultId: string, value: string, classified = true): VaultItem => ({
   id,
   vaultId,

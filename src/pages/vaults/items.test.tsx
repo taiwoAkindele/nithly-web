@@ -62,7 +62,7 @@ describe('vault items', () => {
     expect(within(await table()).getByRole('link', { name: 'Stripe test key' })).toBeVisible();
     expect(document.body.textContent).not.toContain(STRIPE_VALUE);
     expect(document.body.textContent).not.toContain(DB_PASSWORD);
-    expect(screen.getByText(/2 items · shared with 2/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 items · private vault/i)).toBeInTheDocument();
   });
 
   it('links to items by ID only, never by name', async () => {

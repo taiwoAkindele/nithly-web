@@ -77,6 +77,7 @@ export type RecordSummary = {
   category: string;
   tags: readonly string[];
   vaultName: string;
+  sender?: string;
   searchText: string;
   draft?: true;
 };
