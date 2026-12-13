@@ -30,6 +30,7 @@ import {
   type ReminderChannel,
 } from '@/accounts/directory';
 import { workspaces } from '@/accounts/workspaces';
+import { commercialStore } from '@/billing/commercial-store';
 import { closeAccountSharing } from '@/sharing/impact';
 
 export const AUTO_LOCK_CHOICES = [1, 5, 15, 30] as const;
@@ -418,6 +419,7 @@ export const accountServiceFor = (scope: AccountScope, proof?: string) => {
         closeAccountSharing(accountId);
         workspaces.remove(accountId);
         directory.close(accountId);
+        commercialStore.remove(accountId);
         return done;
       }, true),
   };

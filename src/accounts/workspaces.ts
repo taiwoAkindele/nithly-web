@@ -1,4 +1,5 @@
 import { createAttachmentService } from '@/attachments/attachment-service';
+import { commercialStore } from '@/billing/commercial-store';
 import type { LifeRecord, RecordLink } from '@/records/model';
 import { sampleConnectedRecords } from '@/records/record-fixtures';
 import { createRecordService, type RecordSeed } from '@/records/record-service';
@@ -46,7 +47,15 @@ const createWorkspace = (accountId: AccountId, seed: Seed) => {
   const items = createItemService(seed.items);
   const vaults = createVaultService(seed.vaults, items.dropItemsInVault);
   const records = createRecordService({ vaults, items, seed: seed.records, matchesImpact });
-  const attachments = createAttachmentService({ records, vaults, matchesImpact });
+  const attachments = createAttachmentService({
+    records,
+    vaults,
+    matchesImpact,
+    storage: {
+      allowance: () => commercialStore.resolve(accountId).storageBytes,
+      subscribe: (listener) => commercialStore.subscribe(accountId, listener),
+    },
+  });
 
   return {
     accountId,

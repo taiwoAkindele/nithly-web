@@ -1,5 +1,6 @@
 import { ImpactNotice } from '@/sharing/impact-notice';
 import { useWorkspace } from '@/accounts/workspace-provider';
+import { useCommercialAccount } from '@/billing/use-commercial-account';
 import * as React from 'react';
 import { FileUpIcon } from 'lucide-react';
 import { Link } from 'react-router';
@@ -24,6 +25,10 @@ import {
   type UploadReceipt,
   type UploadTarget,
 } from './model';
+
+const ContextualPlanDialog = React.lazy(async () => ({
+  default: (await import('@/pages/account/PlanPage')).ContextualPlanDialog,
+}));
 
 type Mode =
   | { kind: 'create' }
@@ -92,7 +97,8 @@ const sameSelection = (left: FileSelection, right: FileSelection) =>
   left.name === right.name && left.size === right.size && left.lastModified === right.lastModified;
 
 export default function UploadQueue({ scope, mode }: { scope: AttachmentScope; mode: Mode }) {
-  const { impact: sharingImpact } = useWorkspace();
+  const { impact: sharingImpact, accountId } = useWorkspace();
+  useCommercialAccount(accountId);
   const { vaults = [] } = useVaultData();
   const [rows, setRows] = React.useState<Row[]>([]);
   const [vaultId, setVaultId] = React.useState(vaults[0]?.id ?? '');
@@ -124,6 +130,9 @@ export default function UploadQueue({ scope, mode }: { scope: AttachmentScope; m
   const approved = !needsApproval || confirmed === approval;
   const capacity = isReplacement ? 1 : scope.limits.batchFiles;
   const pending = rows.filter((row) => isPending(row.status)).length;
+  const quotaBlocked = rows.some(
+    ({ status }) => status.phase === 'failed' && status.error === 'quota',
+  );
   const ready = rows.filter(({ status }) => status.phase === 'ready');
   const finished = rows.filter(({ status }) =>
     ['complete', 'failed', 'cancelled'].includes(status.phase),
@@ -233,9 +242,26 @@ export default function UploadQueue({ scope, mode }: { scope: AttachmentScope; m
       </p>
       {quota && (
         <p className="text-sm text-muted-foreground">
-          Demo storage · {formatBytes(quota.used)} used · {formatBytes(quota.available)} available
+          Demo storage · {formatBytes(quota.used)} of {formatBytes(quota.limit)} used ·{' '}
+          {formatBytes(quota.available)} available
           {quota.reserved > 0 ? ` · ${formatBytes(quota.reserved)} reserved` : ''}
         </p>
+      )}
+      {quota && (quotaBlocked || quota.band === 'at' || quota.band === 'over') && (
+        <Alert
+          title={quotaBlocked ? 'This upload needs more storage' : 'Your storage allowance is full'}
+          variant="warning"
+        >
+          <p>
+            Remove attachments you no longer need in Documents, choose a file that fits, or review
+            plans. You can retry a failed upload when space is available.
+          </p>
+          <div className="mt-2">
+            <React.Suspense fallback={<p role="status">Loading plan options…</p>}>
+              <ContextualPlanDialog />
+            </React.Suspense>
+          </div>
+        </Alert>
       )}
       {mode.kind === 'create' && (
         <div className="grid gap-3 sm:grid-cols-3">

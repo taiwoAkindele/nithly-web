@@ -27,11 +27,18 @@ const attach = (id: string, document: DocumentRef, selection = file()): UploadRe
 let store: ReturnType<typeof createAttachmentService>;
 let session: AbortController;
 let scope: AttachmentScope;
+let allowance: number;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  allowance = 100;
   store = createAttachmentService(
-    { records: alex.records, vaults: alex.vaults, matchesImpact: workspaceOf().matchesImpact },
+    {
+      records: alex.records,
+      vaults: alex.vaults,
+      matchesImpact: workspaceOf().matchesImpact,
+      storage: { allowance: () => allowance, subscribe: () => () => undefined },
+    },
     {
       ...demoAttachmentLimits,
       stepMs: 10,
@@ -58,6 +65,85 @@ const finish = async (request: UploadRequest) => {
 };
 
 describe('synthetic attachments', () => {
+  it('rechecks a lower allowance at finalization including the other active reservation', async () => {
+    const document = documentNamed('Vehicle registration');
+    const existing = await finish(attach('existing', document, file('existing.pdf', 50)));
+    if (!existing.ok) throw new Error(existing.error);
+    const first = start(attach('first', document, file('first.pdf', 25)));
+    const second = start(attach('second', document, file('second.pdf', 25)));
+    expect(scope.quota()).toMatchObject({ used: 50, reserved: 50, available: 0 });
+
+    allowance = 80;
+    await vi.runAllTimersAsync();
+    expect(await first).toEqual({ ok: false, error: 'quota' });
+    expect((await second).ok).toBe(true);
+    expect(scope.quota()).toMatchObject({ used: 75, reserved: 0, limit: 80, available: 5 });
+    expect(scope.list(document)?.attachments.map(({ displayName }) => displayName)).toEqual([
+      'existing.pdf',
+      'second.pdf',
+    ]);
+  });
+
+  it('allows only confirmed storage-neutral or reducing replacements above the allowance', async () => {
+    const document = documentNamed('Vehicle registration');
+    const uploaded = await finish(attach('owned', document, file('sample.pdf', 30)));
+    if (!uploaded.ok) throw new Error(uploaded.error);
+    const { attachmentId } = uploaded.value;
+    const replacement = (
+      id: string,
+      bytes: number,
+      confirmRemoval = true,
+      failFirstAttempt?: true,
+    ): UploadRequest => {
+      const info = scope.replacement(document, attachmentId);
+      if (!info) throw new Error('Missing replacement state');
+      return {
+        id,
+        file: { ...file(`${id}.pdf`, bytes), ...(failFirstAttempt ? { failFirstAttempt } : {}) },
+        target: {
+          kind: 'replace',
+          document,
+          attachmentId,
+          expectedVersionId: info.expectedVersionId,
+          ...(info.removeVersion && confirmRemoval
+            ? { confirmedRemoval: info.removeVersion.id }
+            : {}),
+        },
+      };
+    };
+    expect((await finish(replacement('middle', 20))).ok).toBe(true);
+    allowance = 40;
+    // A smaller file still grows storage if all earlier versions are retained.
+    expect(await finish(replacement('would grow', 10))).toEqual({ ok: false, error: 'quota' });
+    allowance = 100;
+    expect((await finish(replacement('current', 10))).ok).toBe(true);
+    allowance = 40;
+    expect(scope.quota()).toMatchObject({ current: 10, previous: 50, used: 60, band: 'over' });
+    const before = scope.list(document);
+    expect(await finish(replacement('unconfirmed', 15, false))).toEqual({
+      ok: false,
+      error: 'retention',
+    });
+    expect(await finish(replacement('growing', 31))).toEqual({ ok: false, error: 'quota' });
+    expect(await finish(replacement('interrupted', 15, true, true))).toEqual({
+      ok: false,
+      error: 'transfer',
+    });
+    expect(scope.list(document)).toEqual(before);
+    expect(scope.quota()).toMatchObject({ used: 60, reserved: 0 });
+
+    const neutral = start(replacement('neutral', 30));
+    expect(scope.quota()).toMatchObject({ used: 60, reserved: 30, available: 0 });
+    await vi.runAllTimersAsync();
+    expect((await neutral).ok).toBe(true);
+    expect(scope.quota()).toMatchObject({ used: 60, current: 30, previous: 30, reserved: 0 });
+    expect((await finish(replacement('reducing', 15))).ok).toBe(true);
+    expect(scope.list(document)?.attachments[0]?.versions.map(({ size }) => size)).toEqual([
+      15, 30, 10,
+    ]);
+    expect(scope.quota()).toMatchObject({ used: 55, reserved: 0, band: 'over' });
+  });
+
   it('bounds concurrency and preserves successes through failure, cancellation and idempotent retry', async () => {
     const document = documentNamed('Vehicle registration');
     const ordinary = attach('ordinary', document);
@@ -68,7 +154,15 @@ describe('synthetic attachments', () => {
     const third = new AbortController();
     const transfers = [start(ordinary), start(retryable), start(attach('queued', document), third)];
     expect(start(ordinary)).toBe(transfers[0]);
-    expect(scope.quota()).toEqual({ used: 0, reserved: 30, available: 70 });
+    expect(scope.quota()).toEqual({
+      current: 0,
+      previous: 0,
+      used: 0,
+      reserved: 30,
+      limit: 100,
+      available: 70,
+      band: 'within',
+    });
     third.abort();
     await vi.runAllTimersAsync();
     expect(await Promise.all(transfers)).toEqual([
@@ -81,7 +175,15 @@ describe('synthetic attachments', () => {
     expect(completed.ok).toBe(true);
     expect(await start(retryable)).toEqual(completed);
     expect(scope.list(document)?.attachments).toHaveLength(2);
-    expect(scope.quota()).toEqual({ used: 30, reserved: 0, available: 70 });
+    expect(scope.quota()).toEqual({
+      current: 30,
+      previous: 0,
+      used: 30,
+      reserved: 0,
+      limit: 100,
+      available: 70,
+      band: 'within',
+    });
   });
 
   it('creates a document only on success and rejects files by type, size and available storage', async () => {

@@ -17,6 +17,7 @@ import {
   type UploadRequest,
   type UploadTarget,
 } from './model';
+import { fitsStorage, storageQuota } from './storage-quota';
 
 const emptyGroup: AttachmentGroup = { primaryId: undefined, attachments: [] };
 const ok = <T>(value: T): AttachmentResult<T> => ({ ok: true, value });
@@ -40,6 +41,7 @@ type AttachmentDependencies = {
   >;
   vaults: Pick<VaultService, 'hasVault'>;
   matchesImpact: (targets: readonly SharingTarget[], expected?: string) => boolean;
+  storage?: { allowance: () => number; subscribe: (listener: () => void) => () => void };
 };
 
 /**
@@ -47,7 +49,7 @@ type AttachmentDependencies = {
  * signal to open a scope.
  */
 export const createAttachmentService = (
-  { records: recordService, vaults: vaultService, matchesImpact }: AttachmentDependencies,
+  { records: recordService, vaults: vaultService, matchesImpact, storage }: AttachmentDependencies,
   limits: Readonly<typeof demoAttachmentLimits> = demoAttachmentLimits,
 ) => {
   const groups = new Map<string, AttachmentGroup>();
@@ -55,6 +57,8 @@ export const createAttachmentService = (
   const active = new Set<Job>();
   const listeners = new Set<() => void>();
   let reserved = 0;
+  let currentBytes = 0;
+  let previousBytes = 0;
   let stopped = false;
   let pumping = false;
 
@@ -62,14 +66,21 @@ export const createAttachmentService = (
     for (const listener of listeners) listener();
   };
 
-  const usedBytes = () => {
-    let used = 0;
-    for (const { attachments } of groups.values()) {
-      for (const { versions } of attachments) {
-        for (const version of versions) used += version.size;
+  const unsubscribeStorage = storage?.subscribe(publish);
+  const allowance = () => storage?.allowance() ?? limits.workspaceBytes;
+  const tallyGroup = (group: AttachmentGroup, sign: 1 | -1) => {
+    for (const { currentVersionId, versions } of group.attachments) {
+      for (const version of versions) {
+        if (version.id === currentVersionId) currentBytes += sign * version.size;
+        else previousBytes += sign * version.size;
       }
     }
-    return used;
+  };
+  const setGroup = (id: string, next: AttachmentGroup) => {
+    tallyGroup(groupFor(id), -1);
+    tallyGroup(next, 1);
+    if (next.attachments.length) groups.set(id, next);
+    else groups.delete(id);
   };
 
   const ownsDocument = (document: DocumentRef) =>
@@ -109,6 +120,20 @@ export const createAttachmentService = (
       return 'conflict';
   };
 
+  const canStore = ({ file, target }: UploadRequest, jobReservation = 0) => {
+    const attachment =
+      target.kind === 'replace' ? findAttachment(target.document, target.attachmentId) : undefined;
+    const evicted = attachment ? (replacementInfo(attachment).removeVersion?.size ?? 0) : 0;
+    return fitsStorage(
+      currentBytes + previousBytes,
+      reserved - jobReservation,
+      file.size,
+      allowance(),
+      evicted,
+      jobReservation > 0,
+    );
+  };
+
   const append = (document: DocumentRef, version: AttachmentVersion, attachment?: Attachment) => {
     const group = groupFor(document.id);
     const next: Attachment = attachment
@@ -123,7 +148,7 @@ export const createAttachmentService = (
           currentVersionId: version.id,
           versions: [version],
         };
-    groups.set(document.id, {
+    setGroup(document.id, {
       primaryId: group.primaryId ?? next.id,
       attachments: attachment
         ? group.attachments.map((entry) => (entry.id === next.id ? next : entry))
@@ -132,10 +157,14 @@ export const createAttachmentService = (
     return { document, attachmentId: next.id };
   };
 
-  const commit = (request: UploadRequest): AttachmentResult<UploadReceipt> => {
+  const commit = (
+    request: UploadRequest,
+    jobReservation: number,
+  ): AttachmentResult<UploadReceipt> => {
     const { target, file } = request;
     const error = validateTarget(target);
     if (error) return fail(error);
+    if (!canStore(request, jobReservation)) return fail('quota');
     const format = fileFormat(file);
     if (!format) return fail('unsupported');
     const previous =
@@ -172,7 +201,7 @@ export const createAttachmentService = (
   const run = (job: Job) => {
     const { file, target } = job.request;
     const error = validateFile(file, limits.fileBytes) ?? validateTarget(target);
-    if (job.signal.aborted || error || file.size > limits.workspaceBytes - usedBytes() - reserved) {
+    if (job.signal.aborted || error || !canStore(job.request)) {
       finish(job, fail(job.signal.aborted ? 'cancelled' : (error ?? 'quota')));
       return;
     }
@@ -200,7 +229,8 @@ export const createAttachmentService = (
       job.timer = setTimeout(() => {
         if (!active.has(job)) return;
         if (percent < 100) advance(percent + 25);
-        else finish(job, job.signal.aborted ? fail('cancelled') : commit(job.request));
+        else
+          finish(job, job.signal.aborted ? fail('cancelled') : commit(job.request, job.reserved));
       }, limits.stepMs);
     };
     advance(0);
@@ -231,7 +261,10 @@ export const createAttachmentService = (
     );
     let changed = false;
     for (const id of groups.keys()) {
-      if (!remaining.has(id)) changed = groups.delete(id) || changed;
+      if (!remaining.has(id)) {
+        setGroup(id, emptyGroup);
+        changed = true;
+      }
     }
     for (const job of [...active, ...waiting]) {
       if (!targetExists(job.request.target)) finish(job, fail('unavailable'));
@@ -260,8 +293,7 @@ export const createAttachmentService = (
       list: (document: DocumentRef) => (authorized(document) ? groupFor(document.id) : undefined),
       quota: () => {
         if (scope.aborted || stopped) return;
-        const used = usedBytes();
-        return { used, reserved, available: limits.workspaceBytes - used - reserved };
+        return storageQuota(currentBytes, previousBytes, reserved, allowance());
       },
       readVersion: (document: DocumentRef, attachmentId: string, versionId: string) =>
         authorized(document)
@@ -303,12 +335,10 @@ export const createAttachmentService = (
           return false;
         const group = groupFor(document.id);
         const attachments = group.attachments.filter(({ id }) => id !== attachmentId);
-        if (attachments.length) {
-          groups.set(document.id, {
-            primaryId: group.primaryId === attachmentId ? attachments[0]?.id : group.primaryId,
-            attachments,
-          });
-        } else groups.delete(document.id);
+        setGroup(document.id, {
+          primaryId: group.primaryId === attachmentId ? attachments[0]?.id : group.primaryId,
+          attachments,
+        });
         publish();
         return true;
       },
@@ -372,6 +402,7 @@ export const createAttachmentService = (
     dispose: () => {
       stopped = true;
       unsubscribe();
+      unsubscribeStorage?.();
       for (const job of [...active, ...waiting]) finish(job, fail('cancelled'));
       groups.clear();
       listeners.clear();

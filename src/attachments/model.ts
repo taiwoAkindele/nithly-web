@@ -1,11 +1,12 @@
 import type { DocumentDraft, DocumentRef } from '@/records/model';
+import { demoPlans } from '@/billing/catalogue';
 
 const MiB = 1024 * 1024;
 export const demoAttachmentLimits = {
   fileBytes: 10 * MiB,
   batchFiles: 20,
   concurrent: 2,
-  workspaceBytes: 50 * MiB,
+  workspaceBytes: demoPlans.free.storageBytes,
   retainedVersions: 3,
   stepMs: 220,
 };

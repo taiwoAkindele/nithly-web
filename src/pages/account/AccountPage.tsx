@@ -1,8 +1,11 @@
 import * as React from 'react';
 import { Link } from 'react-router';
 import { useAutoLock } from '@/account/auto-lock';
-import { useProfile, useSession } from '@/auth/session';
+import { useProfile, useSession, useSignedIn } from '@/auth/session';
 import { useSignOut } from '@/auth/use-sign-out';
+import { demoPlans } from '@/billing/catalogue';
+import { commercialStore } from '@/billing/commercial-store';
+import { useCommercialAccount } from '@/billing/use-commercial-account';
 import { ThemeSwitch } from '@/components/theme-switch';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -63,6 +66,9 @@ const SecurityActivity = ({
 
 export const AccountPage = () => {
   const profile = useProfile();
+  const { accountId } = useSignedIn();
+  useCommercialAccount(accountId);
+  const plan = commercialStore.resolve(accountId).plan;
   const { lock } = useSession();
   const leave = useSignOut();
   const [theme, setTheme] = useTheme();
@@ -157,6 +163,17 @@ export const AccountPage = () => {
             detail="Nithly emails you about new sign-ins and security changes. This demo sends no email."
           >
             <Badge variant="outline">Always on</Badge>
+          </SettingRow>
+        </SettingsCard>
+
+        <SettingsCard title="Plan and subscription">
+          <SettingRow
+            title={demoPlans[plan].label}
+            detail="Review your owned storage and demo subscription."
+          >
+            <Button asChild variant="secondary">
+              <Link to="/account/plan">Manage plan</Link>
+            </Button>
           </SettingRow>
         </SettingsCard>
 

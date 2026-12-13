@@ -3,6 +3,7 @@ import { ALEX_ACCOUNT_ID, directory, syntheticKey, type AccountId } from '@/acco
 import { workspaces, type Workspace } from '@/accounts/workspaces';
 import { resetAuthPlaceholder } from '@/auth/auth-service';
 import type { Session } from '@/auth/session';
+import { commercialStore } from '@/billing/commercial-store';
 import type { Actor } from '@/sharing/model';
 
 export { ALEX_ACCOUNT_ID, CASEY_ACCOUNT_ID } from '@/accounts/directory';
@@ -11,6 +12,7 @@ export { ALEX_ACCOUNT_ID, CASEY_ACCOUNT_ID } from '@/accounts/directory';
 export const resetAccounts = () => {
   directory.reset();
   workspaces.reset();
+  commercialStore.reset();
   resetAccountPlaceholder();
   resetAuthPlaceholder();
 };

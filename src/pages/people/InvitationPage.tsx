@@ -45,12 +45,6 @@ export const InvitationPage = () => {
     void navigate(accept ? '/people/shared-with-me' : '/overview', { replace: true });
   };
 
-  const switchAccount = async () => {
-    await leave();
-    setInvitationId(inviteId);
-    void navigate('/signin');
-  };
-
   const back = session.status === 'unlocked' ? '/overview' : '/';
 
   const answer = () => {
@@ -86,7 +80,7 @@ export const InvitationPage = () => {
             Sign in to the account the invitation was sent to. If you don’t have one yet, create an
             account with the invited email address.
           </Alert>
-          <Button variant="secondary" onClick={() => void switchAccount()}>
+          <Button variant="secondary" onClick={() => void leave()}>
             Sign out and use another account
           </Button>
         </div>

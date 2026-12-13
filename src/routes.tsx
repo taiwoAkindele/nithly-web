@@ -323,6 +323,10 @@ export const routes: RouteObject[] = [
             }),
           },
           {
+            path: '/account/plan',
+            lazy: async () => ({ Component: (await import('@/pages/account/PlanPage')).PlanPage }),
+          },
+          {
             path: '/account/reminder-notifications',
             lazy: async () => ({
               Component: (await import('@/pages/account/ReminderNotificationsPage'))

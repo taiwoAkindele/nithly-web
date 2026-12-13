@@ -4,10 +4,13 @@ Chrome timings for the two heaviest computations in the app, using the Step 3D
 protocol: 8 warm-up runs, then 50 measured runs, reporting median, p95 and max
 in milliseconds.
 
-| Benchmark   | What it times                                                 |
-| ----------- | ------------------------------------------------------------- |
-| Search      | `searchRecords` over 5,000 records, 50-result cap, 15 queries |
-| Maintenance | `maintenanceView` over the same records and 2,000 reminders   |
+| Benchmark     | What it times                                                                                      |
+| ------------- | -------------------------------------------------------------------------------------------------- |
+| Search        | `searchRecords` over 5,000 records, 50-result cap, 15 queries                                      |
+| Maintenance   | `maintenanceView` over the same records and 2,000 reminders                                        |
+| Entitlements  | 10,000 account-specific allowance resolutions per run                                              |
+| Storage quota | 10,000 quota snapshots and upload admission decisions per run                                      |
+| Reservations  | Four concurrent requests with two transfer slots and a byte cap; includes simulated browser timers |
 
 The dataset is deterministic and synthetic: [src/bench/dataset.ts](../src/bench/dataset.ts).
 The app never imports it.

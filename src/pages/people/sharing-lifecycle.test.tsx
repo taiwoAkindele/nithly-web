@@ -137,9 +137,10 @@ describe('sharing lifecycle journeys', () => {
     expect(sharingService.landing(invitation.id)?.status).toBe('accepted');
   }, 25_000);
 
-  it('refuses a different signed-in account without revealing who was invited', async () => {
+  it('refuses the wrong account and returns to the same public invitation after sign-out', async () => {
     const { invitation } = invited('Riley Park', 'riley@example.com');
-    const { user } = renderAt('/demo/invitation/' + invitation.id, sessionFor());
+    const path = '/demo/invitation/' + invitation.id;
+    const { router, user } = renderAt(path, sessionFor());
 
     expect(
       await screen.findByText('This invitation can’t be used with this account'),
@@ -148,7 +149,24 @@ describe('sharing lifecycle journeys', () => {
     expect(document.body.textContent).not.toMatch(/riley/i);
 
     await user.click(screen.getByRole('button', { name: 'Sign out and use another account' }));
+    const signIn = await screen.findByRole('button', { name: 'Sign in to respond' });
+    expect(router.state.location.pathname).toBe(path);
+    expect(screen.getByRole('button', { name: 'Create a free account' })).toBeVisible();
+    expect(document.body.textContent).not.toMatch(/riley/i);
+
+    await user.click(signIn);
     await heading(/sign in to nithly/i);
+    await user.click(screen.getByRole('button', { name: 'Sign in with a passkey' }));
+    const prompt = await screen.findByRole('dialog', { name: 'Simulated passkey prompt' });
+    await user.click(within(prompt).getByRole('button', { name: /riley park/i }));
+    await heading(/unlock your vault/i);
+    await user.type(screen.getByLabelText('Master password'), TEST_PASSWORD);
+    await user.click(screen.getByRole('button', { name: 'Unlock' }));
+    const accept = await screen.findByRole('button', { name: 'Accept invitation' });
+    expect(router.state.location.pathname).toBe(path);
+    await user.click(accept);
+    await heading('Shared with me');
+    expect(sharingService.landing(invitation.id)?.status).toBe('accepted');
   }, 15_000);
 
   it('sends old recipient links to the new place, and shows ungranted records as unavailable', async () => {

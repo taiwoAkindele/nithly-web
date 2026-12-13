@@ -342,7 +342,7 @@ describe('account settings while locked', () => {
 });
 
 describe('Account page, Step 3F', () => {
-  it('groups settings into the six cards', async () => {
+  it('groups settings and links to subscription management from Account', async () => {
     renderAt('/account');
     await heading(/^account$/i);
     await screen.findByText('Security activity');
@@ -353,8 +353,13 @@ describe('Account page, Step 3F', () => {
       'Vault protection',
       'Security activity',
       'Preferences',
+      'Plan and subscription',
       'Your data',
     ]);
+    expect(screen.getByRole('link', { name: 'Manage plan' })).toHaveAttribute(
+      'href',
+      '/account/plan',
+    );
     expect(screen.getByText('Sample activity. Not an audit log.')).toBeVisible();
   });
 

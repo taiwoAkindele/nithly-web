@@ -1,6 +1,6 @@
 # Step 3F implementation and acceptance report
 
-December 13, 2026 · Synthetic frontend · Ready for review
+December 13, 2026 · Synthetic frontend · Accepted for frontend progression
 
 ## Implementation
 
@@ -41,11 +41,11 @@ The production build ran in headless Chrome 158.0.8127.108 on Windows. Axe 4.14.
 | Cross-tab isolation | Alex locked two tabs sharing his account scope. Signing out Alex also signed out both of his tabs. Casey stayed unlocked in a third tab through both actions. |
 | Account closure | A passkey check opened confirmation. Submitting an empty confirmation moved focus to the email field. After closing Casey’s synthetic account, Alex could sign in and find his own passport. The export link in the dialog now has an underline and the rescan found no violations on the active dialog. |
 
-## Product documentation for review
+## Approved product documentation
 
-The implementation plan now records independent accounts, the invitation paths, directional trust, entitlement-free acceptance and retrieval, and the separate authorization for shared vault membership. [M06](IMPLEMENTATION-PLAN.md#m06--narrow-trusted-selective-sharing)
+The Step 3G brief approved the product wording below. The PRD, SAD, SEC and M06 now record independent accounts, the invitation paths, directional trust, entitlement-free acceptance and retrieval, and the separate authorization for shared vault membership. [M06](IMPLEMENTATION-PLAN.md#m06--narrow-trusted-selective-sharing)
 
-| Document | Proposed product wording |
+| Document | Approved product direction |
 | --- | --- |
 | [PRD §02 and §03](PRD.md#03-core-journeys-and-behaviour) | “Every Nithly customer has an independent account. An invitee can sign in to an existing account or create one through standard setup. Accepting an invitation and retrieving authorized shared information are available without a paid subscription. Either participant can explicitly designate the other as a trusted person after acceptance. Each share requires a separate choice by its owner.” Add this to the selective sharing journey and keep team vault membership under team collaboration. |
 | [SAD §03](SAD.md#03-storage-and-consistency) | “Private workspaces belong to independent accounts. An accepted connection links two account identities. Each trusted-person designation belongs to the account that creates it. Received records use a grant-scoped projection while remaining owned by the issuer. Shared vault membership has a separate authorization model.” Add this before the storage lifecycle and leave schema proposals for architecture review. |
@@ -80,4 +80,4 @@ Each rendered figure comes from one or two scripted observations and includes th
 
 ## Acceptance status
 
-Step 3F is ready for product review. The verification covers synthetic fixtures in one browser runtime and emulated Windows Chrome viewports. The approved production protocols, real-device performance and assistive-technology checks remain separate release evidence. Step 3G depends on Step 3F acceptance.
+Step 3F is accepted for synthetic frontend progression. The verification covers synthetic fixtures in one browser runtime and emulated Windows Chrome viewports. Physical-device, cross-browser and assistive-technology checks remain open. The Step 3G plan tracks the wrong-account invitation handoff and Account test investigation, plus the Home transfer and large received-search measurements that carry into the Step 3H audit. [Step 3G plan](STEP-3G-PLAN.md)

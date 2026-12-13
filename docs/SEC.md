@@ -90,6 +90,8 @@ Separate local master password from account authentication. Proposed 5-minute in
 
 ### Collaboration (R2; not enabled at beta)
 
+Invitation acceptance establishes a connection after verification of the intended account. Access to selected information requires an explicit grant issued by the source account. Trusted-person designations and grants are directional. Selective access and shared vault membership require their own scope and lifecycle checks under R2. Recipient identity and grant scope are verified independently of subscription status.
+
 Use verified recipient public keys, out-of-band fingerprint verification or independently reviewed transparency mechanism; a server-controlled directory alone is insufficient. Encrypt a vault key per authorized member; individual secret share gets independent key. Access removal blocks API immediately and rotates vault key before future writes; re-encrypt existing contents as required. Old ciphertext, copied keys and revealed secrets cannot be revoked. Rotate underlying credentials at source. Temporary links require independent threat model for URL leakage, expiry and redemption races. [7]
 
 ---

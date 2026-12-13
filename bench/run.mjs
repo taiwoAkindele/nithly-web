@@ -69,9 +69,24 @@ const benchmark = `(async () => {
   const { benchDataset, BENCH_QUERIES } = await import('/src/bench/dataset.ts');
   const { recordCatalog, searchRecords } = await import('/src/records/model.ts');
   const { maintenanceView } = await import('/src/reminders/maintenance.ts');
+  const { ALEX_ACCOUNT_ID } = await import('/src/accounts/directory.ts');
+  const { workspaces } = await import('/src/accounts/workspaces.ts');
+  const { createAttachmentService } = await import('/src/attachments/attachment-service.ts');
+  const { demoAttachmentLimits } = await import('/src/attachments/model.ts');
+  const { fitsStorage, storageQuota } = await import('/src/attachments/storage-quota.ts');
+  const { createCommercialStore } = await import('/src/billing/commercial-store.ts');
   const data = benchDataset();
   const catalog = recordCatalog(data.vaults, data.items, data.records);
 
+  const summarize = (values) => {
+    values.sort((a, b) => a - b);
+    const round = (value) => Number(value.toFixed(2));
+    return {
+      median: round((values[24] + values[25]) / 2),
+      p95: round(values[Math.ceil(0.95 * values.length) - 1]),
+      max: round(values.at(-1)),
+    };
+  };
   const time = (run) => {
     for (let i = 0; i < 8; i++) run(i);
     const values = [];
@@ -80,13 +95,17 @@ const benchmark = `(async () => {
       run(i);
       values.push(performance.now() - start);
     }
-    values.sort((a, b) => a - b);
-    const round = (value) => Number(value.toFixed(2));
-    return {
-      median: round((values[24] + values[25]) / 2),
-      p95: round(values[Math.ceil(0.95 * values.length) - 1]),
-      max: round(values.at(-1)),
-    };
+    return summarize(values);
+  };
+  const timeAsync = async (run) => {
+    for (let i = 0; i < 8; i++) await run(i);
+    const values = [];
+    for (let i = 0; i < 50; i++) {
+      const start = performance.now();
+      await run(i);
+      values.push(performance.now() - start);
+    }
+    return summarize(values);
   };
 
   let shown = 0;
@@ -98,6 +117,44 @@ const benchmark = `(async () => {
     view = maintenanceView(data.records, data.reminders, catalog, [], data.today, new Set());
   });
 
+  const commercial = createCommercialStore();
+  let allowance = 0;
+  const entitlements = time(() => {
+    for (let i = 0; i < 10_000; i += 1) allowance = commercial.resolve(ALEX_ACCOUNT_ID).storageBytes;
+  });
+  let admitted = false;
+  const quota = time(() => {
+    for (let i = 0; i < 10_000; i += 1) {
+      const usage = storageQuota(i * 512, 8_192_000, 4_096_000, allowance);
+      admitted = fitsStorage(usage.used, usage.reserved, 1_000_000, usage.limit, 0, false);
+    }
+  });
+
+  const workspace = workspaces.of(ALEX_ACCOUNT_ID);
+  const document = workspace.records.snapshot().records.find((record) => record.kind === 'document');
+  let transferResults = [];
+  let peakReserved = 0;
+  const transfers = await timeAsync(async () => {
+    const service = createAttachmentService(
+      { records: workspace.records, vaults: workspace.vaults, matchesImpact: workspace.matchesImpact },
+      { ...demoAttachmentLimits, workspaceBytes: 100, stepMs: 0 },
+    );
+    const controller = new AbortController();
+    const scope = service.open(controller.signal);
+    service.subscribe(() => { peakReserved = Math.max(peakReserved, scope.quota()?.reserved ?? 0); });
+    try {
+      transferResults = await Promise.all(Array.from({ length: 4 }, (_, index) => scope.transfer({
+        id: String(index),
+        file: { name: 'sample-' + index + '.pdf', size: 30, type: 'application/pdf', lastModified: 0 },
+        target: { kind: 'attach', document },
+      }, controller.signal, () => {})));
+      if (scope.quota()?.used !== 90 || scope.quota()?.reserved !== 0) throw new Error('Unexpected quota after concurrent transfers');
+    } finally {
+      controller.abort();
+      service.dispose();
+    }
+  });
+
   return {
     catalogSize: catalog.size,
     search: { ...search, cap: 50, lastShown: shown },
@@ -106,6 +163,9 @@ const benchmark = `(async () => {
       rows: view.overdue.length + view.today.length + view.upcoming.length + view.later.length,
       suggestions: view.suggestions.length,
     },
+    entitlements: { ...entitlements, resolutionsPerRun: 10_000, lastAllowance: allowance },
+    quota: { ...quota, evaluationsPerRun: 10_000, lastAdmitted: admitted },
+    transfers: { ...transfers, requested: 4, completed: transferResults.filter((result) => result.ok).length, peakReserved },
   };
 })()`;
 

@@ -157,6 +157,8 @@ Launch with **snapshot grants**. A snapshot binds named selections to approved r
 
 ## M07 — Commercial Digital Life Vault readiness
 
+Step 3G implements the synthetic frontend journeys for subscriptions, account-scoped storage allowances, payment outcomes and commercial account management. Demo pricing and allowances are configurable development fixtures. The release criteria below govern production commercial readiness. [Step 3G implementation and verification](STEP-3G-ACCEPTANCE.md)
+
 - **Plans and entitlements.** Agree on plan limits, byte/object and per-file quotas, trial and renewal rules, storage additions and any usage tiers. Enforce entitlements in the backend across upload, replace, version retention and deletion. Keep encryption, authentication, recovery, privacy, retrieval of retained records, export and account deletion available across tiers.
 - **Billing integration.** Use a payment provider for plan selection, checkout, invoices and subscription changes. Keep billing data outside restricted vault content. Reconcile verified provider events with account entitlement state, and make upgrades, downgrades, cancellations and retries idempotent. Explain price, allowance and effective date before confirmation.
 - **Downgrade and lapse.** Define over-quota handling, grace periods, reminders and post-lapse behavior. Prefer blocking quota-increasing writes while keeping authorized retrieval, download, encrypted export and deletion for retained data. Establish and disclose a minimum retrieval/export window, final deletion schedule, backup expiry and support route before charging. Test payment failure, late renewal, charge cancellation, duplicated provider events and recovery after lapse without special access to plaintext.
