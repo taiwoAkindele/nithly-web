@@ -1,8 +1,12 @@
 import * as React from 'react';
+import { useWorkspace } from '@/accounts/workspace-provider';
 import { useSession } from '@/auth/session';
-import { attachmentService, type AttachmentScope } from './attachment-service';
+import type { AttachmentScope, AttachmentService } from './attachment-service';
 
-const connectAttachments = (getUnlockedSignal: () => AbortSignal | undefined) => {
+const connectAttachments = (
+  attachmentService: AttachmentService,
+  getUnlockedSignal: () => AbortSignal | undefined,
+) => {
   let snapshot: { key: string | undefined; scope: AttachmentScope } | undefined;
   return {
     snapshot: () => snapshot,
@@ -30,9 +34,10 @@ const connectAttachments = (getUnlockedSignal: () => AbortSignal | undefined) =>
 
 export const useAttachmentScope = (key?: string) => {
   const { getUnlockedSignal } = useSession();
+  const { attachments } = useWorkspace();
   const connection = React.useMemo(
-    () => connectAttachments(getUnlockedSignal),
-    [getUnlockedSignal],
+    () => connectAttachments(attachments, getUnlockedSignal),
+    [attachments, getUnlockedSignal],
   );
   const subscribe = React.useCallback(
     (notify: () => void) => connection.subscribe(key, notify),

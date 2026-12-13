@@ -1,14 +1,15 @@
 import * as React from 'react';
 import { z } from 'zod';
 import {
-  accountService,
   AUTO_LOCK_CHOICES,
+  demoEmailCode,
   isAutoLockMinutes,
   type AccountError,
   type AutoLockMinutes,
 } from '@/account/account-service';
 import { useAutoLock } from '@/account/auto-lock';
-import { useProfile, useSession } from '@/auth/session';
+import { useAccountService } from '@/account/use-account-service';
+import { useProfile, useSession, useSignedIn } from '@/auth/session';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -28,6 +29,8 @@ const emailSchema = z.email();
 
 /** Enter the code sent to the new address. Only then does the email change. */
 const ConfirmNewEmail = ({ newEmail, onDone }: { newEmail: string; onDone: () => void }) => {
+  const accountService = useAccountService();
+  const { accountId } = useSignedIn();
   const { updateProfile } = useSession();
   const notify = useToast();
   const formRef = React.useRef<HTMLFormElement>(null);
@@ -35,6 +38,8 @@ const ConfirmNewEmail = ({ newEmail, onDone }: { newEmail: string; onDone: () =>
   const [busy, setBusy] = React.useState(false);
   const [sending, setSending] = React.useState(true);
   const [error, setError] = React.useState<AccountError>();
+  /** The demo inbox: the synthetic code a real email would carry. */
+  const [inboxCode, setInboxCode] = React.useState<string>();
   useFocusFirstError(formRef, errors);
 
   React.useEffect(() => {
@@ -43,11 +48,12 @@ const ConfirmNewEmail = ({ newEmail, onDone }: { newEmail: string; onDone: () =>
       if (cancelled) return;
       setSending(false);
       if (!result.ok) setError(result.error);
+      else setInboxCode(demoEmailCode(accountId));
     });
     return () => {
       cancelled = true;
     };
-  }, [newEmail]);
+  }, [accountService, accountId, newEmail]);
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -75,7 +81,13 @@ const ConfirmNewEmail = ({ newEmail, onDone }: { newEmail: string; onDone: () =>
       </p>
       <PrototypeNotice />
       <AccountErrorAlert error={error} />
-      <Field label="Code" hint="Sample: any 6 digits." error={errors['code']}>
+      {inboxCode && (
+        <p className="rounded-md border border-dashed border-input bg-background p-3 text-sm">
+          <span className="font-semibold">Demo inbox (simulated email):</span> your code is{' '}
+          <span className="font-mono font-semibold tracking-wider">{inboxCode}</span>
+        </p>
+      )}
+      <Field label="Code" error={errors['code']}>
         {(control) => (
           <Input
             name="code"
@@ -113,6 +125,7 @@ export const EditProfileDialog = ({ onClosed }: { onClosed: () => void }) => {
 };
 
 const EditProfileContent = ({ close }: { close: () => void }) => {
+  const accountService = useAccountService();
   const profile = useProfile();
   const { updateProfile } = useSession();
   const notify = useToast();

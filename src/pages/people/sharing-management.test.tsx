@@ -1,17 +1,21 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { AppProviders } from '@/app-providers';
 import type { LifeRecord } from '@/records/model';
-import { recordService } from '@/records/record-service';
 import { routes } from '@/routes';
-import { ownerId, type Actor, type Draft } from '@/sharing/model';
+import type { Actor, Draft } from '@/sharing/model';
 import { sharingService } from '@/sharing/sharing-service';
+import { accountFor, actorFor, alex, sessionFor } from '@/test/accounts';
 
-/** These journeys share the app's sharing store, so each uses its own synthetic recipient. */
-const profile = { name: 'Demo owner', email: 'alex@example.com' };
-const owner: Actor = { id: ownerId, profile, signal: new AbortController().signal };
+/** Alex shares; each recipient is a separate synthetic account. */
+let owner: Actor;
+
+beforeEach(() => {
+  sharingService.reset();
+  owner = actorFor();
+});
 
 const unwrap = <T,>(result: { ok: true; value: T } | { ok: false; error: string }): T => {
   if (!result.ok) throw new Error(result.error);
@@ -19,7 +23,7 @@ const unwrap = <T,>(result: { ok: true; value: T } | { ok: false; error: string 
 };
 
 const recordNamed = (name: string): LifeRecord => {
-  const record = recordService.snapshot().records.find((candidate) => candidate.name === name);
+  const record = alex.records.snapshot().records.find((candidate) => candidate.name === name);
   if (!record) throw new Error('Missing ' + name);
   return record;
 };
@@ -27,9 +31,7 @@ const recordNamed = (name: string): LifeRecord => {
 const acceptedContact = (name: string, email: string) => {
   const contact = unwrap(sharingService.saveContact(owner, { name, email, relationship: '' }));
   const invitation = unwrap(sharingService.invite(owner, contact.id, crypto.randomUUID()));
-  const account = sharingService.demoAccount(email);
-  if (!account) throw new Error('Missing synthetic account');
-  const recipient = { ...account, signal: new AbortController().signal };
+  const recipient = actorFor(accountFor(email, name));
   unwrap(sharingService.respond(recipient, invitation.id, true));
   return { contact, recipient };
 };
@@ -49,7 +51,7 @@ const canOpen = (recipient: Actor, shareId: string, entryId: string) =>
 const renderAt = (path: string) => {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
-    <AppProviders initialSession={{ status: 'unlocked', profile }}>
+    <AppProviders initialSession={sessionFor()}>
       <RouterProvider router={router} />
     </AppProviders>,
   );
@@ -145,7 +147,7 @@ describe('sharing management journeys', () => {
     if (!asset || !passport) throw new Error('Missing entries');
     const source = recordNamed('Silver hatchback');
     await act(() =>
-      recordService.saveRecord({ ...source, name: 'Silver hatchback 2027' }, source.id),
+      alex.records.saveRecord({ ...source, name: 'Silver hatchback 2027' }, source.id),
     );
     const updatePath = '/people/share?update=' + original.id + '&entry=' + asset.id;
     const { router, user } = renderAt(updatePath);
@@ -176,12 +178,12 @@ describe('sharing management journeys', () => {
     const original = share(contact.id, 'Travel passport');
     const entry = original.entries[0]!;
     const source = recordNamed('Travel passport');
-    await act(() => recordService.saveRecord({ ...source, name: 'Passport renewed' }, source.id));
+    await act(() => alex.records.saveRecord({ ...source, name: 'Passport renewed' }, source.id));
     const { user } = renderAt('/people/share?update=' + original.id + '&entry=' + entry.id);
 
     await user.click(await screen.findByRole('button', { name: 'Review sharing' }));
     await act(() =>
-      recordService.saveRecord(
+      alex.records.saveRecord(
         { ...recordNamed('Passport renewed'), name: 'Passport renewed again' },
         source.id,
       ),
@@ -200,7 +202,7 @@ describe('sharing management journeys', () => {
   }, 15_000);
   it('lists the first five records of a long share until the owner shows them all', async () => {
     const { contact } = acceptedContact('Sample Gray', 'gray@example.com');
-    const names = recordService
+    const names = alex.records
       .snapshot()
       .records.filter(({ kind }) => kind === 'document' || kind === 'asset')
       .slice(0, 6)

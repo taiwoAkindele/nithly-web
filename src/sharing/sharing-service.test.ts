@@ -1,18 +1,11 @@
-﻿import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { attachmentService } from '@/attachments/attachment-service';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { accountServiceFor } from '@/account/account-service';
+import { directory, syntheticKey } from '@/accounts/directory';
 import type { UploadTarget } from '@/attachments/model';
 import { recordKey, type DocumentRecord, type LifeRecord } from '@/records/model';
-import { recordService, resetRecordsPlaceholder } from '@/records/record-service';
 import { sampleVaults } from '@/sample/workspace';
-import { resetVaultsPlaceholder, vaultService } from '@/vault/vault-service';
-import {
-  ownerId,
-  type Actor,
-  type Draft,
-  type Result,
-  type Selection,
-  type SharedRecord,
-} from './model';
+import { actorFor, alex, ALEX_ACCOUNT_ID, CASEY_ACCOUNT_ID, workspaceOf } from '@/test/accounts';
+import type { Actor, Draft, Result, Selection, SharedRecord } from './model';
 import { createSharingService } from './sharing-service';
 
 const value = <T>(result: Result<T>): T => {
@@ -20,7 +13,7 @@ const value = <T>(result: Result<T>): T => {
   return result.value;
 };
 const recordNamed = (name: string): LifeRecord => {
-  const record = recordService.snapshot().records.find((candidate) => candidate.name === name);
+  const record = alex.records.snapshot().records.find((candidate) => candidate.name === name);
   if (!record) throw new Error('Missing ' + name);
   return record;
 };
@@ -42,11 +35,19 @@ const person = (email = 'casey@example.com') =>
       relationship: 'Private relationship',
     }),
   );
+/** The account registered with this email; a synthetic one is created if there is none. */
+const accountFor = (email: string) =>
+  directory.accountForEmail(email) ??
+  directory.register({
+    profile: { name: 'Sam Morgan', email },
+    masterPassword: 'sample test password',
+    recoveryKey: syntheticKey(7),
+    passkeyName: 'Test device',
+  });
+/** The invited person signs in to their own account and accepts. */
 const accept = (contactId: string, email = 'casey@example.com') => {
   const invitation = value(service.invite(owner, contactId, crypto.randomUUID()));
-  const account = service.demoAccount(email);
-  if (!account) throw new Error('Missing demo account');
-  const actor = { ...account, signal: new AbortController().signal };
+  const actor = actorFor(accountFor(email));
   value(service.respond(actor, invitation.id, true));
   return actor;
 };
@@ -54,7 +55,7 @@ const selected = (source: LifeRecord): Selection => ({ source, files: [] });
 const issue = (draft: Draft) =>
   value(service.issue(owner, draft, value(service.preview(owner, draft)), crypto.randomUUID()));
 const transfer = async (target: UploadTarget, name: string) => {
-  const progress = attachmentService.open(owner.signal).transfer(
+  const progress = alex.attachments.open(owner.signal).transfer(
     {
       id: crypto.randomUUID(),
       file: { name, size: 10, type: 'application/pdf', lastModified: 0 },
@@ -69,13 +70,7 @@ const transfer = async (target: UploadTarget, name: string) => {
 
 beforeEach(() => {
   now = fixedNow;
-  resetVaultsPlaceholder();
-  resetRecordsPlaceholder();
-  owner = {
-    id: ownerId,
-    profile: { name: 'Demo owner', email: 'alex@example.com' },
-    signal: new AbortController().signal,
-  };
+  owner = actorFor(ALEX_ACCOUNT_ID);
   service = createSharingService({ now: () => now, observe: true });
 });
 afterEach(() => {
@@ -87,15 +82,12 @@ describe('synthetic sharing contracts', () => {
   it('keeps contacts and invitations independent of access and guards state transitions', () => {
     const contact = person();
     expect(service.listContacts(owner)[0]).toMatchObject({ id: contact.id, recipient: undefined });
-    expect(service.demoAccount(contact.email)).toBeUndefined();
     const first = value(service.invite(owner, contact.id, 'operation'));
     expect(value(service.invite(owner, contact.id, 'operation')).id).toBe(first.id);
     expect(service.invite(owner, contact.id, 'other')).toEqual({ ok: false, error: 'duplicate' });
     const second = value(service.invite(owner, contact.id, 'resend', first.id));
     expect(service.landing(first.id)?.status).toBe('cancelled');
-    const account = service.demoAccount(contact.email);
-    if (!account) throw new Error('Missing demo account');
-    const actor = { ...account, signal: new AbortController().signal };
+    const actor = actorFor(CASEY_ACCOUNT_ID);
     expect(actor.profile.name).not.toContain('Private');
     expect(service.respond(actor, first.id, true).ok).toBe(false);
     expect(service.respond(owner, second.id, true).ok).toBe(false);
@@ -106,8 +98,7 @@ describe('synthetic sharing contracts', () => {
 
     const another = person('sam@example.com');
     const expired = value(service.invite(owner, another.id, 'expired'));
-    const wrong = service.demoAccount(another.email);
-    if (!wrong) throw new Error('Missing second account');
+    const wrong = actorFor(accountFor(another.email));
     expect(service.respond({ ...wrong, signal: actor.signal }, second.id, true).ok).toBe(false);
     now += 7 * 86_400_000;
     expect(service.landing(expired.id)?.status).toBe('expired');
@@ -127,7 +118,7 @@ describe('synthetic sharing contracts', () => {
     const other = accept(unrelated.id, unrelated.email);
     const asset = recordNamed('Silver hatchback');
     const doc = passport();
-    await recordService.saveRecord(
+    await alex.records.saveRecord(
       {
         ...doc,
         notes: 'PRIVATE NOTE',
@@ -169,7 +160,7 @@ describe('synthetic sharing contracts', () => {
     const recipient = accept(contact.id);
     const doc = passport();
     const asset = recordNamed('Silver hatchback');
-    const result = await recordService.saveRecord({
+    const result = await alex.records.saveRecord({
       kind: 'emergency-packet',
       name: 'Travel pack',
       purpose: 'Reviewed purpose',
@@ -200,10 +191,7 @@ describe('synthetic sharing contracts', () => {
     ).toEqual([doc.name]);
     const sibling = issue({ contactId: contact.id, selections: [selected(doc)] });
     if (packet.kind !== 'emergency-packet') throw new Error('Invalid packet');
-    await recordService.saveRecord(
-      { ...packet, members: [{ id: 'asset', ref: asset }] },
-      packet.id,
-    );
+    await alex.records.saveRecord({ ...packet, members: [{ id: 'asset', ref: asset }] }, packet.id);
     expect(
       service.resolveRecord(recipient, share.id, parent.id)?.members.map(({ title }) => title),
     ).toEqual([doc.name]);
@@ -214,13 +202,13 @@ describe('synthetic sharing contracts', () => {
         selections: [{ source: password, files: [] }],
       }).ok,
     ).toBe(false);
-    expect(await recordService.deleteRecord(packet)).toEqual({
+    expect(await alex.records.deleteRecord(packet)).toEqual({
       ok: false,
       error: 'sharing_changed',
     });
-    expect((await recordService.deleteRecord(packet, service.impact([packet]).token)).ok).toBe(
-      true,
-    );
+    expect(
+      (await alex.records.deleteRecord(packet, service.impact(ALEX_ACCOUNT_ID, [packet]).token)).ok,
+    ).toBe(true);
     expect(service.resolveRecord(recipient, share.id, parent.id)).toBeUndefined();
     expect(
       service.resolveRecord(recipient, sibling.id, sibling.entries[0]!.id)?.snapshot.title,
@@ -235,7 +223,7 @@ describe('synthetic sharing contracts', () => {
     const original = await transfer({ kind: 'attach', document: doc }, 'private-original.pdf');
     const second = await transfer({ kind: 'attach', document: doc }, 'other-unselected.pdf');
     if (!original.ok || !second.ok) throw new Error('Upload failed');
-    const scope = attachmentService.open(owner.signal);
+    const scope = alex.attachments.open(owner.signal);
     const originalVersion = scope.replacement(doc, original.value.attachmentId)!.expectedVersionId;
     const share = issue({
       contactId: contact.id,
@@ -275,7 +263,7 @@ describe('synthetic sharing contracts', () => {
       );
     };
     expect((await replace()).ok).toBe(false);
-    const firstImpact = service.impact([{ ...doc, versions: [originalVersion] }]);
+    const firstImpact = service.impact(ALEX_ACCOUNT_ID, [{ ...doc, versions: [originalVersion] }]);
     const delayed = scope.transfer(
       {
         id: 'replace-during-another-grant',
@@ -307,7 +295,7 @@ describe('synthetic sharing contracts', () => {
     expect(scope.replacement(doc, original.value.attachmentId)?.expectedVersionId).toBe(
       originalVersion,
     );
-    const impact = service.impact([{ ...doc, versions: [originalVersion] }]);
+    const impact = service.impact(ALEX_ACCOUNT_ID, [{ ...doc, versions: [originalVersion] }]);
     expect((await replace(impact.token)).ok).toBe(true);
     expect(service.readAttachment(recipient, share.id, entry.id, file.id)?.number).toBe(1);
     // The new version starts private: the recipient still sees only the authorized one.
@@ -325,11 +313,11 @@ describe('synthetic sharing contracts', () => {
     const contact = person();
     const recipient = accept(contact.id);
     const doc = passport();
-    await recordService.saveRecord(
+    await alex.records.saveRecord(
       { ...doc, referenceNumber: 'SELECTED REF', location: 'SELECTED SHELF', notes: 'PRIVATE' },
       doc.id,
     );
-    await recordService.saveRecord({
+    await alex.records.saveRecord({
       kind: 'instruction',
       name: 'Pet care',
       content: 'Reviewed instruction text',
@@ -337,7 +325,7 @@ describe('synthetic sharing contracts', () => {
     });
     const upload = await transfer({ kind: 'attach', document: doc }, 'private-name.pdf');
     if (!upload.ok) throw new Error('Upload failed');
-    const versionId = attachmentService
+    const versionId = alex.attachments
       .open(owner.signal)
       .replacement(doc, upload.value.attachmentId)!.expectedVersionId;
     const draft: Draft = {
@@ -387,7 +375,7 @@ describe('synthetic sharing contracts', () => {
     const unrelated = oldShare.entries[1]!;
     const draft = service.updateSelection(owner, oldShare.id, first.id)!;
     const preview = value(service.preview(owner, draft));
-    await recordService.saveRecord({ ...doc, name: 'Renewed passport' }, doc.id);
+    await alex.records.saveRecord({ ...doc, name: 'Renewed passport' }, doc.id);
     expect(service.issue(owner, draft, preview, 'failed')).toEqual({
       ok: false,
       error: 'conflict',
@@ -425,8 +413,12 @@ describe('synthetic sharing contracts', () => {
     expect(service.landing(pending.id)?.status).toBe('cancelled');
     expect(service.resolveRecord(recipient, retained.id, retained.entries[0]!.id)).toBeDefined();
 
+    // Designating Casey again needs no new invitation: the accounts are still connected.
     const fresh = person();
-    accept(fresh.id);
+    expect(service.listContacts(owner).find(({ id }) => id === fresh.id)?.recipient?.id).toBe(
+      CASEY_ACCOUNT_ID,
+    );
+    expect(service.invite(owner, fresh.id, 'again')).toEqual({ ok: false, error: 'duplicate' });
     const revoked = issue({ ...draft, contactId: fresh.id });
     const current = service.previewRemoval(owner, fresh.id)!;
     expect(service.removeContact(owner, fresh.id, current.token, 'revoke').ok).toBe(true);
@@ -482,10 +474,11 @@ describe('synthetic sharing contracts', () => {
     expect(service.receivedIndex(recipient)).toEqual([]);
     const moved = issue({ contactId: contact.id, selections: [selected(doc)] });
     const vault = sampleVaults.find(({ id }) => id !== doc.vaultId)!;
-    expect((await recordService.moveRecord(doc, vault.id)).ok).toBe(false);
-    expect((await recordService.moveRecord(doc, vault.id, service.impact([doc]).token)).ok).toBe(
-      true,
-    );
+    expect((await alex.records.moveRecord(doc, vault.id)).ok).toBe(false);
+    expect(
+      (await alex.records.moveRecord(doc, vault.id, service.impact(ALEX_ACCOUNT_ID, [doc]).token))
+        .ok,
+    ).toBe(true);
     expect(service.resolveRecord(recipient, moved.id, moved.entries[0]!.id)).toBeUndefined();
     expect(service.outgoing(owner).find(({ share }) => share.id === moved.id)?.status).toBe(
       'moved',
@@ -520,8 +513,8 @@ describe('sharing acceptance scenarios', () => {
     const entry = share.entries[0]!;
     const before = service.resolveRecord(recipient, share.id, entry.id);
 
-    await recordService.saveRecord({ ...doc, name: 'Edited passport', category: 'Edited' }, doc.id);
-    await recordService.saveRecord({
+    await alex.records.saveRecord({ ...doc, name: 'Edited passport', category: 'Edited' }, doc.id);
+    await alex.records.saveRecord({
       kind: 'emergency-packet',
       name: 'Later packet',
       purpose: 'Added after sharing',
@@ -542,7 +535,7 @@ describe('sharing acceptance scenarios', () => {
   it('shows instruction text only after review and excludes credentials', async () => {
     const contact = person();
     const recipient = accept(contact.id);
-    const created = await recordService.saveRecord({
+    const created = await alex.records.saveRecord({
       kind: 'instruction',
       name: 'Pet care',
       content: 'Reviewed synthetic instructions',
@@ -583,7 +576,7 @@ describe('sharing acceptance scenarios', () => {
     expect(unavailable).toEqual([{ id: share.id, sender: owner.profile.name, status: 'revoked' }]);
     expect(JSON.stringify(unavailable)).not.toContain(doc.name);
     expect(service.outgoing(owner)[0]?.status).toBe('revoked');
-    expect(recordService.snapshot().records.some(({ id }) => id === doc.id)).toBe(true);
+    expect(alex.records.snapshot().records.some(({ id }) => id === doc.id)).toBe(true);
   });
 
   it('rejects owner, cross-recipient and guessed references without falling back to private IDs', () => {
@@ -658,7 +651,7 @@ describe('sharing acceptance scenarios', () => {
     const contact = person();
     const recipient = accept(contact.id);
     const family = sampleVaults.find(({ name }) => name === 'Family')!;
-    const moved = await recordService.moveRecord(recordNamed('Silver hatchback'), family.id);
+    const moved = await alex.records.moveRecord(recordNamed('Silver hatchback'), family.id);
     if (!moved.ok) throw new Error('Move failed');
     const familyAsset = recordNamed('Silver hatchback');
     const doc = passport();
@@ -668,9 +661,11 @@ describe('sharing acceptance scenarios', () => {
     });
     const [assetEntry, docEntry] = share.entries;
 
-    expect(service.impact([familyAsset]).shares.map(({ id }) => id)).toEqual([share.id]);
-    expect((await vaultService.deleteVault(family.id)).ok).toBe(true);
-    recordService.discardVault(family.id);
+    expect(service.impact(ALEX_ACCOUNT_ID, [familyAsset]).shares.map(({ id }) => id)).toEqual([
+      share.id,
+    ]);
+    expect((await alex.vaults.deleteVault(family.id)).ok).toBe(true);
+    alex.records.discardVault(family.id);
 
     expect(service.resolveRecord(recipient, share.id, assetEntry!.id)).toBeUndefined();
     expect(service.resolveRecord(recipient, share.id, docEntry!.id)?.snapshot.title).toBe(doc.name);
@@ -684,7 +679,7 @@ describe('sharing acceptance scenarios', () => {
     const doc = passport();
     const upload = await transfer({ kind: 'attach', document: doc }, 'private-scan.pdf');
     if (!upload.ok) throw new Error('Upload failed');
-    const scope = attachmentService.open(owner.signal);
+    const scope = alex.attachments.open(owner.signal);
     const versionId = scope.replacement(doc, upload.value.attachmentId)!.expectedVersionId;
     const share = issue({
       contactId: contact.id,
@@ -697,7 +692,7 @@ describe('sharing acceptance scenarios', () => {
 
     expect(scope.remove(doc, upload.value.attachmentId)).toBe(false);
     expect(service.readAttachment(recipient, share.id, entry.id, fileId)).toBeDefined();
-    const { token } = service.impact([{ ...doc, versions: [versionId] }]);
+    const { token } = service.impact(ALEX_ACCOUNT_ID, [{ ...doc, versions: [versionId] }]);
     expect(scope.remove(doc, upload.value.attachmentId, token)).toBe(true);
 
     expect(service.readAttachment(recipient, share.id, entry.id, fileId)).toBeUndefined();
@@ -705,5 +700,178 @@ describe('sharing acceptance scenarios', () => {
     expect(record?.files).toEqual([]);
     expect(record?.snapshot.title).toBe(doc.name);
     expect(service.outgoing(owner)[0]?.entries[0]?.availableFiles).toBe(0);
+  });
+});
+
+describe('independent accounts and directional trust', () => {
+  const caseyRecord = (name: string) => {
+    const record = workspaceOf(CASEY_ACCOUNT_ID)
+      .records.snapshot()
+      .records.find((candidate) => candidate.name === name);
+    if (!record) throw new Error('Missing ' + name);
+    return record;
+  };
+
+  it('accepting adds nothing to the invitee and grants the inviter no access', () => {
+    const contact = person();
+    const casey = accept(contact.id);
+    expect(service.listContacts(casey)).toEqual([]);
+    expect(service.received(owner).records).toEqual([]);
+    expect(service.preview(casey, { contactId: contact.id, selections: [] })).toEqual({
+      ok: false,
+      error: 'verification',
+    });
+  });
+
+  it('lets an existing account accept a second sender and preserves its earlier share', async () => {
+    const alexContact = person();
+    const casey = accept(alexContact.id);
+    issue({ contactId: alexContact.id, selections: [selected(passport())] });
+    const privateRecords = workspaceOf(CASEY_ACCOUNT_ID).records.snapshot();
+
+    const sam = actorFor(accountFor('sam@example.com'));
+    const samWorkspace = workspaceOf(sam.id);
+    const vaults = await samWorkspace.vaults.listVaults();
+    const personal = vaults.ok ? vaults.value[0] : undefined;
+    if (!personal) throw new Error('Missing Sam’s Personal vault');
+    const record = await samWorkspace.records.saveRecord({
+      kind: 'asset',
+      name: 'Camping lantern',
+      vaultId: personal.id,
+    });
+    if (!record.ok) throw new Error(record.error);
+    const samContact = value(
+      service.saveContact(sam, { name: 'Casey', email: 'casey@example.com', relationship: '' }),
+    );
+    const invitation = value(service.invite(sam, samContact.id, 'second-invitation'));
+    value(service.respond(casey, invitation.id, true));
+    expect(service.receivedIndex(casey).map(({ title }) => title)).toEqual(['Travel passport']);
+
+    const draft = { contactId: samContact.id, selections: [selected(record.value)] };
+    value(service.issue(sam, draft, value(service.preview(sam, draft)), 'second-share'));
+    expect(
+      service
+        .receivedIndex(casey)
+        .map(({ title }) => title)
+        .sort(),
+    ).toEqual(['Camping lantern', 'Travel passport']);
+    expect(workspaceOf(CASEY_ACCOUNT_ID).records.snapshot()).toEqual(privateRecords);
+  });
+
+  it('lets the invitee designate the inviter without a second invitation, and share from their own workspace', () => {
+    const contact = person();
+    const casey = accept(contact.id);
+    const designation = value(
+      service.saveContact(casey, { name: 'Alex', email: 'ALEX@example.com', relationship: '' }),
+    );
+    const view = service.listContacts(casey)[0];
+    expect(view?.recipient).toMatchObject({ id: ALEX_ACCOUNT_ID, ready: true });
+    expect(view?.invitation).toBeUndefined();
+
+    const licence = caseyRecord('Driving licence');
+    const draft: Draft = { contactId: designation.id, selections: [selected(licence)] };
+    const share = value(service.issue(casey, draft, value(service.preview(casey, draft)), 'c1'));
+    expect(share.issuerId).toBe(CASEY_ACCOUNT_ID);
+    expect(service.receivedIndex(owner).map(({ title }) => title)).toEqual(['Driving licence']);
+    expect(service.resolveRecord(owner, share.id, share.entries[0]!.id)?.sender).toBe(
+      'Casey Rivera',
+    );
+    // Neither side's records or shares leak into the other's views.
+    expect(service.outgoing(owner)).toEqual([]);
+    expect(service.received(casey).records).toEqual([]);
+    expect(JSON.stringify(service.received(owner))).not.toContain('Wallet, left pocket');
+    // Alex cannot select Casey's records, even by guessing their references.
+    const forged: Draft = { contactId: contact.id, selections: [selected(licence)] };
+    expect(service.preview(owner, forged)).toEqual({ ok: false, error: 'unavailable' });
+    // Each account sees only the impact of its own shares.
+    expect(service.impact(CASEY_ACCOUNT_ID, [licence]).shares).toHaveLength(1);
+    expect(service.impact(ALEX_ACCOUNT_ID, [licence]).shares).toEqual([]);
+  });
+
+  it('connects nothing when an invitation is declined, cancelled or expired', () => {
+    const contact = person();
+    const casey = actorFor(CASEY_ACCOUNT_ID);
+    const declined = value(service.invite(owner, contact.id, 'declined'));
+    value(service.respond(casey, declined.id, false));
+    expect(service.listContacts(owner)[0]?.recipient).toBeUndefined();
+    const designation = value(
+      service.saveContact(casey, { name: 'Alex', email: 'alex@example.com', relationship: '' }),
+    );
+    expect(service.listContacts(casey)[0]?.recipient).toBeUndefined();
+    expect(
+      service.preview(casey, {
+        contactId: designation.id,
+        selections: [selected(caseyRecord('Road bike'))],
+      }),
+    ).toEqual({ ok: false, error: 'verification' });
+
+    const expiring = value(service.invite(owner, contact.id, 'expiring'));
+    now += 7 * 86_400_000;
+    expect(service.respond(casey, expiring.id, true).ok).toBe(false);
+    expect(service.listContacts(owner)[0]?.recipient).toBeUndefined();
+  });
+
+  it('refuses self-designation, ended sign-ins and another account’s operation receipts', () => {
+    expect(
+      service.saveContact(owner, { name: 'Me', email: 'alex@example.com', relationship: '' }),
+    ).toEqual({ ok: false, error: 'invalid' });
+
+    const contact = person();
+    const casey = accept(contact.id);
+    const draft: Draft = { contactId: contact.id, selections: [selected(passport())] };
+    const share = value(service.issue(owner, draft, value(service.preview(owner, draft)), 'same'));
+    // The same operation ID from another account never returns this account's share.
+    const mine = value(
+      service.saveContact(casey, { name: 'Alex', email: 'alex@example.com', relationship: '' }),
+    );
+    const theirs: Draft = { contactId: mine.id, selections: [selected(caseyRecord('Road bike'))] };
+    const other = value(
+      service.issue(casey, theirs, value(service.preview(casey, theirs)), 'same'),
+    );
+    expect(other.id).not.toBe(share.id);
+
+    directory.endSession(CASEY_ACCOUNT_ID, casey.sessionId);
+    expect(service.resolveRecord(casey, share.id, share.entries[0]!.id)).toBeUndefined();
+    expect(service.listContacts(casey)).toEqual([]);
+    expect(service.respond(casey, 'anything', true).ok).toBe(false);
+  });
+
+  it('closing one account ends its sharing in both directions and leaves the other account intact', async () => {
+    const contact = person();
+    const casey = accept(contact.id);
+    const toCasey = issue({ contactId: contact.id, selections: [selected(passport())] });
+    const designation = value(
+      service.saveContact(casey, { name: 'Alex', email: 'alex@example.com', relationship: '' }),
+    );
+    const fromCaseyDraft: Draft = {
+      contactId: designation.id,
+      selections: [selected(caseyRecord('Road bike'))],
+    };
+    const fromCasey = value(
+      service.issue(casey, fromCaseyDraft, value(service.preview(casey, fromCaseyDraft)), 'c'),
+    );
+    const pending = value(service.invite(owner, person('sam@example.com').id, 'sam'));
+
+    // Casey closes the account through the account service, after a passkey check.
+    const scope = { accountId: CASEY_ACCOUNT_ID, sessionId: casey.sessionId };
+    const proof = await accountServiceFor(scope).confirmWithPasskey('pk-casey-1');
+    if (!proof.ok) throw new Error(proof.error);
+    expect((await accountServiceFor(scope, proof.value).closeAccount()).ok).toBe(true);
+    expect(directory.isActive(CASEY_ACCOUNT_ID)).toBe(false);
+    expect(directory.isActive(ALEX_ACCOUNT_ID)).toBe(true);
+
+    expect(service.resolveRecord(owner, fromCasey.id, fromCasey.entries[0]!.id)).toBeUndefined();
+    expect(service.received(owner).unavailable).toEqual([
+      { id: fromCasey.id, sender: 'Casey Rivera', status: 'revoked' },
+    ]);
+    expect(
+      service.listContacts(owner).find(({ id }) => id === contact.id)?.recipient,
+    ).toBeUndefined();
+    expect(service.outgoing(owner).some(({ share }) => share.id === toCasey.id)).toBe(false);
+    // Alex's own records, other contacts and invitations are untouched.
+    expect(alex.records.snapshot().records.some(({ name }) => name === 'Travel passport')).toBe(
+      true,
+    );
+    expect(service.landing(pending.id)?.status).toBe('pending');
   });
 });

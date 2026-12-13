@@ -1,7 +1,7 @@
-import { matchesSharingImpact } from '@/sharing/impact';
-import { recordService } from '@/records/record-service';
 import type { DocumentRecord, DocumentRef } from '@/records/model';
-import { vaultService } from '@/vault/vault-service';
+import type { RecordService } from '@/records/record-service';
+import type { SharingTarget } from '@/sharing/impact';
+import type { VaultService } from '@/vault/vault-service';
 import {
   demoAttachmentLimits,
   fileFormat,
@@ -33,8 +33,21 @@ type Job = {
   abort: () => void;
 };
 
-/** One in-memory demo workspace. An unlocked route supplies a revocable signal to open a scope. */
+type AttachmentDependencies = {
+  records: Pick<
+    RecordService,
+    'hasRecord' | 'createDocumentWithAttachment' | 'snapshot' | 'subscribe'
+  >;
+  vaults: Pick<VaultService, 'hasVault'>;
+  matchesImpact: (targets: readonly SharingTarget[], expected?: string) => boolean;
+};
+
+/**
+ * One account's in-memory demo attachments. An unlocked route supplies a revocable
+ * signal to open a scope.
+ */
 export const createAttachmentService = (
+  { records: recordService, vaults: vaultService, matchesImpact }: AttachmentDependencies,
   limits: Readonly<typeof demoAttachmentLimits> = demoAttachmentLimits,
 ) => {
   const groups = new Map<string, AttachmentGroup>();
@@ -88,7 +101,7 @@ export const createAttachmentService = (
     if (info.expectedVersionId !== target.expectedVersionId) return 'conflict';
     if (info.removeVersion && info.removeVersion.id !== target.confirmedRemoval) return 'retention';
     if (
-      !matchesSharingImpact(
+      !matchesImpact(
         [{ ...target.document, versions: attachment.versions.map(({ id }) => id) }],
         target.confirmedSharing,
       )
@@ -282,7 +295,7 @@ export const createAttachmentService = (
         if (
           !authorized(document) ||
           !attachment ||
-          !matchesSharingImpact(
+          !matchesImpact(
             [{ ...document, versions: attachment.versions.map(({ id }) => id) }],
             confirmedSharing,
           )
@@ -372,5 +385,5 @@ const documentRef = ({ id, vaultId }: DocumentRecord): DocumentRef => ({
   vaultId,
 });
 
-export const attachmentService = createAttachmentService();
-export type AttachmentScope = ReturnType<typeof attachmentService.open>;
+export type AttachmentService = ReturnType<typeof createAttachmentService>;
+export type AttachmentScope = ReturnType<AttachmentService['open']>;

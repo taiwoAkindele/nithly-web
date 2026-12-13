@@ -2,7 +2,8 @@ import { sampleVaults } from '@/sample/workspace';
 
 /**
  * PLACEHOLDER item service, until the backend and the approved encryption
- * (SEC §07, R0) exist. It keeps synthetic items in memory for this page load.
+ * (SEC §07, R0) exist. Each account has its own instance, created by that
+ * account's workspace, keeping its synthetic items in memory for this page load.
  *
  * The real one will fetch encrypted records and decrypt them on this device;
  * the server only ever stores ciphertext. Nothing here is encrypted, stored or
@@ -59,8 +60,8 @@ const field = (
   ...(role ? { role } : {}),
 });
 
-/** SYNTHETIC sample items. Never real people or credentials. */
-const initialItems = (): VaultItem[] => [
+/** SYNTHETIC sample items for the sample account Alex. Never real people or credentials. */
+export const sampleItems = (): VaultItem[] => [
   {
     id: '5b1f0c7e-2a94-4d63-8e1b-0f3c9a7d2e51',
     vaultId: personal ?? '',
@@ -160,8 +161,6 @@ const initialItems = (): VaultItem[] => [
   },
 ];
 
-let items = initialItems();
-
 const succeed = <T>(value: T): ItemResult<T> => ({ ok: true, value });
 const fail = (error: ItemError): ItemResult<never> => ({ ok: false, error });
 
@@ -171,52 +170,54 @@ const copyOf = (item: VaultItem): VaultItem => ({
   tags: [...item.tags],
 });
 
-export const itemService = {
-  vaultForItem: (id: string) => items.find((item) => item.id === id)?.vaultId,
+/** One account's credentials and secure notes. */
+export const createItemService = (seed: readonly VaultItem[]) => {
+  let items = seed.map(copyOf);
 
-  listItems: async (): Promise<ItemResult<VaultItem[]>> => succeed(items.map(copyOf)),
+  return {
+    vaultForItem: (id: string) => items.find((item) => item.id === id)?.vaultId,
 
-  saveItem: async (draft: ItemDraft): Promise<ItemResult<VaultItem>> => {
-    const saved: VaultItem = {
-      ...draft,
-      id: draft.id ?? crypto.randomUUID(),
-      updated: 'Just now',
-    };
+    listItems: async (): Promise<ItemResult<VaultItem[]>> => succeed(items.map(copyOf)),
 
-    if (draft.id && !items.some((item) => item.id === draft.id)) return fail('not_found');
+    saveItem: async (draft: ItemDraft): Promise<ItemResult<VaultItem>> => {
+      const saved: VaultItem = {
+        ...draft,
+        id: draft.id ?? crypto.randomUUID(),
+        updated: 'Just now',
+      };
 
-    items = draft.id
-      ? items.map((item) => (item.id === draft.id ? saved : item))
-      : [saved, ...items];
-    return succeed(copyOf(saved));
-  },
+      if (draft.id && !items.some((item) => item.id === draft.id)) return fail('not_found');
 
-  deleteItem: async (id: string): Promise<ItemResult> => {
-    if (!items.some((item) => item.id === id)) return fail('not_found');
-    items = items.filter((item) => item.id !== id);
-    return succeed(undefined);
-  },
+      items = draft.id
+        ? items.map((item) => (item.id === draft.id ? saved : item))
+        : [saved, ...items];
+      return succeed(copyOf(saved));
+    },
 
-  /**
-   * The real move re-encrypts the item under the destination vault's key and
-   * the server swaps it in one step (PRD §03, SAD §05). Here it only relabels.
-   */
-  moveItem: async (id: string, vaultId: string): Promise<ItemResult<VaultItem>> => {
-    const item = items.find((candidate) => candidate.id === id);
-    if (!item) return fail('not_found');
+    deleteItem: async (id: string): Promise<ItemResult> => {
+      if (!items.some((item) => item.id === id)) return fail('not_found');
+      items = items.filter((item) => item.id !== id);
+      return succeed(undefined);
+    },
 
-    const moved: VaultItem = { ...item, vaultId, updated: 'Just now' };
-    items = items.map((candidate) => (candidate.id === id ? moved : candidate));
-    return succeed(copyOf(moved));
-  },
+    /**
+     * The real move re-encrypts the item under the destination vault's key and
+     * the server swaps it in one step (PRD §03, SAD §05). Here it only relabels.
+     */
+    moveItem: async (id: string, vaultId: string): Promise<ItemResult<VaultItem>> => {
+      const item = items.find((candidate) => candidate.id === id);
+      if (!item) return fail('not_found');
+
+      const moved: VaultItem = { ...item, vaultId, updated: 'Just now' };
+      items = items.map((candidate) => (candidate.id === id ? moved : candidate));
+      return succeed(copyOf(moved));
+    },
+
+    /** The placeholder server drops a deleted vault's items with it. */
+    dropItemsInVault: (vaultId: string) => {
+      items = items.filter((item) => item.vaultId !== vaultId);
+    },
+  };
 };
 
-/** The placeholder server drops a deleted vault's items with it. Used by the vault service. */
-export const dropItemsInVault = (vaultId: string) => {
-  items = items.filter((item) => item.vaultId !== vaultId);
-};
-
-/** Puts the sample items back. For tests. */
-export const resetItemsPlaceholder = () => {
-  items = initialItems();
-};
+export type ItemService = ReturnType<typeof createItemService>;

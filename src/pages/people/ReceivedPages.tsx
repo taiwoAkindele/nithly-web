@@ -1,9 +1,6 @@
 ﻿import * as React from 'react';
-import { LockIcon } from 'lucide-react';
-import { Link, Outlet, useParams } from 'react-router';
-import { useSession } from '@/auth/session';
-import { Logo } from '@/components/logo';
-import { SkipLink } from '@/components/skip-link';
+import { MailIcon } from 'lucide-react';
+import { Link, useParams } from 'react-router';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,137 +10,55 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  GlobalSearch,
-  GlobalSearchProvider,
-  MAX_SEARCH_RESULTS,
-  type ReceivedSearch,
-} from '@/layouts/global-search';
 import { PageHeader } from '@/layouts/page-header';
-import { AuthScreen } from '@/pages/auth/auth-screen';
-import { recordKey, recordLabels, type RecordSummary } from '@/records/model';
-import { useTheme } from '@/hooks/use-theme';
-import { ThemeSwitch } from '@/components/theme-switch';
-import { expiryLabel, receivedPath, RecordDisclosure } from '@/sharing/record-disclosure';
+import { recordLabels } from '@/records/model';
+import { PeopleNav } from '@/sharing/people-nav';
+import { receivedPath } from '@/sharing/paths';
+import { expiryLabel, RecordDisclosure } from '@/sharing/record-disclosure';
 import { sharingService } from '@/sharing/sharing-service';
 import { useSharingActor, useSharingChanges } from '@/sharing/use-sharing';
 import type { Actor, SharedFile, SharedRecord } from '@/sharing/model';
 import { downloadSample } from '@/attachments/download-attachment';
 
-export const RecipientUnlock = () => {
-  const { unlock, signOut } = useSession();
-  return (
-    <AuthScreen
-      title="Recipient workspace locked"
-      description="Unlock your synthetic recipient session to continue."
-      icon={LockIcon}
-    >
-      <Button onClick={unlock}>Unlock demo workspace</Button>
-      <Button variant="secondary" onClick={signOut}>
-        Sign out
-      </Button>
-    </AuthScreen>
-  );
-};
-
-export const RecipientShell = () => {
-  const actor = useSharingActor();
-  useSharingChanges();
-  const { lock, signOut } = useSession();
-  const [theme, setTheme] = useTheme();
-  const search: ReceivedSearch = (() => {
-    const index: readonly RecordSummary[] = sharingService.receivedIndex(actor).map((entry) => ({
-      ref: { id: entry.id, vaultId: entry.shareId, kind: entry.kind },
-      name: entry.title,
-      presentation: entry.kind,
-      category: entry.category,
-      sender: entry.sender,
-      tags: [],
-      vaultName: '',
-      searchText: [entry.title, entry.category, recordLabels[entry.kind]]
-        .join(' ')
-        .toLocaleLowerCase(),
-    }));
-    return {
-      search: (query, rejected) => {
-        const needle = query.trim().toLocaleLowerCase();
-        const rank = ({ name }: RecordSummary) => {
-          const text = name.toLocaleLowerCase();
-          return text === needle ? 0 : text.startsWith(needle) ? 1 : text.includes(needle) ? 2 : 3;
-        };
-        const matches = needle
-          ? index
-              .filter(
-                (entry) => !rejected.has(recordKey(entry.ref)) && entry.searchText.includes(needle),
-              )
-              .sort((a, b) => rank(a) - rank(b))
-          : [];
-        const records = matches.slice(0, MAX_SEARCH_RESULTS);
-        return {
-          groups: records.length
-            ? [{ vault: { id: 'received', name: 'Shared with me' }, records }]
-            : [],
-          total: matches.length,
-          shown: records.length,
-          vaultCount: 0,
-        };
-      },
-      resolve: ({ ref }) =>
-        sharingService.resolveRecord(actor, ref.vaultId, ref.id)
-          ? receivedPath(ref.vaultId, ref.id)
-          : undefined,
-    };
-  })();
-
-  return (
-    <GlobalSearchProvider received={search}>
-      <SkipLink />
-      <header className="border-b border-divider bg-surface">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
-          <Link to="/received">
-            <Logo className="h-6" />
-          </Link>
-          <div className="flex flex-wrap items-center gap-1">
-            <GlobalSearch received />
-            <Button variant="ghost" onClick={lock}>
-              Lock
-            </Button>
-            <Button variant="ghost" onClick={signOut}>
-              Sign out
-            </Button>
-          </div>
-        </div>
-      </header>
-      <main
-        id="main"
-        tabIndex={-1}
-        className="mx-auto grid w-full max-w-4xl min-w-0 gap-4 px-4 py-6 sm:px-6 sm:py-8"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground wrap-anywhere">
-            Demo recipient · {actor?.profile.name}
-          </p>
-          <ThemeSwitch theme={theme} setTheme={setTheme} />
-        </div>
-        <Outlet />
-      </main>
-    </GlobalSearchProvider>
-  );
-};
-
 const pageSize = 15;
+/**
+ * Shared with me, inside the same workspace as everything else. What others
+ * shared stays separate from this account's own vaults: it is never copied
+ * into them.
+ */
 export const ReceivedPage = () => {
   const actor = useSharingActor();
   useSharingChanges();
   const { records, unavailable } = sharingService.received(actor);
+  const incoming = sharingService.incomingInvitations(actor);
   const [shown, setShown] = React.useState(pageSize);
   const [historyShown, setHistoryShown] = React.useState(pageSize);
   return (
     <div>
       <PageHeader
         title="Shared with me"
-        description="Open the information and files that people have shared with you."
+        description="Open the information and files that people have shared with you. It stays separate from your own vaults."
       />
+      <PeopleNav />
+      {incoming.length > 0 && (
+        <section aria-label="Invitations" className="mb-4 space-y-2">
+          {incoming.map((invitation) => (
+            <Alert
+              key={invitation.id}
+              title={`${invitation.sender} invited you to be a trusted person`}
+              variant="info"
+            >
+              <Link
+                className="inline-flex min-h-10 items-center gap-2"
+                to={`/demo/invitation/${invitation.id}`}
+              >
+                <MailIcon aria-hidden className="size-4" />
+                Review invitation
+              </Link>
+            </Alert>
+          ))}
+        </section>
+      )}
       {records.length ? (
         <ul className="divide-y divide-divider rounded-md border border-divider bg-surface">
           {records.slice(0, shown).map((record) => (
@@ -163,7 +78,8 @@ export const ReceivedPage = () => {
         </ul>
       ) : (
         <p className="rounded-md border border-divider p-4 text-muted-foreground">
-          Nothing is currently available to this account.
+          Nothing has been shared with you yet. When someone you accepted an invitation from shares
+          information, it appears here.
         </p>
       )}
       {records.length > shown && (
@@ -314,7 +230,7 @@ export const ReceivedRecordPage = () => {
   const clearFile = () => setFileId('');
   return (
     <div className="space-y-4">
-      <Link className="inline-flex min-h-10 items-center" to="/received">
+      <Link className="inline-flex min-h-10 items-center" to="/people/shared-with-me">
         Back to Shared with me
       </Link>
       {record ? (

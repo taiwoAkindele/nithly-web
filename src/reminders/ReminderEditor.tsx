@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useReminderCommands } from '@/accounts/workspace-provider';
 import { PlusIcon } from 'lucide-react';
 import { useSession } from '@/auth/session';
 import { Alert } from '@/components/ui/alert';
@@ -28,7 +29,6 @@ import {
   type Reminder,
 } from '@/records/model';
 import { RecordIcon } from '@/records/record-summary';
-import { saveSchedule } from './commands';
 import { addDays, addMonths, recordDate, timingOf } from './schedule';
 import type { Cadence, ReminderTiming } from './types';
 
@@ -122,6 +122,7 @@ type EditorProps = {
 };
 
 export const ReminderEditor = ({ source, reminder, follow, onClose }: EditorProps) => {
+  const { saveSchedule } = useReminderCommands();
   const { getUnlockedSignal } = useSession();
   const { data } = useConnectedRecords();
   const notice = useToast();

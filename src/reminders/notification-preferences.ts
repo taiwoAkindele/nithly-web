@@ -1,11 +1,15 @@
 import * as React from 'react';
+import { useAccountService } from '@/account/use-account-service';
+import { directory, type ReminderChannel } from '@/accounts/directory';
+import { useSignedIn } from '@/auth/session';
 
 /**
- * Reminder delivery preference for the demo workspace. Background delivery needs the
- * Reminder and Notification Privacy Specification (IMPLEMENTATION-PLAN M05), so this
- * stays in memory and sends nothing. Email stays opt-in: it starts off.
+ * Reminder delivery preference, one per account, kept with the account's settings.
+ * Background delivery needs the Reminder and Notification Privacy Specification
+ * (IMPLEMENTATION-PLAN M05), so this stays in memory and sends nothing. Email stays
+ * opt-in: it starts off.
  */
-export type ReminderChannel = 'off' | 'email';
+export type { ReminderChannel } from '@/accounts/directory';
 
 export const reminderChannelLabels: Record<ReminderChannel, string> = {
   off: 'Off',
@@ -15,25 +19,23 @@ export const reminderChannelLabels: Record<ReminderChannel, string> = {
 export const isReminderChannel = (value: string): value is ReminderChannel =>
   Object.hasOwn(reminderChannelLabels, value);
 
-let channel: ReminderChannel = 'off';
-const listeners = new Set<() => void>();
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+/** The signed-in account's reminder channel. */
+export const useReminderChannel = (): ReminderChannel => {
+  const { accountId } = useSignedIn();
+  return React.useSyncExternalStore(
+    directory.subscribe,
+    () => directory.settings(accountId)?.reminderChannel ?? 'off',
+  );
 };
 
-const snapshot = () => channel;
-
-export const setReminderChannel = async (next: ReminderChannel) => {
-  channel = next;
-  for (const listener of listeners) listener();
-  return true;
+/** Saves the signed-in account's reminder channel. Resolves whether it was saved. */
+export const useSetReminderChannel = () => {
+  const accountService = useAccountService();
+  return React.useCallback(
+    async (next: ReminderChannel) => (await accountService.setReminderChannel(next)).ok,
+    [accountService],
+  );
 };
-
-export const useReminderChannel = () => React.useSyncExternalStore(subscribe, snapshot);
 
 export const reminderEmailPreview = {
   subject: 'Nithly reminder',
@@ -42,5 +44,6 @@ export const reminderEmailPreview = {
 
 export const simulateReminderEmail = (
   signal: AbortSignal | undefined,
+  channel: ReminderChannel,
   outcome: 'delivered' | 'failed',
 ) => (signal?.aborted === false && channel === 'email' ? outcome : 'unavailable');

@@ -14,7 +14,8 @@ import {
   VaultIcon,
 } from 'lucide-react';
 import { NavLink, Outlet, useNavigate } from 'react-router';
-import { authService } from '@/auth/auth-service';
+import { WorkspaceProvider } from '@/accounts/workspace-provider';
+import { useSignOut } from '@/auth/use-sign-out';
 import { AutoLockProvider } from '@/account/auto-lock';
 import { VaultDataProvider } from '@/vault/vault-data';
 import { ConnectedRecordsProvider } from '@/records/connected-records';
@@ -80,14 +81,10 @@ const MainNav = ({ onNavigate }: { onNavigate?: () => void }) => {
 };
 
 const AccountMenu = () => {
-  const { lock, signOut } = useSession();
+  const { lock } = useSession();
+  const leave = useSignOut();
   const { name, email } = useProfile();
   const navigate = useNavigate();
-
-  const leave = async () => {
-    await authService.signOut();
-    signOut();
-  };
 
   return (
     <DropdownMenu>
@@ -129,6 +126,7 @@ const AccountMenu = () => {
  *
  * The unlocked vaults and items are held around the whole shell, so the header
  * can search them. Locking unmounts the shell, and with it everything decrypted.
+ * Everything inside belongs to the signed-in account's own workspace.
  */
 const UnlockedFrame = () => {
   const [menuOpen, setMenuOpen] = React.useState(false);
@@ -192,13 +190,15 @@ const UnlockedFrame = () => {
 };
 
 export const AppShell = () => (
-  <AutoLockProvider>
-    <VaultDataProvider>
-      <ConnectedRecordsProvider>
-        <GlobalSearchProvider>
-          <UnlockedFrame />
-        </GlobalSearchProvider>
-      </ConnectedRecordsProvider>
-    </VaultDataProvider>
-  </AutoLockProvider>
+  <WorkspaceProvider>
+    <AutoLockProvider>
+      <VaultDataProvider>
+        <ConnectedRecordsProvider>
+          <GlobalSearchProvider>
+            <UnlockedFrame />
+          </GlobalSearchProvider>
+        </ConnectedRecordsProvider>
+      </VaultDataProvider>
+    </AutoLockProvider>
+  </WorkspaceProvider>
 );

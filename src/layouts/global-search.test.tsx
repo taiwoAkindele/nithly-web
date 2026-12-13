@@ -6,21 +6,17 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { AppProviders } from '@/app-providers';
 import { routes } from '@/routes';
 import { sampleVaults } from '@/sample/workspace';
-import { resetItemsPlaceholder, type VaultItem } from '@/vault/item-service';
+import { type VaultItem } from '@/vault/item-service';
 import { recordCatalog, searchRecords } from '@/records/model';
-import { resetVaultsPlaceholder } from '@/vault/vault-service';
 import { MAX_SEARCH_RESULTS } from './global-search';
+import { sharingService } from '@/sharing/sharing-service';
+import { alex, sessionFor } from '@/test/accounts';
 
 const renderAt = (path: string) => {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const user = userEvent.setup();
   render(
-    <AppProviders
-      initialSession={{
-        status: 'unlocked',
-        profile: { name: 'Alex Morgan', email: 'alex@example.com' },
-      }}
-    >
+    <AppProviders initialSession={sessionFor()}>
       <RouterProvider router={router} />
     </AppProviders>,
   );
@@ -34,10 +30,7 @@ const openSearch = async (user: ReturnType<typeof userEvent.setup>) => {
   return screen.findByRole('dialog', { name: 'Search all vaults' });
 };
 
-beforeEach(() => {
-  resetVaultsPlaceholder();
-  resetItemsPlaceholder();
-});
+beforeEach(() => {});
 
 /** The palette's search field. */
 const searchField = (dialog: HTMLElement) =>
@@ -243,4 +236,47 @@ describe('local record catalog search', () => {
     ]);
     expect(result.total).toBe(4);
   });
+});
+
+describe('unified search with Shared with me', () => {
+  beforeEach(() => sharingService.reset({ seed: true }));
+
+  it('shows owned and shared matches together, never more than the shared cap', async () => {
+    const vaultId = sampleVaults[0]?.id;
+    if (!vaultId) throw new Error('Missing sample vault');
+    for (let index = 1; index <= MAX_SEARCH_RESULTS + 5; index += 1) {
+      await alex.items.saveItem({
+        vaultId,
+        name: `Licence copy ${index}`,
+        kind: 'single',
+        fields: [],
+        notes: '',
+        tags: [],
+      });
+    }
+
+    const { user } = renderAt('/overview');
+    await heading(/^life overview$/i);
+    const dialog = await openSearch(user);
+
+    // Owned records fill the cap first, so the shared match is counted but not listed.
+    await user.type(searchField(dialog), 'licence');
+    expect(await within(dialog).findAllByRole('option')).toHaveLength(MAX_SEARCH_RESULTS);
+    expect(
+      within(dialog).getByText(`Showing ${MAX_SEARCH_RESULTS} of ${MAX_SEARCH_RESULTS + 6}.`, {
+        exact: false,
+      }),
+    ).toBeVisible();
+    expect(within(dialog).queryByRole('group', { name: 'Shared with me' })).not.toBeInTheDocument();
+
+    // With room to spare, the shared record is listed in its own group.
+    await user.clear(searchField(dialog));
+    await user.type(searchField(dialog), 'driving');
+    const shared = await within(dialog).findByRole('group', { name: 'Shared with me' });
+    const option = within(shared).getByRole('option', { name: /driving licence/i });
+    expect(option).toHaveTextContent('Document · Identification');
+    expect(option).not.toHaveTextContent(/casey/i);
+    await user.keyboard('{Enter}');
+    await heading(/^driving licence$/i);
+  }, 20_000);
 });

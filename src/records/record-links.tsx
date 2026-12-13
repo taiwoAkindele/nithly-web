@@ -1,4 +1,5 @@
 import { RecordChoice } from './record-choice';
+import { useRecordService } from '@/accounts/workspace-provider';
 import * as React from 'react';
 import { LinkIcon, PlusIcon, UnlinkIcon } from 'lucide-react';
 import { Link } from 'react-router';
@@ -30,12 +31,13 @@ import {
   type RecordRef,
 } from './model';
 import { RecordForm } from './record-form';
-import { recordErrorMessages, recordService } from './record-service';
+import { recordErrorMessages } from './record-service';
 
 const kinds = ['document', 'asset', 'credential', 'secure-note', 'instruction'] as const;
 const InstructionForm = React.lazy(() => import('@/pages/preparation/InstructionForm'));
 
 const LinkPicker = ({ source, finish }: { source: RecordRef; finish: () => void }) => {
+  const recordService = useRecordService();
   const { catalog, data } = useConnectedRecords();
   const notify = useToast();
   const [createKind, setCreateKind] = React.useState<(typeof kinds)[number]>();
@@ -235,6 +237,7 @@ const LinkPicker = ({ source, finish }: { source: RecordRef; finish: () => void 
 };
 
 export const RecordLinks = ({ source }: { source: RecordRef }) => {
+  const recordService = useRecordService();
   const { data, catalog } = useConnectedRecords();
   const notify = useToast();
   const [open, setOpen] = React.useState(false);

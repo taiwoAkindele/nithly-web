@@ -6,8 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { AppProviders } from '@/app-providers';
 import { routes } from '@/routes';
 import { sampleVaults } from '@/sample/workspace';
-import { resetItemsPlaceholder } from '@/vault/item-service';
-import { resetVaultsPlaceholder, vaultService } from '@/vault/vault-service';
+import { alex, sessionFor } from '@/test/accounts';
 
 const [personal, , work] = sampleVaults;
 
@@ -20,12 +19,7 @@ const renderAt = (path: string) => {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const user = userEvent.setup();
   render(
-    <AppProviders
-      initialSession={{
-        status: 'unlocked',
-        profile: { name: 'Alex Morgan', email: 'alex@example.com' },
-      }}
-    >
+    <AppProviders initialSession={sessionFor()}>
       <RouterProvider router={router} />
     </AppProviders>,
   );
@@ -45,10 +39,7 @@ const vaultMenu = async (
   await user.click(await screen.findByRole('menuitem', { name: action }));
 };
 
-beforeEach(() => {
-  resetVaultsPlaceholder();
-  resetItemsPlaceholder();
-});
+beforeEach(() => {});
 
 describe('creating and renaming vaults', () => {
   it('creates a vault after checking its name, then opens it', async () => {
@@ -128,7 +119,7 @@ describe('deleting vaults', () => {
   });
 
   it('deletes an empty vault with one click', async () => {
-    const created = await vaultService.createVault('Empty');
+    const created = await alex.vaults.createVault('Empty');
     if (!created.ok) throw new Error('Could not create the sample vault');
     const { user } = renderAt(`/vaults/${created.value.id}`);
     await heading('Empty');
@@ -142,7 +133,7 @@ describe('deleting vaults', () => {
   });
 
   it('never deletes your only vault', async () => {
-    for (const vault of sampleVaults.slice(1)) await vaultService.deleteVault(vault.id);
+    for (const vault of sampleVaults.slice(1)) await alex.vaults.deleteVault(vault.id);
     const { user } = renderAt(vaultPath(personal));
     await heading('Personal');
     await vaultMenu(user, 'Personal', 'Delete vault');

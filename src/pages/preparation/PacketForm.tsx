@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useRecordService } from '@/accounts/workspace-provider';
 import { PlusIcon } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -17,7 +18,7 @@ import {
   type PacketRecord,
   type RecordRef,
 } from '@/records/model';
-import { recordErrorMessages, recordService } from '@/records/record-service';
+import { recordErrorMessages } from '@/records/record-service';
 import { RecordIcon } from '@/records/record-summary';
 import { useVaultData } from '@/vault/vault-data';
 import { PacketContents } from './PacketContents';
@@ -32,6 +33,7 @@ export const PacketForm = ({
   onSaved: (ref: RecordRef) => void;
   onCancel: () => void;
 }) => {
+  const recordService = useRecordService();
   const { vaults = [] } = useVaultData();
   const { catalog } = useConnectedRecords();
   const [vaultId, setVaultId] = React.useState(record?.vaultId ?? vaults[0]?.id ?? '');

@@ -1,43 +1,69 @@
 import * as React from 'react';
+import { directory } from '@/accounts/directory';
 
 /**
- * Who is signed in, and whether the vault is unlocked.
+ * Who is signed in, and whether their vault is unlocked.
  *
- * Signing in (passkey or recovery code) and unlocking (master password) are
- * separate steps (SEC §03). This state lives in memory only: it is never
- * written to browser storage, so a refresh signs out and locks (PRD P-02).
- * Once the backend exists, sign-in will come from its session cookie instead.
+ * Every account is independent (decision of 2026-12-13): the session names the
+ * account by its opaque ID and the sign-in by its session ID. Signing in
+ * (passkey or recovery code) and unlocking (master password) are separate
+ * steps (SEC §03). This state lives in memory only: it is never written to
+ * browser storage, so a refresh signs out and locks (PRD P-02).
  *
- * Lock and sign-out are broadcast to the app's other tabs, which do the same
- * (SEC §03). The message carries only the action, never account data.
+ * Lock and sign-out are broadcast to the app's other tabs. A message carries
+ * only the action and the opaque account ID, never account data, so a tab
+ * signed in to a different account ignores it.
+ *
+ * The session also follows the account directory (the server stand-in): when
+ * this sign-in is ended elsewhere, or the account is closed, the tab signs out
+ * at once and says why.
+ *
+ * Two small things are remembered for the current sign-in only, in memory: the
+ * page the person was opening when the vault locked, and an invitation they
+ * are responding to. Both are dropped on sign-out and on account change.
  */
 export type Profile = { name: string; email: string };
 
+/** Why the last session ended, when it wasn't the person's choice. */
+export type SessionNotice = 'session-ended' | 'account-closed';
+
 export type Session =
-  | { status: 'signed-out' }
+  | {
+      status: 'signed-out';
+      notice?: SessionNotice;
+    }
   | {
       status: 'locked';
+      accountId: string;
+      sessionId: string;
       profile: Profile;
-      recipientId?: string;
       /** Set after signing in with a recovery code, until a new passkey is added or skipped. */
       recoveryCodesLeft?: number;
     }
-  | { status: 'unlocked'; profile: Profile; recipientId?: string };
+  | { status: 'unlocked'; accountId: string; sessionId: string; profile: Profile };
+
+export type SignedInSession = Exclude<Session, { status: 'signed-out' }>;
 
 type SessionContextValue = {
   session: Session;
   getUnlockedSignal: () => AbortSignal | undefined;
-  signIn: (profile: Profile) => void;
-  signInDemoRecipient: (id: string, profile: Profile) => void;
-  /** Signed in with a recovery code: the next screen offers to add a passkey. */
-  signInWithRecoveryCode: (profile: Profile, recoveryCodesLeft: number) => void;
+  signIn: (
+    account: { accountId: string; sessionId: string; profile: Profile },
+    recoveryCodesLeft?: number,
+  ) => void;
   /** The new-passkey prompt after a recovery code is finished. */
   finishRecoverySignIn: () => void;
-  /** After the name or email is changed in Account. */
+  /** After the name or email is changed in Account. The account ID never changes. */
   updateProfile: (changes: Partial<Profile>) => void;
   unlock: () => void;
   lock: () => void;
-  signOut: () => void;
+  signOut: (notice?: SessionNotice) => void;
+  /** An invitation being answered, kept through sign-in, registration and unlock. */
+  invitationId: string | undefined;
+  setInvitationId: (id: string | undefined) => void;
+  /** The page to open after unlocking. */
+  returnTo: string | undefined;
+  setReturnTo: (path: string | undefined) => void;
 };
 
 const SessionContext = React.createContext<SessionContextValue | null>(null);
@@ -45,10 +71,13 @@ const SessionContext = React.createContext<SessionContextValue | null>(null);
 const signedOut: Session = { status: 'signed-out' };
 
 const CHANNEL_NAME = 'nithly-session';
-type SessionBroadcast = 'lock' | 'sign-out';
+type SessionBroadcast = { type: 'lock' | 'sign-out'; account: string };
 
-const isSessionBroadcast = (value: unknown): value is SessionBroadcast =>
-  value === 'lock' || value === 'sign-out';
+const isSessionBroadcast = (value: unknown): value is SessionBroadcast => {
+  if (typeof value !== 'object' || value === null) return false;
+  const { type, account } = value as Record<string, unknown>;
+  return (type === 'lock' || type === 'sign-out') && typeof account === 'string';
+};
 
 const locked = (current: Session): Session =>
   current.status === 'unlocked' ? { ...current, status: 'locked' } : current;
@@ -62,11 +91,16 @@ export const SessionProvider = ({
   initialSession?: Session;
 }) => {
   const [session, setSession] = React.useState<Session>(initialSession);
+  const [invitationId, setInvitationId] = React.useState<string>();
+  const [returnTo, setReturnTo] = React.useState<string>();
   const [initialWork] = React.useState(() =>
     initialSession.status === 'unlocked' ? new AbortController() : undefined,
   );
   const unlockedWork = React.useRef(initialWork);
-  const canUnlock = React.useRef(initialSession.status !== 'signed-out');
+  const sessionRef = React.useRef(session);
+  React.useLayoutEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
   const channelRef = React.useRef<BroadcastChannel | null>(null);
   const getUnlockedSignal = React.useCallback(() => unlockedWork.current?.signal, []);
   const endUnlockedWork = React.useCallback(() => {
@@ -75,16 +109,27 @@ export const SessionProvider = ({
     current?.abort();
   }, []);
 
+  const forgetAccountContext = React.useCallback(() => {
+    setInvitationId(undefined);
+    setReturnTo(undefined);
+  }, []);
+
   React.useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return;
 
     const channel = new BroadcastChannel(CHANNEL_NAME);
     channel.onmessage = (event: MessageEvent<unknown>) => {
       if (!isSessionBroadcast(event.data)) return;
-      const message = event.data;
-      if (message === 'sign-out') canUnlock.current = false;
+      const { type, account } = event.data;
+      const current = sessionRef.current;
+      // Another account's lock or sign-out is not this tab's business.
+      if (current.status === 'signed-out' || current.accountId !== account) return;
       endUnlockedWork();
-      setSession((current) => (message === 'lock' ? locked(current) : signedOut));
+      if (type === 'sign-out') {
+        forgetAccountContext();
+        sessionRef.current = signedOut;
+      }
+      setSession((latest) => (type === 'lock' ? locked(latest) : signedOut));
     };
     channelRef.current = channel;
 
@@ -92,44 +137,45 @@ export const SessionProvider = ({
       channel.close();
       channelRef.current = null;
     };
-  }, [endUnlockedWork]);
+  }, [endUnlockedWork, forgetAccountContext]);
 
-  const broadcast = React.useCallback((message: SessionBroadcast) => {
-    channelRef.current?.postMessage(message);
+  const broadcast = React.useCallback((type: SessionBroadcast['type']) => {
+    const current = sessionRef.current;
+    if (current.status === 'signed-out') return;
+    channelRef.current?.postMessage({
+      type,
+      account: current.accountId,
+    } satisfies SessionBroadcast);
   }, []);
 
-  const signIn = React.useCallback(
-    (profile: Profile) => {
+  const signIn = React.useCallback<SessionContextValue['signIn']>(
+    ({ accountId, sessionId, profile }, recoveryCodesLeft) => {
       endUnlockedWork();
-      canUnlock.current = true;
-      setSession({ status: 'locked', profile });
+      const previous = sessionRef.current;
+      if (previous.status !== 'signed-out' && previous.accountId !== accountId) {
+        forgetAccountContext();
+      }
+      setReturnTo(undefined);
+      const next: Session = {
+        status: 'locked',
+        accountId,
+        sessionId,
+        profile,
+        ...(recoveryCodesLeft === undefined ? {} : { recoveryCodesLeft }),
+      };
+      // Updated now, so an unlock in the same step finds this account.
+      sessionRef.current = next;
+      setSession(next);
     },
-    [endUnlockedWork],
-  );
-
-  const signInDemoRecipient = React.useCallback(
-    (recipientId: string, profile: Profile) => {
-      endUnlockedWork();
-      canUnlock.current = true;
-      unlockedWork.current = new AbortController();
-      setSession({ status: 'unlocked', recipientId, profile });
-    },
-    [endUnlockedWork],
-  );
-
-  const signInWithRecoveryCode = React.useCallback(
-    (profile: Profile, recoveryCodesLeft: number) => {
-      endUnlockedWork();
-      canUnlock.current = true;
-      setSession({ status: 'locked', profile, recoveryCodesLeft });
-    },
-    [endUnlockedWork],
+    [endUnlockedWork, forgetAccountContext],
   );
 
   const finishRecoverySignIn = React.useCallback(() => {
-    setSession((current) =>
-      current.status === 'locked' ? { status: 'locked', profile: current.profile } : current,
-    );
+    setSession((current) => {
+      if (current.status !== 'locked') return current;
+      const { status, accountId, sessionId, profile } = current;
+      return { status, accountId, sessionId, profile };
+    });
   }, []);
 
   const updateProfile = React.useCallback((changes: Partial<Profile>) => {
@@ -141,56 +187,77 @@ export const SessionProvider = ({
   }, []);
 
   const unlock = React.useCallback(() => {
-    if (!canUnlock.current) return;
+    if (sessionRef.current.status === 'signed-out') return;
     unlockedWork.current ??= new AbortController();
     setSession((current) =>
       current.status === 'signed-out'
         ? current
         : {
             status: 'unlocked',
+            accountId: current.accountId,
+            sessionId: current.sessionId,
             profile: current.profile,
-            ...(current.recipientId ? { recipientId: current.recipientId } : {}),
           },
     );
   }, []);
 
   const lock = React.useCallback(() => {
     endUnlockedWork();
-    setSession(locked);
     broadcast('lock');
+    setSession(locked);
   }, [broadcast, endUnlockedWork]);
 
-  const signOut = React.useCallback(() => {
-    canUnlock.current = false;
-    endUnlockedWork();
-    setSession(signedOut);
-    broadcast('sign-out');
-  }, [broadcast, endUnlockedWork]);
+  const signOut = React.useCallback(
+    (notice?: SessionNotice) => {
+      endUnlockedWork();
+      broadcast('sign-out');
+      forgetAccountContext();
+      const next: Session = notice ? { status: 'signed-out', notice } : signedOut;
+      // Updated now, so an unlock racing this sign-out finds no session to open.
+      sessionRef.current = next;
+      setSession(next);
+    },
+    [broadcast, endUnlockedWork, forgetAccountContext],
+  );
+
+  // The server ended this sign-in (signed out elsewhere, password changed, account closed).
+  React.useEffect(() => {
+    const check = () => {
+      const current = sessionRef.current;
+      if (current.status === 'signed-out') return;
+      if (directory.sessionActive(current.accountId, current.sessionId)) return;
+      signOut(directory.isActive(current.accountId) ? 'session-ended' : 'account-closed');
+    };
+    check();
+    return directory.subscribe(check);
+  }, [session, signOut]);
 
   const value = React.useMemo(
     () => ({
       session,
       getUnlockedSignal,
       signIn,
-      signInDemoRecipient,
-      signInWithRecoveryCode,
       finishRecoverySignIn,
       updateProfile,
       unlock,
       lock,
       signOut,
+      invitationId,
+      setInvitationId,
+      returnTo,
+      setReturnTo,
     }),
     [
       session,
       getUnlockedSignal,
       signIn,
-      signInDemoRecipient,
-      signInWithRecoveryCode,
       finishRecoverySignIn,
       updateProfile,
       unlock,
       lock,
       signOut,
+      invitationId,
+      returnTo,
     ],
   );
 
@@ -203,9 +270,12 @@ export const useSession = (): SessionContextValue => {
   return context;
 };
 
-/** The signed-in profile. Only for screens behind a signed-in route guard. */
-export const useProfile = (): Profile => {
+/** The signed-in account. Only for screens behind a signed-in route guard. */
+export const useSignedIn = (): SignedInSession => {
   const { session } = useSession();
-  if (session.status === 'signed-out') throw new Error('useProfile needs a signed-in session');
-  return session.profile;
+  if (session.status === 'signed-out') throw new Error('useSignedIn needs a signed-in session');
+  return session;
 };
+
+/** The signed-in profile. Only for screens behind a signed-in route guard. */
+export const useProfile = (): Profile => useSignedIn().profile;

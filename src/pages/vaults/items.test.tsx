@@ -6,8 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '@/app-providers';
 import { routes } from '@/routes';
 import { sampleVaults } from '@/sample/workspace';
-import { resetItemsPlaceholder } from '@/vault/item-service';
-import { resetVaultsPlaceholder } from '@/vault/vault-service';
+import { sessionFor } from '@/test/accounts';
 
 const work = sampleVaults[2];
 const STRIPE_VALUE = 'sk_test_SAMPLE0000000000000000';
@@ -17,12 +16,7 @@ const renderAt = (path: string) => {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const user = userEvent.setup();
   render(
-    <AppProviders
-      initialSession={{
-        status: 'unlocked',
-        profile: { name: 'Alex Morgan', email: 'alex@example.com' },
-      }}
-    >
+    <AppProviders initialSession={sessionFor()}>
       <RouterProvider router={router} />
     </AppProviders>,
   );
@@ -44,10 +38,7 @@ const axeViolations = async () => {
   return results.violations.map((violation) => `${violation.id}: ${violation.help}`);
 };
 
-beforeEach(() => {
-  resetVaultsPlaceholder();
-  resetItemsPlaceholder();
-});
+beforeEach(() => {});
 afterEach(() => {
   vi.restoreAllMocks();
 });

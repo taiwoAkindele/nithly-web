@@ -1,29 +1,12 @@
-import { Navigate, type RouteObject } from 'react-router';
+import { Navigate, useParams, type RouteObject } from 'react-router';
 import { HomeRedirect, RequireSession } from '@/auth/route-guards';
-import {
-  CantSignInPage,
-  NewPasskeyPage,
-  RecoveryCodePage,
-  SignInPage,
-} from '@/pages/auth/signin/SignInPages';
-import { SignUpFlow } from '@/pages/auth/signup/signup-flow';
-import {
-  SignUpConfirmKitPage,
-  SignUpDonePage,
-  SignUpEmailPage,
-  SignUpMasterPasswordPage,
-  SignUpPasskeyPage,
-  SignUpRecoveryKitPage,
-  SignUpVerifyPage,
-} from '@/pages/auth/signup/SignUpPages';
-import {
-  RecoverConfirmKitPage,
-  RecoverKeyPage,
-  RecoverNewKitPage,
-  RecoverNewPasswordPage,
-  RecoverVaultFlow,
-  UnlockPage,
-} from '@/pages/auth/unlock/UnlockPages';
+import { SignInPage } from '@/pages/auth/signin/SignInPage';
+import { UnlockPage } from '@/pages/auth/unlock/UnlockPage';
+
+/** The less common auth screens load when first opened; sign-in and unlock are in the entry. */
+const signInPages = () => import('@/pages/auth/signin/SignInPages');
+const signUpPages = () => import('@/pages/auth/signup/SignUpPages');
+const recoverPages = () => import('@/pages/auth/unlock/UnlockPages');
 
 /** The design-system reference is a development tool; production builds leave it out. */
 const devOnlyRoutes: RouteObject[] = import.meta.env.DEV
@@ -38,8 +21,18 @@ const devOnlyRoutes: RouteObject[] = import.meta.env.DEV
     ]
   : [];
 
+const ReceivedRedirect = () => {
+  const { shareId = '', entryId = '' } = useParams();
+  return (
+    <Navigate
+      to={`/people/shared-with-me/${encodeURIComponent(shareId)}/${encodeURIComponent(entryId)}`}
+      replace
+    />
+  );
+};
+
 /**
- * No route carries an email, code, password or key: those stay in memory (SAD Â§04).
+ * No route carries an email, code, password or key: those stay in memory (SAD §04).
  * Vaults and items appear by opaque ID only, never by name.
  */
 export const routes: RouteObject[] = [
@@ -55,69 +48,55 @@ export const routes: RouteObject[] = [
       </p>
     ),
   },
-  {
-    element: <RequireSession status="locked" recipient />,
-    hydrateFallbackElement: (
-      <p role="status" className="p-6">
-        Loading recipient workspace…
-      </p>
-    ),
-    children: [
-      {
-        path: '/received/unlock',
-        lazy: async () => ({
-          Component: (await import('@/pages/people/ReceivedPages')).RecipientUnlock,
-        }),
-      },
-    ],
-  },
-  {
-    element: <RequireSession status="unlocked" recipient />,
-    hydrateFallbackElement: (
-      <p role="status" className="p-6">
-        Loading recipient workspace…
-      </p>
-    ),
-    children: [
-      {
-        path: '/received',
-        lazy: async () => ({
-          Component: (await import('@/pages/people/ReceivedPages')).RecipientShell,
-        }),
-        children: [
-          {
-            index: true,
-            lazy: async () => ({
-              Component: (await import('@/pages/people/ReceivedPages')).ReceivedPage,
-            }),
-          },
-          {
-            path: ':shareId/:entryId',
-            lazy: async () => ({
-              Component: (await import('@/pages/people/ReceivedPages')).ReceivedRecordPage,
-            }),
-          },
-        ],
-      },
-    ],
-  },
+  // Received information moved into People (Step 3F). Old links still land in the right place.
+  { path: '/received', element: <Navigate to="/people/shared-with-me" replace /> },
+  { path: '/received/unlock', element: <Navigate to="/" replace /> },
+  { path: '/received/:shareId/:entryId', element: <ReceivedRedirect /> },
   {
     element: <RequireSession status="signed-out" />,
+    hydrateFallbackElement: (
+      <p role="status" className="p-6 text-muted-foreground">
+        Loading…
+      </p>
+    ),
     children: [
       { path: '/signin', element: <SignInPage /> },
-      { path: '/signin/help', element: <CantSignInPage /> },
-      { path: '/signin/recovery-code', element: <RecoveryCodePage /> },
+      {
+        path: '/signin/help',
+        lazy: async () => ({ Component: (await signInPages()).CantSignInPage }),
+      },
+      {
+        path: '/signin/recovery-code',
+        lazy: async () => ({ Component: (await signInPages()).RecoveryCodePage }),
+      },
       {
         path: '/signup',
-        element: <SignUpFlow />,
+        lazy: async () => ({
+          Component: (await import('@/pages/auth/signup/signup-flow')).SignUpFlow,
+        }),
         children: [
-          { index: true, element: <SignUpEmailPage /> },
-          { path: 'verify', element: <SignUpVerifyPage /> },
-          { path: 'passkey', element: <SignUpPasskeyPage /> },
-          { path: 'master-password', element: <SignUpMasterPasswordPage /> },
-          { path: 'recovery-kit', element: <SignUpRecoveryKitPage /> },
-          { path: 'confirm-kit', element: <SignUpConfirmKitPage /> },
-          { path: 'done', element: <SignUpDonePage /> },
+          { index: true, lazy: async () => ({ Component: (await signUpPages()).SignUpEmailPage }) },
+          {
+            path: 'verify',
+            lazy: async () => ({ Component: (await signUpPages()).SignUpVerifyPage }),
+          },
+          {
+            path: 'passkey',
+            lazy: async () => ({ Component: (await signUpPages()).SignUpPasskeyPage }),
+          },
+          {
+            path: 'master-password',
+            lazy: async () => ({ Component: (await signUpPages()).SignUpMasterPasswordPage }),
+          },
+          {
+            path: 'recovery-kit',
+            lazy: async () => ({ Component: (await signUpPages()).SignUpRecoveryKitPage }),
+          },
+          {
+            path: 'confirm-kit',
+            lazy: async () => ({ Component: (await signUpPages()).SignUpConfirmKitPage }),
+          },
+          { path: 'done', lazy: async () => ({ Component: (await signUpPages()).SignUpDonePage }) },
         ],
       },
     ],
@@ -130,7 +109,10 @@ export const routes: RouteObject[] = [
       </p>
     ),
     children: [
-      { path: '/signin/new-passkey', element: <NewPasskeyPage /> },
+      {
+        path: '/signin/new-passkey',
+        lazy: async () => ({ Component: (await signInPages()).NewPasskeyPage }),
+      },
       { path: '/unlock', element: <UnlockPage /> },
       {
         path: '/unlock/account',
@@ -140,12 +122,25 @@ export const routes: RouteObject[] = [
       },
       {
         path: '/unlock/recover',
-        element: <RecoverVaultFlow />,
+        lazy: async () => ({ Component: (await recoverPages()).RecoverVaultFlow }),
         children: [
-          { index: true, element: <RecoverKeyPage /> },
-          { path: 'new-password', element: <RecoverNewPasswordPage /> },
-          { path: 'new-kit', element: <RecoverNewKitPage /> },
-          { path: 'confirm-kit', element: <RecoverConfirmKitPage /> },
+          { index: true, lazy: async () => ({ Component: (await recoverPages()).RecoverKeyPage }) },
+          {
+            path: 'new-password',
+            lazy: async () => ({ Component: (await recoverPages()).RecoverNewPasswordPage }),
+          },
+          {
+            path: 'new-kit',
+            lazy: async () => ({ Component: (await recoverPages()).RecoverNewKitPage }),
+          },
+          {
+            path: 'confirm-kit',
+            lazy: async () => ({ Component: (await recoverPages()).RecoverConfirmKitPage }),
+          },
+          {
+            path: 'lost',
+            lazy: async () => ({ Component: (await recoverPages()).RecoverLostPage }),
+          },
         ],
       },
     ],
@@ -157,7 +152,7 @@ export const routes: RouteObject[] = [
         lazy: async () => ({ Component: (await import('@/layouts/app-shell')).AppShell }),
         hydrateFallbackElement: (
           <p role="status" className="p-6 text-muted-foreground">
-            Loading your workspaceâ€¦
+            Loading your workspace…
           </p>
         ),
         children: [
@@ -300,6 +295,12 @@ export const routes: RouteObject[] = [
             }),
           })),
           {
+            path: '/people/shared-with-me/:shareId/:entryId',
+            lazy: async () => ({
+              Component: (await import('@/pages/people/ReceivedPages')).ReceivedRecordPage,
+            }),
+          },
+          {
             path: '/people/share',
             lazy: async () => ({ Component: (await import('@/pages/people/SharePage')).SharePage }),
           },
@@ -307,6 +308,18 @@ export const routes: RouteObject[] = [
             path: '/account',
             lazy: async () => ({
               Component: (await import('@/pages/account/AccountPage')).AccountPage,
+            }),
+          },
+          {
+            path: '/welcome',
+            lazy: async () => ({
+              Component: (await import('@/pages/overview/WelcomePage')).WelcomePage,
+            }),
+          },
+          {
+            path: '/account/export',
+            lazy: async () => ({
+              Component: (await import('@/pages/account/ExportPage')).ExportPage,
             }),
           },
           {

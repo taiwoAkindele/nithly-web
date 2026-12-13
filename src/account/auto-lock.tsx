@@ -1,7 +1,8 @@
 import * as React from 'react';
 import { useSession } from '@/auth/session';
 import { useToast } from '@/components/ui/toast';
-import { accountService, DEFAULT_AUTO_LOCK_MINUTES, type AutoLockMinutes } from './account-service';
+import { DEFAULT_AUTO_LOCK_MINUTES, type AutoLockMinutes } from './account-service';
+import { useAccountService } from './use-account-service';
 
 type AutoLockValue = {
   minutes: AutoLockMinutes;
@@ -20,6 +21,7 @@ const CHECK_EVERY_MS = 5_000;
  */
 export const AutoLockProvider = ({ children }: { children: React.ReactNode }) => {
   const { lock } = useSession();
+  const accountService = useAccountService();
   const notify = useToast();
   const [minutes, setMinutesState] = React.useState<AutoLockMinutes>(DEFAULT_AUTO_LOCK_MINUTES);
 
@@ -31,7 +33,7 @@ export const AutoLockProvider = ({ children }: { children: React.ReactNode }) =>
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [accountService]);
 
   React.useEffect(() => {
     let lastActivity = Date.now();
@@ -62,11 +64,14 @@ export const AutoLockProvider = ({ children }: { children: React.ReactNode }) =>
     };
   }, [minutes, lock, notify]);
 
-  const setMinutes = React.useCallback(async (next: AutoLockMinutes) => {
-    const result = await accountService.setAutoLockMinutes(next);
-    if (result.ok) setMinutesState(next);
-    return result.ok;
-  }, []);
+  const setMinutes = React.useCallback(
+    async (next: AutoLockMinutes) => {
+      const result = await accountService.setAutoLockMinutes(next);
+      if (result.ok) setMinutesState(next);
+      return result.ok;
+    },
+    [accountService],
+  );
 
   const value = React.useMemo(() => ({ minutes, setMinutes }), [minutes, setMinutes]);
 

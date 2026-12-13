@@ -1,19 +1,9 @@
 import * as React from 'react';
+import { useWorkspace } from '@/accounts/workspace-provider';
 import { useSession } from '@/auth/session';
 import { useConnectedRecords } from '@/records/connected-records';
 import { calendarDate } from '@/records/model';
-import { recordService } from '@/records/record-service';
 import { maintenanceView, type Suggestion } from './maintenance';
-
-let dismissed: ReadonlySet<string> = new Set();
-const listeners = new Set<() => void>();
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
-const snapshot = () => dismissed;
 
 export const useToday = () => {
   const [today, setToday] = React.useState(() => calendarDate(new Date()));
@@ -46,8 +36,9 @@ export const useMaintenance = () => {
     passwordFindings,
   } = useConnectedRecords();
   const { getUnlockedSignal } = useSession();
+  const { records: recordService, dismissals } = useWorkspace();
   const today = useToday();
-  const hidden = React.useSyncExternalStore(subscribe, snapshot);
+  const hidden = React.useSyncExternalStore(dismissals.subscribe, dismissals.snapshot);
   const view = React.useMemo(
     () => maintenanceView(records, reminders, catalog, passwordFindings, today, hidden),
     [records, reminders, catalog, passwordFindings, today, hidden],
@@ -56,11 +47,10 @@ export const useMaintenance = () => {
     if (
       getUnlockedSignal()?.aborted !== false ||
       !recordService.hasRecord(record.ref) ||
-      dismissed.has(id)
+      hidden.has(id)
     )
       return;
-    dismissed = new Set([...dismissed, id]);
-    for (const listener of listeners) listener();
+    dismissals.dismiss(id);
   };
   return { view, today, dismiss };
 };

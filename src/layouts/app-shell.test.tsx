@@ -2,21 +2,21 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { AppProviders } from '@/app-providers';
 import { routes } from '@/routes';
 import { sampleVaults } from '@/sample/workspace';
+import { sharingService } from '@/sharing/sharing-service';
+import { sessionFor } from '@/test/accounts';
+
+// Start without the demo's seeded trusted people.
+beforeEach(() => sharingService.reset());
 
 const renderUnlockedAt = (path: string) => {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const user = userEvent.setup();
   render(
-    <AppProviders
-      initialSession={{
-        status: 'unlocked',
-        profile: { name: 'Alex Morgan', email: 'alex@example.com' },
-      }}
-    >
+    <AppProviders initialSession={sessionFor()}>
       <RouterProvider router={router} />
     </AppProviders>,
   );

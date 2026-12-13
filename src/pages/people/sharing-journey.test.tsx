@@ -1,16 +1,17 @@
 ﻿import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { expect, it } from 'vitest';
+import { beforeEach, expect, it } from 'vitest';
+import { sampleCredentials } from '@/accounts/directory';
 import { AppProviders } from '@/app-providers';
-import { useSession } from '@/auth/session';
 import { routes } from '@/routes';
-import { ownerId } from '@/sharing/model';
 import { sharingService } from '@/sharing/sharing-service';
+import { actorFor, CASEY_ACCOUNT_ID, sessionFor } from '@/test/accounts';
 
-it('retains selections across searches and removes revoked recipient details and search results', async () => {
-  const profile = { name: 'Demo owner', email: 'alex@example.com' };
-  const owner = { id: ownerId, profile, signal: new AbortController().signal };
+beforeEach(() => sharingService.reset());
+
+it('shares from one account, and the other finds it through unified search until it is revoked', async () => {
+  const owner = actorFor();
   const contact = sharingService.saveContact(owner, {
     name: 'Sample Casey',
     email: 'casey@example.com',
@@ -18,26 +19,17 @@ it('retains selections across searches and removes revoked recipient details and
   });
   if (!contact.ok) throw new Error(contact.error);
   const invitation = sharingService.invite(owner, contact.value.id, 'journey-invitation');
-  const account = sharingService.demoAccount('casey@example.com');
-  if (!invitation.ok || !account) throw new Error('Missing synthetic invitation');
-  expect(
-    sharingService.respond(
-      { ...account, signal: new AbortController().signal },
-      invitation.value.id,
-      true,
-    ).ok,
-  ).toBe(true);
+  if (!invitation.ok) throw new Error(invitation.error);
+  expect(sharingService.respond(actorFor(CASEY_ACCOUNT_ID), invitation.value.id, true).ok).toBe(
+    true,
+  );
+
   const router = createMemoryRouter(routes, {
     initialEntries: ['/people/share?contact=' + contact.value.id],
   });
-  let signInRecipient: ReturnType<typeof useSession>['signInDemoRecipient'] | undefined;
-  const Harness = () => {
-    signInRecipient = useSession().signInDemoRecipient;
-    return <RouterProvider router={router} />;
-  };
   render(
-    <AppProviders initialSession={{ status: 'unlocked', profile }}>
-      <Harness />
+    <AppProviders initialSession={sessionFor()}>
+      <RouterProvider router={router} />
     </AppProviders>,
   );
   const user = userEvent.setup();
@@ -56,25 +48,52 @@ it('retains selections across searches and removes revoked recipient details and
   await screen.findByRole('heading', { name: 'Shared by me' });
   const [outgoing] = sharingService.outgoing(owner);
   if (!outgoing) throw new Error('Missing share');
-  act(() => {
-    signInRecipient?.(account.id, account.profile);
-  });
-  await screen.findByRole('heading', { name: 'Shared with me' });
-  expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Search shared information' }));
-  const palette = within(await screen.findByRole('dialog', { name: 'Search shared information' }));
+
+  // Alex signs out; Casey signs in to Casey's own account on the same device.
+  await user.click(screen.getByRole('button', { name: /account menu/i }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
+  await screen.findByRole('heading', { level: 1, name: /sign in to nithly/i });
+  await user.click(screen.getByRole('button', { name: /sign in with a passkey/i }));
+  const prompt = await screen.findByRole('dialog', { name: 'Simulated passkey prompt' });
+  await user.click(within(prompt).getByRole('button', { name: /casey rivera/i }));
+  await screen.findByRole('heading', { level: 1, name: /unlock your vault/i });
+  await user.type(
+    screen.getByLabelText('Master password'),
+    sampleCredentials[CASEY_ACCOUNT_ID].masterPassword,
+  );
+  await user.click(screen.getByRole('button', { name: 'Unlock' }));
+  await screen.findByRole('heading', { level: 1, name: /life overview/i });
+
+  // One search finds Casey's own records and what Alex shared, in separate groups.
+  await user.click(
+    screen.getAllByRole('button', { name: /search (all vaults|your records)/i })[0]!,
+  );
+  const palette = within(await screen.findByRole('dialog', { name: 'Search all vaults' }));
   await user.type(palette.getByRole('combobox'), 'passport');
-  expect(palette.getByRole('group', { name: 'Shared with me' })).toBeVisible();
+  const shared = await palette.findByRole('group', { name: 'Shared with me' });
+  const sharedPassport = within(shared).getByRole('option', { name: /travel passport/i });
+  expect(sharedPassport).toHaveTextContent('Document · Identification');
+  expect(sharedPassport).not.toHaveTextContent(/alex morgan/i);
+  await user.clear(palette.getByRole('combobox'));
+  await user.type(palette.getByRole('combobox'), 'licence');
+  expect(palette.getByRole('group', { name: 'Personal' })).toBeVisible();
+  expect(palette.queryByRole('group', { name: 'Shared with me' })).not.toBeInTheDocument();
+  await user.clear(palette.getByRole('combobox'));
+  await user.type(palette.getByRole('combobox'), 'passport');
+  await palette.findByRole('group', { name: 'Shared with me' });
   await user.keyboard('{Enter}');
   expect(await screen.findByRole('heading', { name: 'Travel passport', level: 1 })).toBeVisible();
   expect(screen.queryByText(/vehicle registration/i)).not.toBeInTheDocument();
+
   act(() => {
     expect(sharingService.revoke(owner, outgoing.share.id, outgoing.share.revision).ok).toBe(true);
   });
   await screen.findByRole('heading', { name: 'Shared information unavailable' });
   expect(screen.queryByRole('heading', { name: 'Travel passport' })).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Search shared information' }));
-  const after = within(await screen.findByRole('dialog', { name: 'Search shared information' }));
+  await user.click(
+    screen.getAllByRole('button', { name: /search (all vaults|your records)/i })[0]!,
+  );
+  const after = within(await screen.findByRole('dialog', { name: 'Search all vaults' }));
   await user.type(after.getByRole('combobox'), 'passport');
   expect(after.queryByRole('option')).not.toBeInTheDocument();
-}, 15_000);
+}, 25_000);

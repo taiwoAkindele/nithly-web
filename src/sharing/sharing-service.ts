@@ -1,9 +1,14 @@
-﻿import { attachmentService } from '@/attachments/attachment-service';
-import { recordKey, toRecordRef } from '@/records/model';
-import { recordService } from '@/records/record-service';
-import { vaultService } from '@/vault/vault-service';
+﻿import {
+  ALEX_ACCOUNT_ID,
+  CASEY_ACCOUNT_ID,
+  directory,
+  normaliseEmail,
+  type AccountId,
+} from '@/accounts/directory';
+import { workspaces, type Workspace } from '@/accounts/workspaces';
+import { recordKey, toRecordRef, type LifeRecord } from '@/records/model';
 import {
-  registerOwnerSharingClosure,
+  registerAccountSharingClosure,
   registerSharingAttention,
   registerSharingImpact,
   type SharingTarget,
@@ -11,7 +16,6 @@ import {
 import {
   fail,
   ok,
-  ownerId,
   type Actor,
   type Contact,
   type ContactInput,
@@ -28,17 +32,33 @@ import {
 } from './model';
 import { createSnapshotReader, selectedFiles, selectionKey } from './snapshots';
 
+/**
+ * PLACEHOLDER sharing service: the server side of trusted people and selective
+ * sharing, for independent accounts (decision of 2026-12-13).
+ *
+ * It is the only part of the app that reads across accounts, and only inside
+ * these operations: each checks the actor's active sign-in, that the actor owns
+ * the contact, invitation or share, and that a recipient reads only what was
+ * granted to them. Nothing here exposes another account's workspace.
+ *
+ * Trust is directional. Accepting an invitation connects the two accounts and
+ * makes the invitee eligible to receive from the inviter. It adds nothing to
+ * the invitee's own trusted people and grants the inviter no access. The
+ * invitee may later designate the inviter, and because the accounts are already
+ * connected, no second invitation is needed. Eligibility needs:
+ * - a contact the owner designated, linked to the recipient's account;
+ * - an active connection between the two accounts (it ends only when either
+ *   account closes);
+ * - the recipient's readiness for this owner (simulated verification).
+ * A declined, cancelled or expired invitation connects nothing. Removing a
+ * contact ends that one designation, and optionally its shares; the connection
+ * stays, so designating the person again needs no new invitation.
+ */
+
 const week = 7 * 86_400_000;
 const limit = 200;
 const maximumEntries = 50;
 const maximumFiles = 200;
-const sampleNames = new Map([
-  ['casey@example.com', 'Casey Rivera'],
-  ['sam@example.com', 'Sam Morgan'],
-  ['jordan@example.com', 'Jordan Lee'],
-]);
-const emailKey = (email: string) => email.trim().toLowerCase();
-const scopeIsOwner = (actor?: Actor) => actor?.id === ownerId && !actor.signal.aborted;
 
 type Preview = {
   records: readonly SharedRecord[];
@@ -47,25 +67,37 @@ type Preview = {
   previous?: readonly { id: string; title: string; files: readonly SharedFile[] }[];
 };
 type Receipt = { signature: string; id: string };
+type Readiness = { ready: boolean; generation: number };
+type Connection = { since: number; state: 'active' | 'ended' };
+type Sources = {
+  workspace: Workspace;
+  observed: readonly LifeRecord[];
+  byKey: ReadonlyMap<string, LifeRecord>;
+};
+
+/** One key per pair of accounts, the same whichever side asks. */
+const pairKey = (a: AccountId, b: AccountId) => (a < b ? a + '|' + b : b + '|' + a);
+/** One key per direction: the owner sharing with the recipient. */
+const directedKey = (owner: AccountId, recipient: AccountId) => owner + '>' + recipient;
 
 export const createSharingService = ({
   now = Date.now,
   observe = false,
-}: { now?: () => number; observe?: boolean } = {}) => {
+  seed = false,
+}: { now?: () => number; observe?: boolean; seed?: boolean } = {}) => {
   const contacts = new Map<string, Contact>();
   const invitations = new Map<string, Invitation>();
-  const recipients = new Map<string, Recipient>();
-  const recipientByEmail = new Map<string, string>();
+  const connections = new Map<string, Connection>();
+  const readiness = new Map<string, Readiness>();
   const shares = new Map<string, Share>();
   const receipts = new Map<string, Receipt>();
   const reviews = new WeakMap<Preview, string>();
   const snapshots = createSnapshotReader();
   const listeners = new Set<() => void>();
+  const sourceCache = new Map<AccountId, Sources>();
+  const unobserve = new Map<Workspace, () => void>();
   let revision = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let observedRecords = recordService.snapshot().records;
-  const recordByKey = () => new Map(observedRecords.map((record) => [recordKey(record), record]));
-  let sources = recordByKey();
 
   const scheduleExpiry = () => {
     if (timer) clearTimeout(timer);
@@ -88,27 +120,123 @@ export const createSharingService = ({
     for (const listener of listeners) listener();
   }
 
+  /* -------------------------------------------------------------- */
+  /* Actors and accounts                                             */
+  /* -------------------------------------------------------------- */
+
+  /** The actor's sign-in is still active: nothing else is trusted from the client. */
+  const valid = (actor: Actor | undefined): actor is Actor =>
+    Boolean(actor && !actor.signal.aborted && directory.sessionActive(actor.id, actor.sessionId));
+
+  const connected = (a: AccountId, b: AccountId) =>
+    a !== b &&
+    connections.get(pairKey(a, b))?.state === 'active' &&
+    directory.isActive(a) &&
+    directory.isActive(b);
+
+  const connect = (a: AccountId, b: AccountId) => {
+    const key = pairKey(a, b);
+    if (connections.get(key)?.state !== 'active') {
+      connections.set(key, { since: now(), state: 'active' });
+    }
+  };
+
+  const readinessFor = (owner: AccountId, recipient: AccountId) => {
+    const key = directedKey(owner, recipient);
+    let found = readiness.get(key);
+    if (!found) {
+      found = { ready: true, generation: 1 };
+      readiness.set(key, found);
+    }
+    return found;
+  };
+
+  /** The account a contact may share with now, if any. */
+  const linkedAccount = (contact: Contact) =>
+    contact.accountId && connected(contact.ownerId, contact.accountId)
+      ? contact.accountId
+      : undefined;
+
+  const recipientOf = (contact: Contact): Recipient | undefined => {
+    const accountId = linkedAccount(contact);
+    const profile = accountId && directory.profile(accountId);
+    if (!accountId || !profile) return;
+    return { id: accountId, profile, ...readinessFor(contact.ownerId, accountId) };
+  };
+
+  /** An address already connected to the owner links straight away, without a new invitation. */
+  const accountToLink = (owner: AccountId, email: string) => {
+    const accountId = directory.accountForEmail(email);
+    return accountId && connected(owner, accountId) ? accountId : undefined;
+  };
+
+  /* -------------------------------------------------------------- */
+  /* Sources: the issuing account's own workspace                    */
+  /* -------------------------------------------------------------- */
+
+  const recordMap = (records: readonly LifeRecord[]) =>
+    new Map(records.map((record) => [recordKey(record), record]));
+
+  const watch = (workspace: Workspace) => {
+    if (unobserve.has(workspace)) return;
+    const offRecords = workspace.records.subscribe(() => onRecordsChanged(workspace));
+    const offFiles = workspace.attachments.subscribe(() => {
+      if ([...shares.values()].some(({ issuerId }) => issuerId === workspace.accountId)) publish();
+    });
+    unobserve.set(workspace, () => {
+      offRecords();
+      offFiles();
+    });
+  };
+
+  /** The issuer's current records, read only for its own shares. */
+  const sourcesOf = (accountId: AccountId): Sources | undefined => {
+    const workspace = workspaces.of(accountId);
+    if (!workspace) {
+      sourceCache.delete(accountId);
+      return;
+    }
+    let cached = sourceCache.get(accountId);
+    const { records } = workspace.records.snapshot();
+    if (!cached || cached.workspace !== workspace || cached.observed !== records) {
+      if (cached && cached.workspace !== workspace) {
+        // The account's workspace was replaced (tests reset it): stop watching the old one.
+        unobserve.get(cached.workspace)?.();
+        unobserve.delete(cached.workspace);
+      }
+      watch(workspace);
+      cached = { workspace, observed: records, byKey: recordMap(records) };
+      sourceCache.set(accountId, cached);
+    }
+    return cached;
+  };
+
   const invitationState = (invite: Invitation) =>
     invite.state === 'pending' && invite.expiresAt <= now() ? ('expired' as const) : invite.state;
   const validRecipient = (share: Share) => {
-    const recipient = recipients.get(share.recipientId);
-    return recipient?.ready && recipient.generation === share.recipientGeneration;
+    if (!connected(share.issuerId, share.recipientId)) return false;
+    const current = readinessFor(share.issuerId, share.recipientId);
+    return current.ready && current.generation === share.recipientGeneration;
   };
   const unexpired = (share: Share) => share.expiresAt === undefined || share.expiresAt > now();
-  const hasLiveSource = (entry: Entry) =>
-    !entry.ended &&
-    vaultService.hasVault(entry.source.vaultId) &&
-    sources.has(recordKey(entry.source));
+  const hasLiveSource = (share: Share, entry: Entry) => {
+    if (entry.ended) return false;
+    const sources = sourcesOf(share.issuerId);
+    return Boolean(
+      sources?.workspace.vaults.hasVault(entry.source.vaultId) &&
+      sources.byKey.has(recordKey(entry.source)),
+    );
+  };
   const entryActive = (share: Share, entry: Entry) => {
-    if (!unexpired(share) || !validRecipient(share) || !hasLiveSource(entry)) return false;
+    if (!unexpired(share) || !validRecipient(share) || !hasLiveSource(share, entry)) return false;
     const parent = entry.parentId && share.entries.find(({ id }) => id === entry.parentId);
-    return !entry.parentId || Boolean(parent && hasLiveSource(parent));
+    return !entry.parentId || Boolean(parent && hasLiveSource(share, parent));
   };
   const status = (share: Share): ShareStatus => {
     const active = share.entries.filter((entry) => entryActive(share, entry)).length;
     if (active) return active === share.entries.length ? 'active' : 'partial';
     if (!unexpired(share)) return 'expired';
-    const remaining = share.entries.find(hasLiveSource);
+    const remaining = share.entries.find((entry) => hasLiveSource(share, entry));
     if (remaining && !validRecipient(share)) return 'verification required';
     return (
       share.entries.find(({ ended }) => ended === 'moved' || ended === 'deleted')?.ended ??
@@ -130,16 +258,20 @@ export const createSharingService = ({
       ),
     });
   };
-  const onRecordsChanged = () => {
-    const { records } = recordService.snapshot();
-    if (records === observedRecords) return;
-    observedRecords = records;
-    sources = recordByKey();
-    const existingIds = new Set(records.map(({ kind, id }) => kind + '/' + id));
+  const endShare = (share: Share) =>
+    setEntryEnds(share, new Set(share.entries.map(({ id }) => id)), 'revoked');
+
+  /** A record moved or deleted in the issuer's workspace ends the entries that came from it. */
+  function onRecordsChanged(workspace: Workspace) {
+    const accountId = workspace.accountId;
+    const sources = sourcesOf(accountId);
+    if (!sources || sources.workspace !== workspace) return;
+    const existingIds = new Set(sources.observed.map(({ kind, id }) => kind + '/' + id));
     for (const share of shares.values()) {
+      if (share.issuerId !== accountId) continue;
       const withdrawnParents = new Map<string, 'moved' | 'deleted'>();
       const ended = share.entries.map((entry): Entry => {
-        if (entry.ended || sources.has(recordKey(entry.source))) return entry;
+        if (entry.ended || sources.byKey.has(recordKey(entry.source))) return entry;
         const reason = existingIds.has(entry.source.kind + '/' + entry.source.id)
           ? 'moved'
           : 'deleted';
@@ -158,14 +290,20 @@ export const createSharingService = ({
       }
     }
     publish();
-  };
+  }
+
+  /* -------------------------------------------------------------- */
+  /* Impact, attention and closure: scoped to one account            */
+  /* -------------------------------------------------------------- */
 
   const versionsMatch = (target: SharingTarget, entry: Entry) =>
     !target.versions || entry.files.some(({ versionId }) => target.versions?.includes(versionId));
-  const impact = (targets: readonly SharingTarget[]) => {
+  /** The shares this account issued that a change to these targets would affect. */
+  const impact = (accountId: AccountId, targets: readonly SharingTarget[]) => {
     const affected = [];
     const keys = new Map(targets.map((target) => [recordKey(target), target]));
     for (const share of shares.values()) {
+      if (share.issuerId !== accountId) continue;
       if (
         share.entries.some((entry) => {
           const target = keys.get(recordKey(entry.source));
@@ -182,49 +320,95 @@ export const createSharingService = ({
       shares: affected,
     };
   };
-  const unobserveRecords = recordService.subscribe(onRecordsChanged);
-  const unobserveFiles = attachmentService.subscribe(() => {
-    if (shares.size) publish();
-  });
+
+  const pendingInvitationsFor = (accountId: AccountId) => {
+    const email = directory.profile(accountId)?.email;
+    if (!email) return [];
+    const address = normaliseEmail(email);
+    return [...invitations.values()].filter(
+      (invite) =>
+        invite.email === address &&
+        invite.ownerId !== accountId &&
+        invitationState(invite) === 'pending',
+    );
+  };
+
+  const attention = (accountId: AccountId) =>
+    [...contacts.values()].some((contact) => {
+      if (contact.ownerId !== accountId) return false;
+      const recipient = recipientOf(contact);
+      return Boolean(recipient && !recipient.ready);
+    }) || pendingInvitationsFor(accountId).length > 0;
+
+  /**
+   * Closes one account's sharing: what it issued ends, what it received is
+   * gone, its contacts and invitations are deleted, its connections end, and
+   * other accounts' designations of it are unlinked.
+   */
+  const closeAccount = (accountId: AccountId) => {
+    for (const share of [...shares.values()]) {
+      if (share.recipientId === accountId) shares.delete(share.id);
+      else if (share.issuerId === accountId) endShare(share);
+    }
+    for (const invite of invitations.values()) {
+      if (invite.ownerId === accountId && invite.state === 'pending') {
+        invitations.set(invite.id, { ...invite, state: 'cancelled' });
+      }
+    }
+    for (const contact of [...contacts.values()]) {
+      if (contact.ownerId === accountId) {
+        contacts.delete(contact.id);
+      } else if (contact.accountId === accountId) {
+        const unlinked = { ...contact };
+        delete unlinked.accountId;
+        contacts.set(contact.id, unlinked);
+      }
+    }
+    for (const [key, connection] of connections) {
+      if (key.split('|').includes(accountId))
+        connections.set(key, { ...connection, state: 'ended' });
+    }
+    for (const key of [...readiness.keys()]) {
+      if (key.split('>').includes(accountId)) readiness.delete(key);
+    }
+    sourceCache.delete(accountId);
+    publish();
+  };
+
   const unregisterImpact = observe ? registerSharingImpact(impact) : undefined;
   if (observe) {
-    registerSharingAttention(() => [...recipients.values()].some(({ ready }) => !ready));
-    registerOwnerSharingClosure(() => {
-      shares.clear();
-      invitations.clear();
-      contacts.clear();
-      recipients.clear();
-      recipientByEmail.clear();
-      receipts.clear();
-      publish();
-    });
+    registerSharingAttention(attention);
+    registerAccountSharingClosure(closeAccount);
   }
 
-  const acceptedRecipient = (contact: Contact) => {
-    for (const invitation of invitations.values()) {
-      if (
-        invitation.contactId === contact.id &&
-        invitation.email === emailKey(contact.email) &&
-        invitation.state === 'accepted'
-      )
-        return recipients.get(invitation.recipientId);
-    }
+  /* -------------------------------------------------------------- */
+  /* Contacts and invitations                                        */
+  /* -------------------------------------------------------------- */
+
+  const ownedContact = (actor: Actor, id: string) => {
+    const contact = contacts.get(id);
+    return contact?.ownerId === actor.id ? contact : undefined;
   };
   const invitationFor = (contact: Contact) =>
     [...invitations.values()]
       .reverse()
       .find(
-        (invite) => invite.contactId === contact.id && invite.email === emailKey(contact.email),
+        (invite) =>
+          invite.contactId === contact.id && invite.email === normaliseEmail(contact.email),
       );
-  const managedContactShares = (id: string) =>
+  const managedContactShares = (contact: Contact) =>
     [...shares.values()].filter(
-      (share) => share.contactId === id && unexpired(share) && share.entries.some(hasLiveSource),
+      (share) =>
+        share.issuerId === contact.ownerId &&
+        share.contactId === contact.id &&
+        unexpired(share) &&
+        share.entries.some((entry) => hasLiveSource(share, entry)),
     );
   const contactRemoval = (contact: Contact) => {
     const pending = [...invitations.values()].filter(
       (invite) => invite.contactId === contact.id && invitationState(invite) === 'pending',
     );
-    const affected = managedContactShares(contact.id);
+    const affected = managedContactShares(contact);
     return {
       pending,
       affected,
@@ -237,13 +421,15 @@ export const createSharingService = ({
   };
 
   const execute = <T extends { id: string }>(
+    accountId: AccountId,
     name: string,
     operation: string,
     signature: string,
     run: () => Result<T>,
     resolve: (id: string) => T | undefined,
   ): Result<T> => {
-    const key = name + '/' + operation;
+    // Receipts are per account: one account can never replay another's operation.
+    const key = accountId + '/' + name + '/' + operation;
     const receipt = receipts.get(key);
     if (receipt) {
       if (receipt.signature !== signature) return fail('conflict');
@@ -262,52 +448,58 @@ export const createSharingService = ({
   };
 
   const listContacts = (actor?: Actor): ContactView[] => {
-    if (!scopeIsOwner(actor)) return [];
-    return [...contacts.values()].map((contact) => {
-      const invitation = invitationFor(contact);
-      return {
-        ...contact,
-        ...(invitation
-          ? { invitation: { ...invitation, state: invitationState(invitation) } }
-          : {}),
-        recipient: acceptedRecipient(contact),
-      };
-    });
+    if (!valid(actor)) return [];
+    return [...contacts.values()]
+      .filter((contact) => contact.ownerId === actor.id)
+      .map((contact) => {
+        const invitation = invitationFor(contact);
+        return {
+          ...contact,
+          ...(invitation
+            ? { invitation: { ...invitation, state: invitationState(invitation) } }
+            : {}),
+          recipient: recipientOf(contact),
+        };
+      });
   };
   const saveContact = (
     actor: Actor | undefined,
     input: ContactInput,
     expected?: Pick<Contact, 'id' | 'revision'>,
   ): Result<Contact> => {
-    if (!scopeIsOwner(actor)) return fail('unavailable');
-    const previous = expected && contacts.get(expected.id);
+    if (!valid(actor)) return fail('unavailable');
+    const previous = expected && ownedContact(actor, expected.id);
     if (expected && previous?.revision !== expected.revision) return fail('conflict');
     const name = input.name.trim();
-    const email = emailKey(input.email);
+    const email = normaliseEmail(input.email);
     const relationship = input.relationship.trim();
+    const ownEmail = normaliseEmail(directory.profile(actor.id)?.email ?? '');
     if (
       !name ||
       name.length > 100 ||
       email.length > 254 ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-      relationship.length > 60
+      relationship.length > 60 ||
+      // You can't designate yourself.
+      email === ownEmail
     )
       return fail('invalid');
-    if (
-      [...contacts.values()].some(
-        (contact) => contact.email === email && contact.id !== previous?.id,
-      )
-    )
+    const owned = [...contacts.values()].filter((contact) => contact.ownerId === actor.id);
+    if (owned.some((contact) => contact.email === email && contact.id !== previous?.id))
       return fail('duplicate');
-    if (!previous && contacts.size >= limit) return fail('capacity');
-    const contact = {
+    if (!previous && owned.length >= limit) return fail('capacity');
+    const sameEmail = previous?.email === email;
+    const accountId = sameEmail ? previous.accountId : accountToLink(actor.id, email);
+    const contact: Contact = {
       id: previous?.id ?? crypto.randomUUID(),
+      ownerId: actor.id,
       name,
       email,
       relationship,
       revision: (previous?.revision ?? 0) + 1,
+      ...(accountId ? { accountId } : {}),
     };
-    if (previous && previous.email !== email) {
+    if (previous && !sameEmail) {
       for (const invite of invitations.values()) {
         if (invite.contactId === previous.id && invitationState(invite) === 'pending')
           invitations.set(invite.id, { ...invite, state: 'cancelled' });
@@ -323,14 +515,13 @@ export const createSharingService = ({
     token: string,
     choice: 'revoke' | 'retain',
   ): Result<undefined> => {
-    const contact = scopeIsOwner(actor) && contacts.get(id);
+    const contact = valid(actor) ? ownedContact(actor, id) : undefined;
     if (!contact) return fail('unavailable');
     const { pending, affected, token: current } = contactRemoval(contact);
     if (current !== token) return fail('conflict');
     for (const invite of pending) invitations.set(invite.id, { ...invite, state: 'cancelled' });
     if (choice === 'revoke') {
-      for (const share of affected)
-        setEntryEnds(share, new Set(share.entries.map(({ id }) => id)), 'revoked');
+      for (const share of affected) endShare(share);
     }
     contacts.delete(id);
     publish();
@@ -343,12 +534,13 @@ export const createSharingService = ({
     resend?: string,
     expectedRevision?: number,
   ): Result<Invitation> => {
-    if (!scopeIsOwner(actor) || !actor) return fail('unavailable');
-    const contact = contacts.get(contactId);
+    if (!valid(actor)) return fail('unavailable');
+    const contact = ownedContact(actor, contactId);
     if (!contact) return fail('unavailable');
     if (expectedRevision !== undefined && contact.revision !== expectedRevision)
       return fail('conflict');
     return execute(
+      actor.id,
       'invite',
       operation,
       contactId + '|' + (resend ?? ''),
@@ -356,15 +548,13 @@ export const createSharingService = ({
         const previous = invitationFor(contact);
         const pending = previous && invitationState(previous) === 'pending' ? previous : undefined;
         if (resend && pending?.id !== resend) return fail('conflict');
-        if (!resend && (pending || acceptedRecipient(contact))) return fail('duplicate');
+        if (!resend && (pending || recipientOf(contact))) return fail('duplicate');
         if (invitations.size >= limit) return fail('capacity');
         if (pending) invitations.set(pending.id, { ...pending, state: 'cancelled' });
-        const recipientId = recipientByEmail.get(contact.email) ?? crypto.randomUUID();
-        recipientByEmail.set(contact.email, recipientId);
         const value: Invitation = {
           id: crypto.randomUUID(),
           contactId,
-          recipientId,
+          ownerId: actor.id,
           email: contact.email,
           sender: actor.profile.name,
           expiresAt: now() + week,
@@ -378,31 +568,52 @@ export const createSharingService = ({
     );
   };
   const cancelInvitation = (actor: Actor | undefined, id: string): Result<undefined> => {
-    const found = scopeIsOwner(actor) && invitations.get(id);
-    if (!found || invitationState(found) !== 'pending') return fail('unavailable');
+    const found = valid(actor) ? invitations.get(id) : undefined;
+    if (!found || found.ownerId !== actor?.id || invitationState(found) !== 'pending')
+      return fail('unavailable');
     invitations.set(id, { ...found, state: 'cancelled' });
     publish();
     return ok(undefined);
   };
+  /**
+   * Whether this account may answer the invitation: its verified email is the
+   * one invited. A wrong account learns nothing about who was invited.
+   */
+  const intendedFor = (actor: Actor, invite: Invitation) => {
+    const email = directory.profile(actor.id)?.email;
+    return (
+      Boolean(email) && invite.ownerId !== actor.id && normaliseEmail(email ?? '') === invite.email
+    );
+  };
   const respond = (actor: Actor | undefined, id: string, accept: boolean): Result<undefined> => {
-    const invite = invitations.get(id);
-    if (!actor || actor.signal.aborted || !invite || actor.id !== invite.recipientId)
+    const found = invitations.get(id);
+    if (!valid(actor) || !found || !intendedFor(actor, found)) return fail('unavailable');
+    if (accept && found.state === 'accepted') return ok(undefined);
+    if (invitationState(found) !== 'pending') return fail('unavailable');
+    const contact = contacts.get(found.contactId);
+    if (
+      !contact ||
+      contact.ownerId !== found.ownerId ||
+      contact.email !== found.email ||
+      !directory.isActive(found.ownerId)
+    )
       return fail('unavailable');
-    if (accept && invite.state === 'accepted') return ok(undefined);
-    if (invitationState(invite) !== 'pending') return fail('unavailable');
-    const contact = contacts.get(invite.contactId);
-    if (!contact || contact.email !== invite.email) return fail('unavailable');
-    if (accept && !recipients.has(actor.id))
-      recipients.set(actor.id, {
-        id: actor.id,
-        profile: { ...actor.profile },
-        ready: true,
-        generation: 1,
-      });
-    invitations.set(id, { ...invite, state: accept ? 'accepted' : 'declined' });
+    if (accept) {
+      connect(found.ownerId, actor.id);
+      readinessFor(found.ownerId, actor.id);
+      // Linking is not an edit by the owner: an edit already open stays valid.
+      contacts.set(contact.id, { ...contact, accountId: actor.id });
+    }
+    invitations.set(id, { ...found, state: accept ? 'accepted' : 'declined' });
+    // The invitee's own activity. It names nobody and carries no invitation ID.
+    directory.record(actor.id, accept ? 'Invitation accepted' : 'Invitation declined');
     publish();
     return ok(undefined);
   };
+
+  /* -------------------------------------------------------------- */
+  /* Shares                                                          */
+  /* -------------------------------------------------------------- */
 
   const toPublic = (
     share: Pick<Share, 'id' | 'sender' | 'expiresAt'>,
@@ -433,7 +644,7 @@ export const createSharingService = ({
     size,
   });
 
-  const previousScope = (draft: Draft, recipientId: string) => {
+  const previousScope = (issuerId: AccountId, draft: Draft, recipientId: AccountId) => {
     if (!draft.update) return;
     const previous = shares.get(draft.update.shareId);
     const entry = previous?.entries.find(
@@ -442,24 +653,27 @@ export const createSharingService = ({
     if (
       !previous ||
       !entry ||
+      previous.issuerId !== issuerId ||
       previous.contactId !== draft.contactId ||
       previous.recipientId !== recipientId ||
       !unexpired(previous) ||
-      !hasLiveSource(entry)
+      !hasLiveSource(previous, entry)
     )
       return;
     const entries = [
       entry,
       ...previous.entries.filter(
-        (candidate) => candidate.parentId === entry.id && hasLiveSource(candidate),
+        (candidate) => candidate.parentId === entry.id && hasLiveSource(previous, candidate),
       ),
     ];
     return { previous, entry, entries };
   };
   const resolveDraft = (actor: Actor | undefined, draft: Draft) => {
-    if (!actor || !scopeIsOwner(actor)) return fail('unavailable');
-    const contact = contacts.get(draft.contactId);
-    const recipient = contact && acceptedRecipient(contact);
+    if (!valid(actor)) return fail('unavailable');
+    const sources = sourcesOf(actor.id);
+    if (!sources) return fail('unavailable');
+    const contact = ownedContact(actor, draft.contactId);
+    const recipient = contact && recipientOf(contact);
     if (!recipient?.ready) return fail('verification');
     if (
       !draft.selections.length ||
@@ -469,7 +683,7 @@ export const createSharingService = ({
         (!Number.isFinite(draft.expiresAt) || draft.expiresAt <= now()))
     )
       return fail('invalid');
-    const update = previousScope(draft, recipient.id);
+    const update = previousScope(actor.id, draft, recipient.id);
     if (draft.update) {
       if (
         !update ||
@@ -481,15 +695,16 @@ export const createSharingService = ({
       if (draft.selections.some((selection) => !allowed.has(selectionKey(selection))))
         return fail('invalid');
     }
-    const scope = attachmentService.open(AbortSignal.any([actor.signal]));
+    const { workspace, byKey } = sources;
+    const scope = workspace.attachments.open(AbortSignal.any([actor.signal]));
     const topPackets = new Map<string, Entry>();
     const keys = new Set<string>();
     const entries: Entry[] = [];
     const sorted = [...draft.selections].sort((a, b) => Number(!!a.packet) - Number(!!b.packet));
     for (const selection of sorted) {
-      const record = sources.get(recordKey(selection.source));
+      const record = byKey.get(recordKey(selection.source));
       const key = selectionKey(selection);
-      if (!record || !vaultService.hasVault(selection.source.vaultId) || keys.has(key))
+      if (!record || !workspace.vaults.hasVault(selection.source.vaultId) || keys.has(key))
         return fail('unavailable');
       if (
         (record.kind === 'instruction' || record.kind === 'emergency-packet') &&
@@ -499,7 +714,7 @@ export const createSharingService = ({
       const parent = selection.packet && topPackets.get(selection.packet);
       if (selection.packet) {
         if (!parent || record.kind === 'emergency-packet') return fail('invalid');
-        const packet = sources.get(recordKey(parent.source));
+        const packet = byKey.get(recordKey(parent.source));
         if (
           packet?.kind !== 'emergency-packet' ||
           !packet.members.some(
@@ -535,6 +750,7 @@ export const createSharingService = ({
     )
       return fail('invalid');
     const base = {
+      issuerId: actor.id,
       contactId: draft.contactId,
       recipientId: recipient.id,
       recipient: recipient.profile,
@@ -563,19 +779,21 @@ export const createSharingService = ({
     return ok({ entries, base, signature, update });
   };
 
-  const liveFile = (entry: Entry, file: Entry['files'][number]) => {
+  const liveFile = (share: Share, entry: Entry, file: Entry['files'][number]) => {
     const source = entry.source;
-    return (
-      source.kind === 'document' &&
-      attachmentService.hasVersion(
+    if (source.kind !== 'document') return false;
+    const workspace = sourcesOf(share.issuerId)?.workspace;
+    return Boolean(
+      workspace?.attachments.hasVersion(
         { ...source, kind: 'document' },
         file.attachmentId,
         file.versionId,
-      )
+      ),
     );
   };
+  /** A recipient reads one entry, only from a share granted to their own account. */
   const resolveEntry = (actor: Actor | undefined, shareId: string, entryId: string) => {
-    if (!actor || actor.signal.aborted || actor.id === ownerId) return;
+    if (!valid(actor)) return;
     const share = shares.get(shareId);
     if (!share || share.recipientId !== actor.id) return;
     const entry = share.entries.find(({ id }) => id === entryId);
@@ -587,8 +805,180 @@ export const createSharingService = ({
       share,
       entry,
       share.entries.filter((member) => member.parentId === entry.id && entryActive(share, member)),
-      entry.files.filter((file) => liveFile(entry, file)).map(publicFile),
+      entry.files.filter((file) => liveFile(share, entry, file)).map(publicFile),
     );
+
+  const preview = (actor: Actor | undefined, draft: Draft): Result<Preview> => {
+    const result = resolveDraft(actor, draft);
+    if (!result.ok) return result;
+    const { entries, base, signature, update } = result.value;
+    const value: Preview = {
+      recipient: base.recipient,
+      ...(base.expiresAt !== undefined ? { expiresAt: base.expiresAt } : {}),
+      records: entries.map((entry) =>
+        toPublic(
+          { ...base, id: '' },
+          entry,
+          entries.filter(({ parentId }) => parentId === entry.id),
+          entry.files.map(publicFile),
+        ),
+      ),
+      ...(update
+        ? {
+            previous: update.entries.map((entry) => ({
+              id: entry.id,
+              title: entry.snapshot.title,
+              files: entry.files.map(publicFile),
+            })),
+          }
+        : {}),
+    };
+    reviews.set(value, signature);
+    return ok(value);
+  };
+
+  const issue = (
+    actor: Actor | undefined,
+    draft: Draft,
+    reviewed: Preview,
+    operation: string,
+  ): Result<Share> => {
+    if (!valid(actor)) return fail('unavailable');
+    const expected = reviews.get(reviewed);
+    if (!expected) return fail('conflict');
+    return execute(
+      actor.id,
+      'share',
+      operation,
+      JSON.stringify([draft, expected]),
+      () => {
+        const checked = resolveDraft(actor, draft);
+        if (!checked.ok) return checked;
+        const { signature, base, entries, update } = checked.value;
+        if (signature !== expected) return fail('conflict');
+        if (shares.size >= limit) return fail('capacity');
+        const share: Share = {
+          ...base,
+          id: crypto.randomUUID(),
+          issuedAt: now(),
+          revision: 0,
+          entries,
+        };
+        shares.set(share.id, share);
+        if (draft.update?.mode === 'replace' && update) {
+          setEntryEnds(update.previous, new Set(update.entries.map(({ id }) => id)), 'revoked');
+        }
+        publish();
+        return ok(share);
+      },
+      (id) => {
+        const share = shares.get(id);
+        return share?.issuerId === actor.id ? share : undefined;
+      },
+    );
+  };
+
+  /* -------------------------------------------------------------- */
+  /* Demo seed: Alex and Casey, each sharing with the other          */
+  /* -------------------------------------------------------------- */
+
+  const seedDemo = () => {
+    const alexProfile = directory.profile(ALEX_ACCOUNT_ID);
+    const caseyProfile = directory.profile(CASEY_ACCOUNT_ID);
+    const alex = workspaces.of(ALEX_ACCOUNT_ID);
+    const casey = workspaces.of(CASEY_ACCOUNT_ID);
+    if (!alexProfile || !caseyProfile || !alex || !casey) return;
+
+    // Alex designated Casey and sent an invitation, which Casey accepted.
+    const alexContact: Contact = {
+      id: crypto.randomUUID(),
+      ownerId: ALEX_ACCOUNT_ID,
+      name: caseyProfile.name,
+      email: caseyProfile.email,
+      relationship: 'Sibling',
+      revision: 2,
+      accountId: CASEY_ACCOUNT_ID,
+    };
+    contacts.set(alexContact.id, alexContact);
+    const accepted: Invitation = {
+      id: crypto.randomUUID(),
+      contactId: alexContact.id,
+      ownerId: ALEX_ACCOUNT_ID,
+      email: caseyProfile.email,
+      sender: alexProfile.name,
+      expiresAt: now() - 1,
+      state: 'accepted',
+    };
+    invitations.set(accepted.id, accepted);
+    connect(ALEX_ACCOUNT_ID, CASEY_ACCOUNT_ID);
+
+    // Later, Casey chose to designate Alex too. No second invitation was needed.
+    const caseyContact: Contact = {
+      id: crypto.randomUUID(),
+      ownerId: CASEY_ACCOUNT_ID,
+      name: alexProfile.name,
+      email: alexProfile.email,
+      relationship: 'Sibling',
+      revision: 1,
+      accountId: ALEX_ACCOUNT_ID,
+    };
+    contacts.set(caseyContact.id, caseyContact);
+
+    const shareOne = (
+      owner: Actor,
+      contact: Contact,
+      workspace: Workspace,
+      name: string,
+      extra: { location?: true } = {},
+    ) => {
+      const record = workspace.records.snapshot().records.find((item) => item.name === name);
+      if (!record) return;
+      const draft: Draft = {
+        contactId: contact.id,
+        selections: [{ source: toRecordRef(record), files: [], ...extra }],
+      };
+      const reviewed = preview(owner, draft);
+      if (reviewed.ok) issue(owner, draft, reviewed.value, crypto.randomUUID());
+    };
+
+    // The seed acts through the same checked operations, with sign-ins that end afterwards.
+    const signal = new AbortController().signal;
+    const alexSession = directory.startSession(ALEX_ACCOUNT_ID);
+    const caseySession = directory.startSession(CASEY_ACCOUNT_ID);
+    if (alexSession && caseySession) {
+      const alexActor = {
+        id: ALEX_ACCOUNT_ID,
+        sessionId: alexSession,
+        profile: alexProfile,
+        signal,
+      };
+      const caseyActor = {
+        id: CASEY_ACCOUNT_ID,
+        sessionId: caseySession,
+        profile: caseyProfile,
+        signal,
+      };
+      shareOne(alexActor, alexContact, alex, 'Household insurance schedule', { location: true });
+      shareOne(caseyActor, caseyContact, casey, 'Driving licence');
+    }
+    if (alexSession) directory.endSession(ALEX_ACCOUNT_ID, alexSession);
+    if (caseySession) directory.endSession(CASEY_ACCOUNT_ID, caseySession);
+    receipts.clear();
+  };
+
+  const clear = () => {
+    shares.clear();
+    invitations.clear();
+    contacts.clear();
+    connections.clear();
+    readiness.clear();
+    receipts.clear();
+    sourceCache.clear();
+    for (const stop of unobserve.values()) stop();
+    unobserve.clear();
+  };
+
+  if (seed) seedDemo();
 
   return {
     subscribe: (listener: () => void) => {
@@ -602,145 +992,98 @@ export const createSharingService = ({
     snapshot: () => revision,
     refresh: publish,
     dispose: () => {
-      unobserveRecords();
-      unobserveFiles();
+      clear();
       unregisterImpact?.();
       listeners.clear();
       if (timer) clearTimeout(timer);
+    },
+    /** For tests only: forgets everything, and optionally loads the demo seed again. */
+    reset: (options: { seed?: boolean } = {}) => {
+      clear();
+      if (options.seed) seedDemo();
+      publish();
     },
     listContacts,
     saveContact,
     removeContact,
     previewRemoval: (actor: Actor | undefined, id: string) => {
-      const contact = scopeIsOwner(actor) && contacts.get(id);
+      const contact = valid(actor) ? ownedContact(actor, id) : undefined;
       if (contact) return contactRemoval(contact);
     },
     invite,
     cancelInvitation,
     respond,
+    /** What anyone holding the invitation link sees: who sent it and whether it is still open. */
     landing: (id: string) => {
-      const invite = invitations.get(id);
-      if (invite) return { sender: invite.sender, status: invitationState(invite) };
+      const found = invitations.get(id);
+      if (found) return { sender: found.sender, status: invitationState(found) };
     },
-    isIntendedRecipient: (actor: Actor | undefined, id: string) =>
-      Boolean(actor && !actor.signal.aborted && invitations.get(id)?.recipientId === actor.id),
-    demoAccount: (email: string) => {
-      const address = emailKey(email);
-      const id = recipientByEmail.get(address);
-      if (!id) return;
-      const recipient = recipients.get(id);
-      if (recipient) return { id, profile: { ...recipient.profile } };
-      const invite = [...invitations.values()].find(
-        (entry) => entry.recipientId === id && invitationState(entry) === 'pending',
-      );
-      if (invite)
-        return {
-          id,
-          profile: { name: sampleNames.get(address) ?? 'Demo recipient', email: address },
-        };
+    isIntendedRecipient: (actor: Actor | undefined, id: string) => {
+      const found = invitations.get(id);
+      return Boolean(valid(actor) && found && intendedFor(actor, found));
     },
-    setReadiness: (actor: Actor | undefined, id: string, ready: boolean) => {
-      const recipient = scopeIsOwner(actor) && recipients.get(id);
-      if (!recipient || recipient.ready === ready) return;
-      recipients.set(id, { ...recipient, ready, generation: recipient.generation + 1 });
-      publish();
-    },
-    preview: (actor: Actor | undefined, draft: Draft): Result<Preview> => {
-      const result = resolveDraft(actor, draft);
-      if (!result.ok) return result;
-      const { entries, base, signature, update } = result.value;
-      const preview: Preview = {
-        recipient: base.recipient,
-        ...(base.expiresAt !== undefined ? { expiresAt: base.expiresAt } : {}),
-        records: entries.map((entry) =>
-          toPublic(
-            { ...base, id: '' },
-            entry,
-            entries.filter(({ parentId }) => parentId === entry.id),
-            entry.files.map(publicFile),
-          ),
-        ),
-        ...(update
-          ? {
-              previous: update.entries.map((entry) => ({
-                id: entry.id,
-                title: entry.snapshot.title,
-                files: entry.files.map(publicFile),
-              })),
-            }
-          : {}),
-      };
-      reviews.set(preview, signature);
-      return ok(preview);
-    },
-    issue: (
-      actor: Actor | undefined,
-      draft: Draft,
-      preview: Preview,
-      operation: string,
-    ): Result<Share> => {
-      if (!scopeIsOwner(actor)) return fail('unavailable');
-      const expected = reviews.get(preview);
-      if (!expected) return fail('conflict');
-      return execute(
-        'share',
-        operation,
-        JSON.stringify([draft, expected]),
-        () => {
-          const checked = resolveDraft(actor, draft);
-          if (!checked.ok) return checked;
-          const { signature, base, entries, update } = checked.value;
-          if (signature !== expected) return fail('conflict');
-          if (shares.size >= limit) return fail('capacity');
-          const share: Share = {
-            ...base,
-            id: crypto.randomUUID(),
-            issuedAt: now(),
-            revision: 0,
-            entries,
-          };
-          shares.set(share.id, share);
-          if (draft.update?.mode === 'replace' && update)
-            setEntryEnds(update.previous, new Set(update.entries.map(({ id }) => id)), 'revoked');
-          publish();
-          return ok(share);
-        },
-        (id) => shares.get(id),
-      );
-    },
-    outgoing: (actor?: Actor) =>
-      scopeIsOwner(actor)
-        ? [...shares.values()].reverse().map((share) => ({
-            share,
-            status: status(share),
-            entries: share.entries.map((entry) => {
-              const current = sources.get(recordKey(entry.source));
-              return {
-                entry,
-                active: entryActive(share, entry),
-                changed: Boolean(
-                  current && snapshots.revisionOf(current) !== entry.snapshot.revision,
-                ),
-                availableFiles: entry.files.filter((file) => liveFile(entry, file)).length,
-              };
-            }),
+    /** Invitations waiting for this account's answer. */
+    incomingInvitations: (actor?: Actor) =>
+      valid(actor)
+        ? pendingInvitationsFor(actor.id).map(({ id, sender, expiresAt }) => ({
+            id,
+            sender,
+            expiresAt,
           }))
         : [],
+    /** Simulates the recipient's verification changing, for this owner's shares only. */
+    setReadiness: (actor: Actor | undefined, recipientId: AccountId, ready: boolean) => {
+      if (!valid(actor) || !connected(actor.id, recipientId)) return;
+      const current = readinessFor(actor.id, recipientId);
+      if (current.ready === ready) return;
+      readiness.set(directedKey(actor.id, recipientId), {
+        ready,
+        generation: current.generation + 1,
+      });
+      publish();
+    },
+    preview,
+    issue,
+    outgoing: (actor?: Actor) =>
+      valid(actor)
+        ? [...shares.values()]
+            .filter((share) => share.issuerId === actor.id)
+            .reverse()
+            .map((share) => {
+              const sources = sourcesOf(share.issuerId);
+              return {
+                share,
+                status: status(share),
+                entries: share.entries.map((entry) => {
+                  const current = sources?.byKey.get(recordKey(entry.source));
+                  return {
+                    entry,
+                    active: entryActive(share, entry),
+                    changed: Boolean(
+                      current && snapshots.revisionOf(current) !== entry.snapshot.revision,
+                    ),
+                    availableFiles: entry.files.filter((file) => liveFile(share, entry, file))
+                      .length,
+                  };
+                }),
+              };
+            })
+        : [],
     revoke: (actor: Actor | undefined, id: string, expectedRevision: number): Result<undefined> => {
-      const share = scopeIsOwner(actor) && shares.get(id);
-      if (!share || !unexpired(share)) return fail('unavailable');
+      const share = valid(actor) ? shares.get(id) : undefined;
+      if (!share || share.issuerId !== actor?.id || !unexpired(share)) return fail('unavailable');
       if (share.revision !== expectedRevision) return fail('conflict');
-      setEntryEnds(share, new Set(share.entries.map(({ id }) => id)), 'revoked');
+      endShare(share);
       publish();
       return ok(undefined);
     },
     updateSelection: (actor: Actor | undefined, shareId: string, entryId: string) => {
-      const share = scopeIsOwner(actor) && shares.get(shareId);
-      if (!share) return;
+      const share = valid(actor) ? shares.get(shareId) : undefined;
+      if (!share || share.issuerId !== actor?.id) return;
       const update = { shareId, entryId, mode: 'replace' } as const;
       const draft = { contactId: share.contactId, selections: [], update };
-      const scope = previousScope(draft, share.recipientId);
-      if (!scope || !contacts.has(share.contactId)) return;
+      const scope = previousScope(actor.id, draft, share.recipientId);
+      if (!scope || !ownedContact(actor, share.contactId)) return;
       return {
         ...draft,
         ...(share.expiresAt !== undefined ? { expiresAt: share.expiresAt } : {}),
@@ -748,7 +1091,9 @@ export const createSharingService = ({
           const selection = {
             ...entry.selection,
             files: entry.selection.files.filter(({ versionId }) =>
-              entry.files.some((file) => file.versionId === versionId && liveFile(entry, file)),
+              entry.files.some(
+                (file) => file.versionId === versionId && liveFile(share, entry, file),
+              ),
             ),
           };
           delete selection.reviewed;
@@ -757,8 +1102,7 @@ export const createSharingService = ({
       };
     },
     received: (actor?: Actor) => {
-      if (!actor || actor.signal.aborted || actor.id === ownerId)
-        return { records: [], unavailable: [] };
+      if (!valid(actor)) return { records: [], unavailable: [] };
       const records: SharedRecord[] = [];
       const unavailable: { id: string; sender: string; status: ShareStatus }[] = [];
       for (const share of [...shares.values()].reverse()) {
@@ -773,7 +1117,7 @@ export const createSharingService = ({
       return { records, unavailable };
     },
     receivedIndex: (actor?: Actor) => {
-      if (!actor || actor.signal.aborted || actor.id === ownerId) return [];
+      if (!valid(actor)) return [];
       return [...shares.values()]
         .filter(({ recipientId }) => recipientId === actor.id)
         .flatMap((share) =>
@@ -782,7 +1126,6 @@ export const createSharingService = ({
             .map(({ id, snapshot }) => ({
               id,
               shareId: share.id,
-              sender: share.sender,
               title: snapshot.title,
               kind: snapshot.kind,
               category: snapshot.category ?? '',
@@ -801,10 +1144,12 @@ export const createSharingService = ({
     ) => {
       const found = resolveEntry(actor, shareId, entryId);
       const file = found?.entry.files.find(({ id }) => id === fileId);
-      if (found && file && liveFile(found.entry, file)) return publicFile(file);
+      if (found && file && liveFile(found.share, found.entry, file)) return publicFile(file);
     },
     impact,
   };
 };
 
-export const sharingService = createSharingService({ observe: true });
+export type SharingService = ReturnType<typeof createSharingService>;
+
+export const sharingService = createSharingService({ observe: true, seed: true });

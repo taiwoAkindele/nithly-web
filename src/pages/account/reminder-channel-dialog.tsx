@@ -8,13 +8,14 @@ import { AccountErrorAlert, ActionDialog } from './dialog-frame';
 import {
   isReminderChannel,
   reminderChannelLabels,
-  setReminderChannel,
+  useSetReminderChannel,
   useReminderChannel,
   type ReminderChannel,
 } from '@/reminders/notification-preferences';
 
 const ChannelContent = ({ close }: { close: () => void }) => {
   const current = useReminderChannel();
+  const setReminderChannel = useSetReminderChannel();
   const notify = useToast();
   const [choice, setChoice] = React.useState<ReminderChannel>(current);
   const [busy, setBusy] = React.useState(false);

@@ -1,9 +1,8 @@
-import { matchesSharingImpact } from '@/sharing/impact';
 import * as React from 'react';
+import { useWorkspace } from '@/accounts/workspace-provider';
 import { matchesQuery } from '@/records/model';
-import { recordService } from '@/records/record-service';
-import { itemService, type ItemDraft, type ItemResult, type VaultItem } from './item-service';
-import { vaultService, type Vault, type VaultResult } from './vault-service';
+import type { ItemDraft, ItemResult, VaultItem } from './item-service';
+import type { Vault, VaultResult } from './vault-service';
 
 type VaultData = {
   /** Undefined while loading. */
@@ -34,6 +33,12 @@ const replaceIn = <T extends { id: string }>(list: T[] | undefined, next: T): T[
  * or a query cache.
  */
 export const VaultDataProvider = ({ children }: { children: React.ReactNode }) => {
+  const {
+    vaults: vaultService,
+    items: itemService,
+    records: recordService,
+    matchesImpact,
+  } = useWorkspace();
   const [vaults, setVaults] = React.useState<Vault[]>();
   const [items, setItems] = React.useState<VaultItem[]>();
   const [failed, setFailed] = React.useState(false);
@@ -55,24 +60,30 @@ export const VaultDataProvider = ({ children }: { children: React.ReactNode }) =
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [vaultService, itemService]);
 
-  const createVault = React.useCallback(async (name: string) => {
-    const result = await vaultService.createVault(name);
-    if (result.ok) setVaults((current) => replaceIn(current, result.value));
-    return result;
-  }, []);
+  const createVault = React.useCallback(
+    async (name: string) => {
+      const result = await vaultService.createVault(name);
+      if (result.ok) setVaults((current) => replaceIn(current, result.value));
+      return result;
+    },
+    [vaultService],
+  );
 
-  const renameVault = React.useCallback(async (id: string, name: string) => {
-    const result = await vaultService.renameVault(id, name);
-    if (result.ok) setVaults((current) => replaceIn(current, result.value));
-    return result;
-  }, []);
+  const renameVault = React.useCallback(
+    async (id: string, name: string) => {
+      const result = await vaultService.renameVault(id, name);
+      if (result.ok) setVaults((current) => replaceIn(current, result.value));
+      return result;
+    },
+    [vaultService],
+  );
 
   const deleteVault = React.useCallback(
     async (id: string, confirmedSharing?: string): Promise<VaultResult> => {
       if (
-        !matchesSharingImpact(
+        !matchesImpact(
           recordService.snapshot().records.filter(({ vaultId }) => vaultId === id),
           confirmedSharing,
         )
@@ -86,50 +97,59 @@ export const VaultDataProvider = ({ children }: { children: React.ReactNode }) =
       }
       return result;
     },
-    [],
+    [vaultService, recordService, matchesImpact],
   );
 
-  const saveItem = React.useCallback(async (draft: ItemDraft) => {
-    if (!vaultService.hasVault(draft.vaultId)) return { ok: false, error: 'not_found' } as const;
-    const previousVault = draft.id ? itemService.vaultForItem(draft.id) : undefined;
-    const result = await itemService.saveItem(draft);
-    if (result.ok) {
-      const saved = result.value;
-      // A new item goes first in the list, as the service keeps it.
-      setItems((current = []) =>
-        current.some((item) => item.id === saved.id)
-          ? current.map((item) => (item.id === saved.id ? saved : item))
-          : [saved, ...current],
-      );
-      if (previousVault && previousVault !== saved.vaultId) {
-        recordService.relocateCredential(saved.id, previousVault, saved.vaultId);
+  const saveItem = React.useCallback(
+    async (draft: ItemDraft) => {
+      if (!vaultService.hasVault(draft.vaultId)) return { ok: false, error: 'not_found' } as const;
+      const previousVault = draft.id ? itemService.vaultForItem(draft.id) : undefined;
+      const result = await itemService.saveItem(draft);
+      if (result.ok) {
+        const saved = result.value;
+        // A new item goes first in the list, as the service keeps it.
+        setItems((current = []) =>
+          current.some((item) => item.id === saved.id)
+            ? current.map((item) => (item.id === saved.id ? saved : item))
+            : [saved, ...current],
+        );
+        if (previousVault && previousVault !== saved.vaultId) {
+          recordService.relocateCredential(saved.id, previousVault, saved.vaultId);
+        }
       }
-    }
-    return result;
-  }, []);
+      return result;
+    },
+    [vaultService, itemService, recordService],
+  );
 
-  const deleteItem = React.useCallback(async (id: string) => {
-    const previousVault = itemService.vaultForItem(id);
-    const result = await itemService.deleteItem(id);
-    if (result.ok) {
-      if (previousVault) recordService.discardCredential(id, previousVault);
-      setItems((current = []) => current.filter((item) => item.id !== id));
-    }
-    return result;
-  }, []);
-
-  const moveItem = React.useCallback(async (id: string, vaultId: string) => {
-    if (!vaultService.hasVault(vaultId)) return { ok: false, error: 'not_found' } as const;
-    const previousVault = itemService.vaultForItem(id);
-    const result = await itemService.moveItem(id, vaultId);
-    if (result.ok) {
-      setItems((current) => replaceIn(current, result.value));
-      if (previousVault && previousVault !== vaultId) {
-        recordService.relocateCredential(id, previousVault, vaultId);
+  const deleteItem = React.useCallback(
+    async (id: string) => {
+      const previousVault = itemService.vaultForItem(id);
+      const result = await itemService.deleteItem(id);
+      if (result.ok) {
+        if (previousVault) recordService.discardCredential(id, previousVault);
+        setItems((current = []) => current.filter((item) => item.id !== id));
       }
-    }
-    return result;
-  }, []);
+      return result;
+    },
+    [itemService, recordService],
+  );
+
+  const moveItem = React.useCallback(
+    async (id: string, vaultId: string) => {
+      if (!vaultService.hasVault(vaultId)) return { ok: false, error: 'not_found' } as const;
+      const previousVault = itemService.vaultForItem(id);
+      const result = await itemService.moveItem(id, vaultId);
+      if (result.ok) {
+        setItems((current) => replaceIn(current, result.value));
+        if (previousVault && previousVault !== vaultId) {
+          recordService.relocateCredential(id, previousVault, vaultId);
+        }
+      }
+      return result;
+    },
+    [vaultService, itemService, recordService],
+  );
 
   const value = React.useMemo(
     () => ({

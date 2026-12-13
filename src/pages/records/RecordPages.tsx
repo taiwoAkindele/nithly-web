@@ -1,4 +1,5 @@
 import { ShareLink } from '@/sharing/share-link';
+import { useRecordService } from '@/accounts/workspace-provider';
 import * as React from 'react';
 import { ArrowLeftIcon, FolderInputIcon, PencilIcon, PlusIcon } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -21,7 +22,6 @@ import { DeleteRecord } from '@/records/record-delete';
 import { RecordDialog } from '@/records/record-form';
 import { RecordLinks } from '@/records/record-links';
 import { RecordReminders } from '@/records/record-reminders';
-import { recordService } from '@/records/record-service';
 import { PinRecord, RecordCollection } from '@/records/record-summary';
 import { MoveRecordDialog } from '@/pages/vaults/vault-dialogs';
 
@@ -103,6 +103,7 @@ export const RecordPage = ({
   attachments?: (record: DocumentRecord) => React.ReactNode;
   attachmentCount?: (record: DocumentRecord) => number;
 }) => {
+  const recordService = useRecordService();
   const { recordId } = useParams();
   const { data, catalog, ready, failed } = useConnectedRecords();
   const [moveOpen, setMoveOpen] = React.useState(false);

@@ -1,13 +1,8 @@
 import * as React from 'react';
-import { withdrawOwnerSharing } from '@/sharing/impact';
 import { CopyIcon, DownloadIcon, PlusIcon } from 'lucide-react';
-import {
-  accountService,
-  type AccountError,
-  type DeviceSession,
-  type Passkey,
-} from '@/account/account-service';
-import { authService } from '@/auth/auth-service';
+import { Link } from 'react-router';
+import { type AccountError, type DeviceSession, type Passkey } from '@/account/account-service';
+import { useAccountService } from '@/account/use-account-service';
 import { useProfile, useSession } from '@/auth/session';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -50,6 +45,7 @@ export const MasterPasswordDialog = ({ onClosed }: { onClosed: () => void }) => 
 };
 
 const MasterPasswordForm = ({ close }: { close: () => void }) => {
+  const accountService = useAccountService();
   const notify = useToast();
   const formRef = React.useRef<HTMLFormElement>(null);
   const [errors, setErrors] = React.useState<FieldErrors>({});
@@ -97,7 +93,7 @@ const MasterPasswordForm = ({ close }: { close: () => void }) => {
       <AccountErrorAlert error={error} />
       <Field
         label="Current master password"
-        hint="Sample: sample correct horse battery"
+        hint="This demo uses sample passwords only."
         error={errors['currentMasterPassword']}
       >
         {(control) => <PasswordInput name="currentMasterPassword" {...control} />}
@@ -141,6 +137,7 @@ export const PasskeysDialog = ({
 type PasskeyRowMode = { id: string; kind: 'rename' | 'remove' } | null;
 
 const PasskeyManager = ({ initial }: { initial: readonly Passkey[] }) => {
+  const accountService = useAccountService();
   const notify = useToast();
   const [passkeys, setPasskeys] = React.useState<readonly Passkey[]>(initial);
   const [mode, setMode] = React.useState<PasskeyRowMode>(null);
@@ -313,7 +310,10 @@ const PasskeyManager = ({ initial }: { initial: readonly Passkey[] }) => {
 /* Signed-in devices                                                   */
 /* ------------------------------------------------------------------ */
 
-/** Signing a device out only protects you, so it needs no passkey check. */
+/**
+ * Signing out one other device asks for confirmation, but no passkey check.
+ * Signing out every other device at once needs both (SEC §04).
+ */
 export const SessionsDialog = ({
   sessions,
   onClosed,
@@ -334,9 +334,12 @@ export const SessionsDialog = ({
 };
 
 const SessionList = ({ initial }: { initial: readonly DeviceSession[] }) => {
+  const accountService = useAccountService();
   const notify = useToast();
   const [sessions, setSessions] = React.useState<readonly DeviceSession[]>(initial);
   const [error, setError] = React.useState<AccountError>();
+  const [confirmingAll, setConfirmingAll] = React.useState(false);
+  const [confirmingOne, setConfirmingOne] = React.useState<string>();
   const others = sessions.filter((session) => !session.current);
 
   const signOutOne = async (session: DeviceSession) => {
@@ -345,16 +348,13 @@ const SessionList = ({ initial }: { initial: readonly DeviceSession[] }) => {
       setError(result.error);
       return;
     }
+    setConfirmingOne(undefined);
     setSessions((current) => current.filter((candidate) => candidate.id !== session.id));
     notify({ title: `Signed out ${session.device}`, variant: 'success' });
   };
 
-  const signOutOthers = async () => {
-    const result = await accountService.signOutOtherSessions();
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
+  const signedOutOthers = () => {
+    setConfirmingAll(false);
     setSessions((current) => current.filter((session) => session.current));
     notify({ title: 'Signed out all other devices', variant: 'success' });
   };
@@ -378,22 +378,111 @@ const SessionList = ({ initial }: { initial: readonly DeviceSession[] }) => {
                 Active {session.lastActive.toLowerCase()}
               </span>
             </span>
-            {!session.current && (
+            {!session.current && confirmingOne !== session.id && (
               <Button
                 variant="ghost"
                 size="sm"
                 aria-label={`Sign out ${session.device}`}
-                onClick={() => signOutOne(session)}
+                onClick={() => setConfirmingOne(session.id)}
               >
                 Sign out
               </Button>
             )}
+            {confirmingOne === session.id && (
+              <div
+                role="group"
+                aria-label={`Sign out ${session.device}?`}
+                className="flex w-full flex-wrap items-center gap-2"
+              >
+                <span className="text-sm">It will need to sign in again.</span>
+                <Button size="sm" onClick={() => void signOutOne(session)}>
+                  Sign out device
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => setConfirmingOne(undefined)}>
+                  Cancel
+                </Button>
+              </div>
+            )}
+            {session.current && <SimulateSessionEnding />}
           </li>
         ))}
       </ul>
-      <Button variant="secondary" disabled={others.length === 0} onClick={signOutOthers}>
-        Sign out all other devices
+      {confirmingAll ? (
+        <div
+          className="flex flex-col gap-3 rounded-md bg-background p-3"
+          role="group"
+          aria-label="Sign out all other devices?"
+        >
+          <RequirePasskeyCheck>
+            <SignOutOthers onDone={signedOutOthers} onCancel={() => setConfirmingAll(false)} />
+          </RequirePasskeyCheck>
+        </div>
+      ) : (
+        <Button
+          variant="secondary"
+          disabled={others.length === 0}
+          onClick={() => setConfirmingAll(true)}
+        >
+          Sign out all other devices
+        </Button>
+      )}
+    </>
+  );
+};
+
+/**
+ * DEMO CONTROL, labelled as such: ends this sign-in as if it expired or was
+ * revoked elsewhere, so the signed-out state can be tried.
+ */
+const SimulateSessionEnding = () => {
+  const accountService = useAccountService();
+  const [error, setError] = React.useState<AccountError>();
+
+  const end = async () => {
+    const result = await accountService.simulateSessionEnding();
+    if (!result.ok) setError(result.error);
+  };
+
+  return (
+    <>
+      <Button variant="ghost" size="sm" onClick={() => void end()}>
+        Simulate this session ending
       </Button>
+      {error && <AccountErrorAlert error={error} />}
+    </>
+  );
+};
+
+const SignOutOthers = ({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) => {
+  const accountService = useAccountService();
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<AccountError>();
+
+  const signOutOthers = async () => {
+    setBusy(true);
+    const result = await accountService.signOutOtherSessions();
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    onDone();
+  };
+
+  return (
+    <>
+      <p className="text-sm">
+        Every other device signed in to this account will need to sign in again.
+      </p>
+      <AccountErrorAlert error={error} />
+      <div className="flex flex-wrap gap-2">
+        <BusyButton busy={busy} busyLabel="Signing out…" onClick={signOutOthers}>
+          Sign out other devices
+        </BusyButton>
+        <Button variant="secondary" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
     </>
   );
 };
@@ -407,7 +496,7 @@ export const RecoveryKitDialog = ({ onClosed }: { onClosed: () => void }) => {
     <ActionDialog
       trigger={<Button variant="secondary">Replace</Button>}
       title="Replace recovery kit"
-      description="Make a new kit if the old one was lost or someone else may have seen it. The old one stops working."
+      description="Make a new kit if the old one was lost or someone else may have seen it. The old one keeps working until you confirm the new one."
       onClosed={onClosed}
     >
       {(close) => (
@@ -420,6 +509,7 @@ export const RecoveryKitDialog = ({ onClosed }: { onClosed: () => void }) => {
 };
 
 const ReplaceKit = ({ close }: { close: () => void }) => {
+  const accountService = useAccountService();
   const notify = useToast();
   const [recoveryKey, setRecoveryKey] = React.useState<string>();
   const [checking, setChecking] = React.useState(false);
@@ -440,8 +530,11 @@ const ReplaceKit = ({ close }: { close: () => void }) => {
   if (!recoveryKey) {
     return (
       <>
-        <Alert title="Your current kit will stop working" variant="warning">
-          Throw it away once you’ve saved the new one.
+        <Alert
+          title="Your current kit stops working once you confirm the new one"
+          variant="warning"
+        >
+          Until then, the current kit still works. Throw it away once the new one is confirmed.
         </Alert>
         <AccountErrorAlert error={error} />
         <BusyButton busy={busy} busyLabel="Making a new kit…" onClick={replace}>
@@ -459,7 +552,14 @@ const ReplaceKit = ({ close }: { close: () => void }) => {
         </p>
         <ConfirmKitForm
           recoveryKey={recoveryKey}
-          onConfirmed={() => {
+          onConfirmed={async () => {
+            // Only now does the new kit replace the old one.
+            const result = await accountService.confirmRecoveryKit(recoveryKey);
+            if (!result.ok) {
+              setChecking(false);
+              setError(result.error);
+              return;
+            }
             notify({ title: 'Recovery kit replaced', variant: 'success' });
             close();
           }}
@@ -504,6 +604,7 @@ export const RecoveryCodesDialog = ({ onClosed }: { onClosed: () => void }) => {
 };
 
 const ReplaceCodes = ({ close }: { close: () => void }) => {
+  const accountService = useAccountService();
   const notify = useToast();
   const [codes, setCodes] = React.useState<readonly string[]>();
   const [busy, setBusy] = React.useState(false);
@@ -596,6 +697,7 @@ export const CloseAccountDialog = () => {
 };
 
 const CloseAccountForm = () => {
+  const accountService = useAccountService();
   const { email } = useProfile();
   const { signOut, getUnlockedSignal } = useSession();
   const notify = useToast();
@@ -626,9 +728,6 @@ const CloseAccountForm = () => {
       setError(result.error);
       return;
     }
-    withdrawOwnerSharing();
-    await authService.signOut();
-    if (signal.aborted) return;
     signOut();
     notify({ title: 'Your account is closed', variant: 'info', retainOn: 'signed-out' });
   };
@@ -636,14 +735,26 @@ const CloseAccountForm = () => {
   return (
     <form ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-5">
       <PrototypeNotice />
+      <p className="text-sm">
+        Want a copy first?{' '}
+        <Link to="/account/export" className="underline underline-offset-4">
+          Export your data
+        </Link>{' '}
+        before you close.
+      </p>
       <Alert title="What happens" variant="warning">
         <ul className="list-disc pl-5">
+          <li>Your vaults and every record in them are deleted.</li>
+          <li>Information you shared stops working for the people you shared it with.</li>
+          <li>Invitations you sent are cancelled, and your trusted people are removed.</li>
           <li>
-            Private vaults and their contents are deleted. People you shared information with can no
-            longer open it.
+            Information others shared with you is no longer available to you. They keep their own
+            records.
           </li>
-          <li>Encrypted backups are deleted within 30 days.</li>
-          <li>A record of security events is kept for 90 days, then deleted.</li>
+          <li>
+            You’re signed out on every device. Your passkeys, recovery kit and recovery codes stop
+            working.
+          </li>
         </ul>
       </Alert>
       <AccountErrorAlert error={error} />

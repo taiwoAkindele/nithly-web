@@ -1,14 +1,20 @@
-﻿import * as React from 'react';
+import * as React from 'react';
 import { useSession } from '@/auth/session';
-import { ownerId, type Actor } from './model';
+import type { Actor } from './model';
 import { sharingService } from './sharing-service';
 
+/** The signed-in, unlocked account as the sharing service's actor. */
 export const useSharingActor = (): Actor | undefined => {
   const { session, getUnlockedSignal } = useSession();
   const signal = getUnlockedSignal();
   return React.useMemo(() => {
     if (session.status !== 'unlocked' || !signal || signal.aborted) return;
-    return { id: session.recipientId ?? ownerId, profile: session.profile, signal };
+    return {
+      id: session.accountId,
+      sessionId: session.sessionId,
+      profile: session.profile,
+      signal,
+    };
   }, [session, signal]);
 };
 

@@ -1,5 +1,5 @@
-import { sharingImpact } from '@/sharing/impact';
 import { ImpactNotice } from '@/sharing/impact-notice';
+import { useWorkspace } from '@/accounts/workspace-provider';
 import * as React from 'react';
 import { FileUpIcon } from 'lucide-react';
 import { Link } from 'react-router';
@@ -92,6 +92,7 @@ const sameSelection = (left: FileSelection, right: FileSelection) =>
   left.name === right.name && left.size === right.size && left.lastModified === right.lastModified;
 
 export default function UploadQueue({ scope, mode }: { scope: AttachmentScope; mode: Mode }) {
+  const { impact: sharingImpact } = useWorkspace();
   const { vaults = [] } = useVaultData();
   const [rows, setRows] = React.useState<Row[]>([]);
   const [vaultId, setVaultId] = React.useState(vaults[0]?.id ?? '');

@@ -5,9 +5,8 @@ import { formatBytes } from '@/attachments/model';
 import { RecordIcon } from '@/records/record-summary';
 import { recordLabels } from '@/records/model';
 import type { SharedFile, SharedRecord } from './model';
+import { receivedPath } from './paths';
 
-export const receivedPath = (shareId: string, recordId: string) =>
-  '/received/' + shareId + '/' + recordId;
 export const localDateTime = (time: number) =>
   new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',

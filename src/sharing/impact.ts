@@ -1,30 +1,48 @@
-﻿import type { RecordRef } from '@/records/model';
+﻿import type { AccountId } from '@/accounts/directory';
+import type { RecordRef } from '@/records/model';
 
+/**
+ * A small registry that lets the record, attachment and vault mutation
+ * boundaries ask about sharing without loading the sharing service itself.
+ * Every question is scoped to one account: an account sees only the shares
+ * it issued.
+ */
 export type SharingTarget = Pick<RecordRef, 'id' | 'kind' | 'vaultId'> & {
   versions?: readonly string[];
 };
 export type SharingImpact = { token: string; shares: readonly { id: string; recipient: string }[] };
 
-let lookup: ((targets: readonly SharingTarget[]) => SharingImpact) | undefined;
-let attention: (() => boolean) | undefined;
-let closeOwnerSharing: (() => void) | undefined;
-export const registerSharingImpact = (reader: typeof lookup) => {
+type ImpactReader = (accountId: AccountId, targets: readonly SharingTarget[]) => SharingImpact;
+
+let lookup: ImpactReader | undefined;
+let attention: ((accountId: AccountId) => boolean) | undefined;
+let closeAccount: ((accountId: AccountId) => void) | undefined;
+
+const none: SharingImpact = { token: '', shares: [] };
+
+export const registerSharingImpact = (reader: ImpactReader) => {
   lookup = reader;
   return () => {
     if (lookup === reader) lookup = undefined;
   };
 };
-export const sharingImpact = (targets: readonly SharingTarget[]): SharingImpact =>
-  lookup?.(targets) ?? { token: '', shares: [] };
-export const matchesSharingImpact = (targets: readonly SharingTarget[], expected = '') =>
-  sharingImpact(targets).token === expected;
+export const sharingImpact = (
+  accountId: AccountId,
+  targets: readonly SharingTarget[],
+): SharingImpact => lookup?.(accountId, targets) ?? none;
+export const matchesSharingImpact = (
+  accountId: AccountId,
+  targets: readonly SharingTarget[],
+  expected = '',
+) => sharingImpact(accountId, targets).token === expected;
 
-export const registerSharingAttention = (read: () => boolean) => {
+export const registerSharingAttention = (read: (accountId: AccountId) => boolean) => {
   attention = read;
 };
-export const needsSharingAttention = () => attention?.() ?? false;
+export const needsSharingAttention = (accountId: AccountId) => attention?.(accountId) ?? false;
 
-export const registerOwnerSharingClosure = (close: () => void) => {
-  closeOwnerSharing = close;
+export const registerAccountSharingClosure = (close: (accountId: AccountId) => void) => {
+  closeAccount = close;
 };
-export const withdrawOwnerSharing = () => closeOwnerSharing?.();
+/** Ends every share issued by or to the account, and its contacts and invitations. */
+export const closeAccountSharing = (accountId: AccountId) => closeAccount?.(accountId);

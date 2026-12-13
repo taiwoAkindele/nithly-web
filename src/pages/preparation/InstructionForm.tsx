@@ -1,11 +1,12 @@
 import * as React from 'react';
+import { useRecordService } from '@/accounts/workspace-provider';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { parseTags, type InstructionRecord, type RecordRef } from '@/records/model';
-import { recordErrorMessages, recordService } from '@/records/record-service';
+import { recordErrorMessages } from '@/records/record-service';
 import { RecordScheduleDate } from '@/records/record-schedule-date';
 import { useVaultData } from '@/vault/vault-data';
 import { PreparationVaultField } from './PreparationVaultField';
@@ -21,6 +22,7 @@ export default function InstructionForm({
   onSaved: (record: RecordRef) => void;
   onCancel: () => void;
 }) {
+  const recordService = useRecordService();
   const { vaults = [] } = useVaultData();
   const fixedVault = record?.vaultId ?? linkTo?.vaultId;
   const [vaultId, setVaultId] = React.useState(fixedVault ?? vaults[0]?.id ?? '');

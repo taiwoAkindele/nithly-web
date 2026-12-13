@@ -1,22 +1,37 @@
-﻿import type { FileFormat } from '@/attachments/model';
+﻿import type { AccountId } from '@/accounts/directory';
+import type { FileFormat } from '@/attachments/model';
 import type { Profile } from '@/auth/session';
 import type { RecordRef } from '@/records/model';
 
-export const ownerId = 'demo-owner';
-
-export type Actor = { id: string; profile: Profile; signal: AbortSignal };
+/**
+ * The signed-in account asking. Every operation checks that this sign-in is
+ * still active and that the account owns, or was granted, what it asks for.
+ */
+export type Actor = { id: AccountId; sessionId: string; profile: Profile; signal: AbortSignal };
 export type ContactInput = { name: string; email: string; relationship: string };
-export type Contact = ContactInput & { id: string; revision: number };
+/**
+ * One account's private trusted-person designation. `accountId` is the other
+ * person's own account, set once an invitation was accepted or the two
+ * accounts are already connected. Designations are one-way: nothing here is
+ * added to the other person's contacts.
+ */
+export type Contact = ContactInput & {
+  id: string;
+  ownerId: AccountId;
+  revision: number;
+  accountId?: AccountId;
+};
 export type Invitation = {
   id: string;
   contactId: string;
-  recipientId: string;
+  ownerId: AccountId;
   email: string;
   sender: string;
   expiresAt: number;
   state: 'pending' | 'accepted' | 'declined' | 'cancelled';
 };
-export type Recipient = { id: string; profile: Profile; generation: number; ready: boolean };
+/** A connected account as the designating owner sees it, and whether sharing with it is ready. */
+export type Recipient = { id: AccountId; profile: Profile; generation: number; ready: boolean };
 export type ContactView = Contact & {
   invitation?: (Omit<Invitation, 'state'> & { state: Invitation['state'] | 'expired' }) | undefined;
   recipient?: Recipient | undefined;
@@ -66,8 +81,11 @@ export type Entry = {
 };
 export type Share = {
   id: string;
+  /** The account that issued the share, and whose workspace holds the sources. */
+  issuerId: AccountId;
   contactId: string;
-  recipientId: string;
+  /** The recipient's own account. */
+  recipientId: AccountId;
   recipient: Profile;
   sender: string;
   recipientGeneration: number;

@@ -7,11 +7,9 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '@/app-providers';
 import { useSession } from '@/auth/session';
 import { recordPath, type DocumentRecord } from '@/records/model';
-import { recordService, resetRecordsPlaceholder } from '@/records/record-service';
 import { routes } from '@/routes';
 import { sampleVaults } from '@/sample/workspace';
-import { resetItemsPlaceholder } from '@/vault/item-service';
-import { resetVaultsPlaceholder } from '@/vault/vault-service';
+import { alex, sessionFor } from '@/test/accounts';
 
 const defaultVault = sampleVaults[0];
 if (!defaultVault) throw new Error('Missing synthetic vault');
@@ -34,12 +32,7 @@ const renderAt = (path: string) => {
     return null;
   };
   render(
-    <AppProviders
-      initialSession={{
-        status: 'unlocked',
-        profile: { name: 'Alex Morgan', email: 'alex@example.com' },
-      }}
-    >
+    <AppProviders initialSession={sessionFor()}>
       <SessionControls />
       <RouterProvider router={router} />
     </AppProviders>,
@@ -48,7 +41,7 @@ const renderAt = (path: string) => {
 };
 
 const createDocument = async (name: string): Promise<DocumentRecord> => {
-  const saved = await recordService.saveRecord({
+  const saved = await alex.records.saveRecord({
     kind: 'document',
     vaultId,
     name,
@@ -59,11 +52,7 @@ const createDocument = async (name: string): Promise<DocumentRecord> => {
   return saved.value;
 };
 
-beforeEach(() => {
-  resetVaultsPlaceholder();
-  resetItemsPlaceholder();
-  resetRecordsPlaceholder();
-});
+beforeEach(() => {});
 
 it(
   'saves a physical-only document, optional issue information and a searchable title',
@@ -126,14 +115,14 @@ it(
       { timeout: 4000 },
     );
     expect(
-      recordService.snapshot().records.some(({ name }) => name === 'Sample notes (retry example)'),
+      alex.records.snapshot().records.some(({ name }) => name === 'Sample notes (retry example)'),
     ).toBe(false);
     await user.click(retry);
     expect(
       await screen.findByText('4 of 4 processed · 3 successful', {}, { timeout: 5000 }),
     ).toBeVisible();
     expect(selection().getAllByRole('link', { name: 'Open document' })).toHaveLength(3);
-    expect(recordService.snapshot().records).toEqual(
+    expect(alex.records.snapshot().records).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: 'Insurance 2026', category: 'Household' }),
         expect.objectContaining({ name: 'Sample supporting receipt', category: 'Receipts' }),
@@ -147,10 +136,10 @@ it(
   { timeout: 20_000 },
   async () => {
     const document = await createDocument('Renewal insurance copy');
-    const source = recordService.snapshot().records.find(({ name }) => name === 'Silver hatchback');
+    const source = alex.records.snapshot().records.find(({ name }) => name === 'Silver hatchback');
     if (!source) throw new Error('Missing asset');
-    await recordService.link(source, document);
-    const packet = await recordService.saveRecord({
+    await alex.records.link(source, document);
+    const packet = await alex.records.saveRecord({
       kind: 'emergency-packet',
       vaultId,
       name: 'Vehicle checklist',

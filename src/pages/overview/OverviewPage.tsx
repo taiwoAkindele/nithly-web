@@ -11,7 +11,7 @@ import {
   NotebookPenIcon,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
-import { useProfile } from '@/auth/session';
+import { useSignedIn } from '@/auth/session';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -38,6 +38,7 @@ import { RecordIcon, SummaryLink } from '@/records/record-summary';
 import { attentionLabel, type AttentionRow } from '@/reminders/maintenance';
 import { useMaintenance } from '@/reminders/use-maintenance';
 import { needsSharingAttention } from '@/sharing/impact';
+import { GettingStarted } from './getting-started';
 
 const attentionPreviewSize = 8;
 
@@ -159,7 +160,10 @@ const RecordSection = ({
 );
 
 export const OverviewPage = () => {
-  const { name } = useProfile();
+  const {
+    accountId,
+    profile: { name },
+  } = useSignedIn();
   const navigate = useNavigate();
   const { data, catalog, ready, failed, passwordFindings } = useConnectedRecords();
   const { view, today } = useMaintenance();
@@ -183,11 +187,12 @@ export const OverviewPage = () => {
       />
 
       <div className="space-y-6">
-        {needsSharingAttention() && (
+        {needsSharingAttention(accountId) && (
           <Alert title="Sharing needs attention" variant="warning">
-            <Link to="/people">Review recipient readiness in People</Link>
+            <Link to="/people">Review invitations and recipient readiness in People</Link>
           </Alert>
         )}
+        <GettingStarted />
         <section aria-label="Find or add information" className="space-y-3">
           <GlobalSearch prominent />
           <div className="flex flex-wrap gap-2">

@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { Navigate, useNavigate } from 'react-router';
 import { z } from 'zod';
-import { authService, type AuthError } from '@/auth/auth-service';
+import { authService, demoInbox, type AuthError } from '@/auth/auth-service';
 import { useSession } from '@/auth/session';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { AuthScreen } from '../auth-screen';
 import {
+  authErrorMessages,
   BusyButton,
   FormError,
   FormLinks,
@@ -37,7 +38,7 @@ const emailSchema = z.email();
 
 /** Step 1: email. */
 export const SignUpEmailPage = () => {
-  const { draft, update } = useSignUpFlow();
+  const { draft, start } = useSignUpFlow();
   const navigate = useNavigate();
   const formRef = React.useRef<HTMLFormElement>(null);
   const [errors, setErrors] = React.useState<FieldErrors>({});
@@ -61,15 +62,20 @@ export const SignUpEmailPage = () => {
     if (Object.keys(fieldErrors).length > 0) return;
 
     setErrors({});
+    setError(undefined);
     setBusy(true);
-    const result = await authService.requestEmailCode(email);
+    // Going back before verification can reuse the code already sent to this address.
+    const result =
+      email === draft.email && !draft.emailVerified
+        ? { ok: true as const }
+        : await authService.requestEmailCode(email);
     setBusy(false);
 
     if (!result.ok) {
       setError(result.error);
       return;
     }
-    update({ name, email, emailVerified: false });
+    start({ name, email });
     navigate('/signup/verify');
   };
 
@@ -115,37 +121,86 @@ export const SignUpEmailPage = () => {
   );
 };
 
+/**
+ * The demo inbox: what the email to this address said. A stand-in for real
+ * email, labelled as such, shown only on the screen that sent it.
+ */
+const DemoInbox = ({ email, revision }: { email: string; revision: number }) => {
+  // Read again whenever a new code is sent.
+  const message = React.useMemo(
+    () => (revision >= 0 ? demoInbox(email) : undefined),
+    [email, revision],
+  );
+  if (!message) return null;
+
+  return (
+    <div className="rounded-md border border-dashed border-input bg-background p-3 text-sm">
+      <p className="font-semibold">Demo inbox (simulated email to {email})</p>
+      {message.kind === 'code' ? (
+        <p>
+          Your Nithly code is{' '}
+          <span className="font-mono font-semibold tracking-wider">{message.code}</span>. It expires
+          in 10 minutes.
+        </p>
+      ) : (
+        <p>Someone tried to create a Nithly account with this address, which already has one.</p>
+      )}
+    </div>
+  );
+};
+
 /** Step 2: the code from the email. */
 export const SignUpVerifyPage = () => {
   const { draft, update } = useSignUpFlow();
   const navigate = useNavigate();
   const formRef = React.useRef<HTMLFormElement>(null);
   const [errors, setErrors] = React.useState<FieldErrors>({});
+  const [error, setError] = React.useState<AuthError>();
   const [busy, setBusy] = React.useState(false);
   const [resent, setResent] = React.useState(false);
+  const [sent, setSent] = React.useState(0);
   useFocusFirstError(formRef, errors);
 
-  const { email } = draft;
-  if (!email) return startOver;
+  const { email, name } = draft;
+  if (!email || !name) return startOver;
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const code = readField(event.currentTarget, 'code');
 
+    setError(undefined);
     setBusy(true);
-    const result = await authService.verifyEmailCode(email, code);
+    const result = await authService.verifyEmailCode(email, name, code);
     setBusy(false);
 
     if (!result.ok) {
-      setErrors({ code: 'That code isn’t right or has expired. Check the email and try again.' });
+      if (result.error === 'invalid_email_code' || result.error === 'expired_email_code') {
+        setErrors({ code: authErrorMessages[result.error] });
+      } else {
+        setError(result.error);
+      }
       return;
     }
-    update({ emailVerified: true });
-    navigate('/signup/passkey');
+    const { registrationId, passkeyCreated, recoveryKey } = result.value;
+    update({
+      emailVerified: true,
+      registrationId,
+      passkeyCreated,
+      ...(recoveryKey ? { recoveryKey } : {}),
+    });
+    if (recoveryKey) navigate('/signup/recovery-kit');
+    else navigate(passkeyCreated ? '/signup/master-password' : '/signup/passkey');
   };
 
   const resend = async () => {
-    await authService.requestEmailCode(email);
+    setError(undefined);
+    setResent(false);
+    const result = await authService.requestEmailCode(email);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setSent((count) => count + 1);
     setResent(true);
   };
 
@@ -156,15 +211,17 @@ export const SignUpVerifyPage = () => {
       title="Check your email"
       description={
         <>
-          We sent a 6-digit code to <strong className="text-foreground">{email}</strong>. It expires
-          in 10 minutes.
+          We sent an email to <strong className="text-foreground">{email}</strong>. If the address
+          can be used, it has a 6-digit code that expires in 10 minutes.
         </>
       }
       headerAction={signInLink}
     >
       <PrototypeNotice />
+      <DemoInbox email={email} revision={sent} />
       <form ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-5">
-        <Field label="Code" hint="Sample: any 6 digits." error={errors['code']}>
+        <FormError error={error} />
+        <Field label="Code" error={errors['code']}>
           {(control) => (
             <Input
               name="code"
@@ -181,7 +238,7 @@ export const SignUpVerifyPage = () => {
       </form>
       {resent && (
         <p role="status" className="text-center text-sm text-muted-foreground">
-          We sent a new code.
+          We sent a new email. Earlier codes no longer work.
         </p>
       )}
       <FormLinks>
@@ -201,12 +258,13 @@ export const SignUpPasskeyPage = () => {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<AuthError>();
 
-  if (!draft.emailVerified) return startOver;
+  const { registrationId } = draft;
+  if (!draft.emailVerified || !registrationId) return startOver;
 
   const create = async () => {
     setError(undefined);
     setBusy(true);
-    const result = await authService.createPasskey();
+    const result = await authService.createPasskey(registrationId);
     setBusy(false);
 
     if (!result.ok) {
@@ -247,7 +305,8 @@ export const SignUpMasterPasswordPage = () => {
   const [busy, setBusy] = React.useState(false);
   useFocusFirstError(formRef, errors);
 
-  if (!draft.passkeyCreated) return startOver;
+  const { registrationId } = draft;
+  if (!draft.passkeyCreated || !registrationId) return startOver;
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -262,7 +321,7 @@ export const SignUpMasterPasswordPage = () => {
     if (Object.keys(fieldErrors).length > 0) return;
 
     setBusy(true);
-    const result = await authService.setUpVault(masterPassword);
+    const result = await authService.setUpVault(registrationId, masterPassword);
     setBusy(false);
     form.reset();
 
@@ -270,7 +329,7 @@ export const SignUpMasterPasswordPage = () => {
       setError(result.error);
       return;
     }
-    update({ recoveryKey: result.value.recoveryKey });
+    update({ recoveryKey: result.value.recoveryKey, kitConfirmed: false });
     navigate('/signup/recovery-kit');
   };
 
@@ -322,8 +381,22 @@ export const SignUpRecoveryKitPage = () => {
 export const SignUpConfirmKitPage = () => {
   const { draft, update } = useSignUpFlow();
   const navigate = useNavigate();
+  const [error, setError] = React.useState<AuthError>();
 
-  if (!draft.recoveryKey) return startOver;
+  const { recoveryKey, registrationId } = draft;
+  if (!recoveryKey || !registrationId) return startOver;
+
+  // The commit point: only now is the account created.
+  const create = async () => {
+    setError(undefined);
+    const result = await authService.completeRegistration(registrationId);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    update({ kitConfirmed: true, account: result.value });
+    navigate('/signup/done');
+  };
 
   return (
     <AuthScreen
@@ -332,13 +405,8 @@ export const SignUpConfirmKitPage = () => {
       description="Type the last group of your recovery key, to make sure you saved the right one."
       headerAction={signInLink}
     >
-      <ConfirmKitForm
-        recoveryKey={draft.recoveryKey}
-        onConfirmed={() => {
-          update({ kitConfirmed: true });
-          navigate('/signup/done');
-        }}
-      >
+      <FormError error={error} />
+      <ConfirmKitForm recoveryKey={recoveryKey} onConfirmed={create}>
         <FormLinks>
           <TextLink to="/signup/recovery-kit">Show my recovery kit again</TextLink>
         </FormLinks>
@@ -350,14 +418,15 @@ export const SignUpConfirmKitPage = () => {
 /** Step 7: done. */
 export const SignUpDonePage = () => {
   const { draft } = useSignUpFlow();
-  const { signIn, unlock } = useSession();
+  const { signIn, unlock, invitationId, setReturnTo } = useSession();
 
-  const { name, email } = draft;
-  if (!name || !email || !draft.kitConfirmed) return startOver;
+  const { account } = draft;
+  if (!account || !draft.kitConfirmed) return startOver;
 
   const open = () => {
-    // The route guard then moves on to the app.
-    signIn({ name, email });
+    // The route guard then moves on: to an invitation being answered, or the welcome page.
+    signIn(account);
+    if (!invitationId) setReturnTo('/welcome');
     unlock();
   };
 

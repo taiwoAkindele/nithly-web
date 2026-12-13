@@ -12,11 +12,9 @@ import {
   toRecordRef,
   type RecordDraft,
 } from '@/records/model';
-import { recordService, resetRecordsPlaceholder } from '@/records/record-service';
 import { routes } from '@/routes';
 import { sampleVaults } from '@/sample/workspace';
-import { itemService, resetItemsPlaceholder } from '@/vault/item-service';
-import { resetVaultsPlaceholder } from '@/vault/vault-service';
+import { alex, sessionFor } from '@/test/accounts';
 
 const [personal, family] = sampleVaults;
 if (!personal || !family) throw new Error('Preparation tests require two sample vaults');
@@ -36,12 +34,7 @@ const renderAt = (path: string) => {
     return null;
   };
   render(
-    <AppProviders
-      initialSession={{
-        status: 'unlocked',
-        profile: { name: 'Alex Morgan', email: 'alex@example.com' },
-      }}
-    >
+    <AppProviders initialSession={sessionFor()}>
       <SessionControls />
       <RouterProvider router={router} />
     </AppProviders>,
@@ -50,7 +43,7 @@ const renderAt = (path: string) => {
 };
 
 const save = async (draft: RecordDraft) => {
-  const result = await recordService.saveRecord(draft);
+  const result = await alex.records.saveRecord(draft);
   if (!result.ok) throw new Error(result.error);
   return result.value;
 };
@@ -61,11 +54,7 @@ const tomorrow = () => {
   return calendarDate(day);
 };
 
-beforeEach(() => {
-  resetVaultsPlaceholder();
-  resetItemsPlaceholder();
-  resetRecordsPlaceholder();
-});
+beforeEach(() => {});
 
 describe('Preparation', () => {
   it(
@@ -159,7 +148,7 @@ describe('Preparation', () => {
         content: '',
         vaultId: personal.id,
       });
-      await itemService.saveItem({
+      await alex.items.saveItem({
         vaultId: personal.id,
         name: 'Spare codes',
         kind: 'group',
@@ -236,10 +225,10 @@ describe('Preparation', () => {
         }),
       );
       await heading('Emergency packets');
-      expect(recordService.snapshot().reminders).toHaveLength(0);
-      expect(recordService.hasRecord({ ...draft, vaultId: family.id })).toBe(true);
+      expect(alex.records.snapshot().reminders).toHaveLength(0);
+      expect(alex.records.hasRecord({ ...draft, vaultId: family.id })).toBe(true);
       expect(
-        recordService.snapshot().records.some(({ name }) => name === 'Vehicle registration'),
+        alex.records.snapshot().records.some(({ name }) => name === 'Vehicle registration'),
       ).toBe(true);
     },
   );
@@ -262,33 +251,33 @@ describe('Preparation', () => {
     const saved = await save(packet);
     const another = await save({ ...packet, name: 'Second kit', members: [] });
     await expect(
-      recordService.saveRecord(
+      alex.records.saveRecord(
         { ...packet, members: [member, { ...member, id: 'duplicate' }] },
         saved.id,
       ),
     ).resolves.toMatchObject({ ok: false });
     await expect(
-      recordService.saveRecord({ ...packet, members: [{ id: 'nested', ref: another }] }, saved.id),
+      alex.records.saveRecord({ ...packet, members: [{ id: 'nested', ref: another }] }, saved.id),
     ).resolves.toMatchObject({ ok: false });
-    await expect(recordService.moveRecord(saved, family.id)).resolves.toMatchObject({ ok: false });
-    await recordService.moveRecord(draft, family.id);
+    await expect(alex.records.moveRecord(saved, family.id)).resolves.toMatchObject({ ok: false });
+    await alex.records.moveRecord(draft, family.id);
     await expect(
-      recordService.saveRecord(
+      alex.records.saveRecord(
         { ...packet, members: [{ id: 'outside', ref: { ...member.ref, vaultId: family.id } }] },
         saved.id,
       ),
     ).resolves.toMatchObject({ ok: false });
-    await recordService.moveRecord({ ...draft, vaultId: family.id }, personal.id);
-    await expect(recordService.saveRecord(packet, saved.id)).resolves.toMatchObject({
+    await alex.records.moveRecord({ ...draft, vaultId: family.id }, personal.id);
+    await expect(alex.records.saveRecord(packet, saved.id)).resolves.toMatchObject({
       ok: true,
       value: { members: [{ unavailable: true }] },
     });
     await expect(
-      recordService.saveRecord({ ...packet, members: [{ ...member, id: 'reselected' }] }, saved.id),
+      alex.records.saveRecord({ ...packet, members: [{ ...member, id: 'reselected' }] }, saved.id),
     ).resolves.toMatchObject({ ok: true });
-    await recordService.deleteRecord(draft);
+    await alex.records.deleteRecord(draft);
     await expect(
-      recordService.saveRecord({ ...packet, members: [{ ...member, id: 'reselected' }] }, saved.id),
+      alex.records.saveRecord({ ...packet, members: [{ ...member, id: 'reselected' }] }, saved.id),
     ).resolves.toMatchObject({ ok: true, value: { members: [{ unavailable: true }] } });
     expect(recordPath(saved)).toBe(`${packetsPath}/${saved.id}`);
   });

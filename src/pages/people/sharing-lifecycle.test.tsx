@@ -1,47 +1,45 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { AppProviders } from '@/app-providers';
 import type { Session } from '@/auth/session';
-import { recordService } from '@/records/record-service';
 import { routes } from '@/routes';
-import { ownerId, type Actor, type Draft } from '@/sharing/model';
+import type { Actor, Draft } from '@/sharing/model';
 import { sharingService } from '@/sharing/sharing-service';
+import { accountFor, actorFor, alex, sessionFor } from '@/test/accounts';
 
-/** These journeys share the app's sharing store, so each uses its own synthetic recipient. */
-const profile = { name: 'Demo owner', email: 'alex@example.com' };
-const owner: Actor = { id: ownerId, profile, signal: new AbortController().signal };
+/** Alex shares; each recipient has their own synthetic account. */
+let owner: Actor;
+const TEST_PASSWORD = 'sample test password';
+
+beforeEach(() => {
+  sharingService.reset();
+  owner = actorFor();
+});
 
 const unwrap = <T,>(result: { ok: true; value: T } | { ok: false; error: string }): T => {
   if (!result.ok) throw new Error(result.error);
   return result.value;
 };
 
-const invited = (email: string) => {
+const invited = (name: string, email: string) => {
+  const accountId = accountFor(email, name);
   const contact = unwrap(
-    sharingService.saveContact(owner, { name: 'Sample ' + email, email, relationship: '' }),
+    sharingService.saveContact(owner, { name: 'Private label ' + name, email, relationship: '' }),
   );
   const invitation = unwrap(sharingService.invite(owner, contact.id, crypto.randomUUID()));
-  const account = sharingService.demoAccount(email);
-  if (!account) throw new Error('Missing synthetic account');
-  return { contact, invitation, account };
+  return { contact, invitation, accountId };
 };
 
-const acceptedRecipient = (email: string) => {
-  const { contact, invitation, account } = invited(email);
-  unwrap(
-    sharingService.respond(
-      { ...account, signal: new AbortController().signal },
-      invitation.id,
-      true,
-    ),
-  );
-  return { contact, account };
+const acceptedRecipient = (name: string, email: string) => {
+  const { contact, invitation, accountId } = invited(name, email);
+  unwrap(sharingService.respond(actorFor(accountId), invitation.id, true));
+  return { contact, accountId };
 };
 
 const sharePassport = (contactId: string, expiresAt?: number) => {
-  const doc = recordService.snapshot().records.find(({ name }) => name === 'Travel passport');
+  const doc = alex.records.snapshot().records.find(({ name }) => name === 'Travel passport');
   if (!doc) throw new Error('Missing passport');
   const draft: Draft = {
     contactId,
@@ -52,119 +50,164 @@ const sharePassport = (contactId: string, expiresAt?: number) => {
   return unwrap(sharingService.issue(owner, draft, preview, crypto.randomUUID()));
 };
 
-const renderAt = (path: string, initialSession: Session) => {
+const renderAt = (path: string, initialSession?: Session) => {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
-    <AppProviders initialSession={initialSession}>
+    <AppProviders {...(initialSession ? { initialSession } : {})}>
       <RouterProvider router={router} />
     </AppProviders>,
   );
   return { router, user: userEvent.setup() };
 };
 
+const heading = (name: RegExp | string) => screen.findByRole('heading', { level: 1, name });
+
 describe('sharing lifecycle journeys', () => {
-  it('signs in the intended demo recipient from an invitation and grants no records on acceptance', async () => {
-    const { invitation } = invited('jordan@example.com');
-    invited('riley@example.com');
-    const { router, user } = renderAt('/demo/invitation/' + invitation.id, {
-      status: 'unlocked',
-      profile,
-    });
+  it('keeps the invitation through sign-in and unlock, and grants no records on acceptance', async () => {
+    const { invitation } = invited('Jordan Lee', 'jordan@example.com');
+    const { router, user } = renderAt('/demo/invitation/' + invitation.id);
 
-    expect(await screen.findByText('Demo owner invited you to be a trusted person.')).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Accept invitation' })).not.toBeInTheDocument();
-    const email = screen.getByLabelText('Demo recipient email');
-    await user.type(email, 'unknown@example.com');
-    await user.click(screen.getByRole('button', { name: 'Sign in as demo recipient' }));
-    expect(screen.getByText('Enter the email of a sample recipient account.')).toBeVisible();
-
-    await user.clear(email);
-    await user.type(email, 'riley@example.com');
-    await user.click(screen.getByRole('button', { name: 'Sign in as demo recipient' }));
     expect(
-      await screen.findByText('This invitation is for a different demo account.'),
+      await screen.findByText('Alex Morgan invited you to be a trusted person.'),
+    ).toBeVisible();
+    expect(screen.getByText(/don’t need a subscription/i)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Sign in to respond' }));
+
+    await heading(/sign in to nithly/i);
+    await user.click(screen.getByRole('button', { name: /sign in with a passkey/i }));
+    const prompt = await screen.findByRole('dialog', { name: 'Simulated passkey prompt' });
+    await user.click(within(prompt).getByRole('button', { name: /jordan lee/i }));
+
+    await heading(/unlock your vault/i);
+    await user.type(screen.getByLabelText('Master password'), TEST_PASSWORD);
+    await user.click(screen.getByRole('button', { name: 'Unlock' }));
+
+    // Back on the invitation, as the account it was sent to.
+    await user.click(await screen.findByRole('button', { name: 'Accept invitation' }));
+    expect(await heading('Shared with me')).toBeVisible();
+    expect(router.state.location.pathname).toBe('/people/shared-with-me');
+    expect(screen.getByText(/nothing has been shared with you yet/i)).toBeVisible();
+    expect(sharingService.landing(invitation.id)?.status).toBe('accepted');
+    // The invitee's own workspace and navigation, not a separate recipient shell.
+    expect(screen.getAllByRole('navigation', { name: 'Main' }).length).toBeGreaterThan(0);
+    // Accepting added nothing to the invitee's own trusted people.
+    expect(sharingService.listContacts(actorFor(accountFor('jordan@example.com')))).toEqual([]);
+  }, 20_000);
+
+  it('keeps the invitation through creating a free account, then lets the new account accept', async () => {
+    const email = 'morgan@example.com';
+    const contact = unwrap(
+      sharingService.saveContact(owner, { name: 'Morgan Diaz', email, relationship: '' }),
+    );
+    const invitation = unwrap(sharingService.invite(owner, contact.id, crypto.randomUUID()));
+    const { router, user } = renderAt('/demo/invitation/' + invitation.id);
+
+    await user.click(await screen.findByRole('button', { name: 'Create a free account' }));
+    await heading(/create your nithly account/i);
+    await user.type(screen.getByLabelText('Your name'), 'Morgan Diaz');
+    await user.type(screen.getByLabelText('Email'), email);
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    await heading(/check your email/i);
+    const inbox = screen.getByText(/demo inbox/i).closest('div');
+    const code = inbox?.textContent?.match(/\d{6}/)?.[0] ?? '';
+    await user.type(screen.getByLabelText('Code'), code);
+    await user.click(screen.getByRole('button', { name: 'Verify email' }));
+
+    await heading(/create a passkey/i);
+    await user.click(screen.getByRole('button', { name: 'Create passkey' }));
+    await heading(/choose your master password/i);
+    await user.type(screen.getByLabelText('Master password'), TEST_PASSWORD);
+    await user.type(screen.getByLabelText('Type it again'), TEST_PASSWORD);
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    await heading(/save your recovery kit/i);
+    const recoveryKey = screen.getByText(/^SMPL(-[A-Z0-9]{4}){7}$/).textContent ?? '';
+    await user.click(screen.getByRole('button', { name: 'I’ve saved it' }));
+    await heading(/check your recovery kit/i);
+    await user.type(screen.getByLabelText('Last group'), recoveryKey.split('-').at(-1) ?? '');
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    await heading(/you’re all set/i);
+    await user.click(screen.getByRole('button', { name: 'Open Nithly' }));
+
+    // Back on the invitation, not Home. No subscription was asked for.
+    await user.click(await screen.findByRole('button', { name: 'Accept invitation' }));
+    expect(await heading('Shared with me')).toBeVisible();
+    expect(router.state.location.pathname).toBe('/people/shared-with-me');
+    expect(sharingService.landing(invitation.id)?.status).toBe('accepted');
+  }, 25_000);
+
+  it('refuses a different signed-in account without revealing who was invited', async () => {
+    const { invitation } = invited('Riley Park', 'riley@example.com');
+    const { user } = renderAt('/demo/invitation/' + invitation.id, sessionFor());
+
+    expect(
+      await screen.findByText('This invitation can’t be used with this account'),
     ).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Accept invitation' })).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/riley/i);
 
-    const switched = screen.getByLabelText('Demo recipient email');
-    await user.clear(switched);
-    await user.type(switched, 'jordan@example.com');
-    await user.click(screen.getByRole('button', { name: 'Sign in as demo recipient' }));
-    await user.click(await screen.findByRole('button', { name: 'Accept invitation' }));
-
-    expect(await screen.findByRole('heading', { name: 'Shared with me', level: 1 })).toBeVisible();
-    expect(screen.getByText('Nothing is currently available to this account.')).toBeVisible();
-    expect(sharingService.landing(invitation.id)?.status).toBe('accepted');
-
-    await act(() => router.navigate('/vaults'));
-    expect(await screen.findByRole('heading', { name: 'Shared with me', level: 1 })).toBeVisible();
-    expect(router.state.location.pathname).toBe('/received');
-    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sign out and use another account' }));
+    await heading(/sign in to nithly/i);
   }, 15_000);
 
-  it('keeps the owner out of recipient routes', async () => {
-    const { contact } = acceptedRecipient('morgan@example.com');
+  it('sends old recipient links to the new place, and shows ungranted records as unavailable', async () => {
+    const { contact } = acceptedRecipient('Morgan Hale', 'morgan@example.com');
     const share = sharePassport(contact.id);
-    const { router } = renderAt('/received/' + share.id + '/' + share.entries[0]!.id, {
-      status: 'unlocked',
-      profile,
-    });
+    const { router } = renderAt('/received/' + share.id + '/' + share.entries[0]!.id, sessionFor());
 
-    await screen.findByRole('heading', { level: 1, name: /home|overview/i });
-    expect(router.state.location.pathname).toBe('/overview');
-    expect(screen.queryByText(/demo recipient/i)).not.toBeInTheDocument();
+    expect(await heading('Shared information unavailable')).toBeVisible();
+    expect(router.state.location.pathname).toBe(
+      '/people/shared-with-me/' + share.id + '/' + share.entries[0]!.id,
+    );
+    expect(screen.queryByText('Travel passport')).not.toBeInTheDocument();
   }, 15_000);
 
   it("shows another recipient's reference as generic unavailable", async () => {
-    const { contact } = acceptedRecipient('avery@example.com');
+    const { contact } = acceptedRecipient('Avery Stone', 'avery@example.com');
     const share = sharePassport(contact.id);
-    const { account } = acceptedRecipient('quinn@example.com');
-    renderAt('/received/' + share.id + '/' + share.entries[0]!.id, {
-      status: 'unlocked',
-      profile: account.profile,
-      recipientId: account.id,
-    });
+    const { accountId } = acceptedRecipient('Quinn Day', 'quinn@example.com');
+    renderAt(
+      '/people/shared-with-me/' + share.id + '/' + share.entries[0]!.id,
+      sessionFor('unlocked', accountId),
+    );
 
-    expect(
-      await screen.findByRole('heading', { name: 'Shared information unavailable' }),
-    ).toBeVisible();
+    expect(await heading('Shared information unavailable')).toBeVisible();
     expect(screen.queryByText('Travel passport')).not.toBeInTheDocument();
   }, 15_000);
 
-  it('closes an open record when the recipient locks and restores it only on unlock', async () => {
-    const { contact, account } = acceptedRecipient('drew@example.com');
+  it('closes an open record when the recipient locks and returns to it after unlock', async () => {
+    const { contact, accountId } = acceptedRecipient('Drew Vale', 'drew@example.com');
     const share = sharePassport(contact.id);
-    const { user } = renderAt('/received/' + share.id + '/' + share.entries[0]!.id, {
-      status: 'unlocked',
-      profile: account.profile,
-      recipientId: account.id,
-    });
+    const path = '/people/shared-with-me/' + share.id + '/' + share.entries[0]!.id;
+    const { router, user } = renderAt(path, sessionFor('unlocked', accountId));
 
-    expect(await screen.findByRole('heading', { name: 'Travel passport', level: 1 })).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Lock' }));
-    expect(
-      await screen.findByRole('heading', { name: 'Recipient workspace locked' }),
-    ).toBeVisible();
+    expect(await heading('Travel passport')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: /account menu/i }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Lock' }));
+    await heading(/unlock your vault/i);
     expect(screen.queryByText('Travel passport')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Unlock demo workspace' }));
-    expect(await screen.findByRole('heading', { name: 'Shared with me', level: 1 })).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Lock' }));
-    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
-    expect(await screen.findByRole('heading', { level: 1, name: /sign in/i })).toBeVisible();
+    await user.type(screen.getByLabelText('Master password'), TEST_PASSWORD);
+    await user.click(screen.getByRole('button', { name: 'Unlock' }));
+    expect(await heading('Travel passport')).toBeVisible();
+    expect(router.state.location.pathname).toBe(path);
+
+    await user.click(screen.getByRole('button', { name: /account menu/i }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
+    expect(await heading(/sign in/i)).toBeVisible();
     expect(screen.queryByText('Travel passport')).not.toBeInTheDocument();
-  }, 15_000);
+  }, 20_000);
 
   it('replaces an open record and removes it from the list when the share expires', async () => {
-    const { contact, account } = acceptedRecipient('sky@example.com');
+    const { contact, accountId } = acceptedRecipient('Sky Hart', 'sky@example.com');
     const share = sharePassport(contact.id, Date.now() + 1_500);
-    const { user } = renderAt('/received/' + share.id + '/' + share.entries[0]!.id, {
-      status: 'unlocked',
-      profile: account.profile,
-      recipientId: account.id,
-    });
+    const { user } = renderAt(
+      '/people/shared-with-me/' + share.id + '/' + share.entries[0]!.id,
+      sessionFor('unlocked', accountId),
+    );
 
-    expect(await screen.findByRole('heading', { name: 'Travel passport', level: 1 })).toBeVisible();
+    expect(await heading('Travel passport')).toBeVisible();
     expect(
       await screen.findByRole(
         'heading',
@@ -173,9 +216,8 @@ describe('sharing lifecycle journeys', () => {
       ),
     ).toBeVisible();
     await user.click(screen.getByRole('link', { name: 'Back to Shared with me' }));
-    expect(
-      await screen.findByText('Nothing is currently available to this account.'),
-    ).toBeVisible();
+    expect(await screen.findByText(/nothing has been shared with you yet/i)).toBeVisible();
     expect(screen.getByText(/expired/)).toBeInTheDocument();
+    await act(async () => undefined);
   }, 15_000);
 });

@@ -1,12 +1,10 @@
 import * as React from 'react';
-import {
-  accountService,
-  type AccountResult,
-  type SecuritySummary,
-} from '@/account/account-service';
+import { type AccountResult, type SecuritySummary } from '@/account/account-service';
+import { useAccountService } from '@/account/use-account-service';
 
 /** Loads the security settings, and reloads them after a dialog changes something. */
 export const useSecuritySummary = () => {
+  const accountService = useAccountService();
   const [summary, setSummary] = React.useState<SecuritySummary>();
   const [failed, setFailed] = React.useState(false);
 
@@ -23,11 +21,11 @@ export const useSecuritySummary = () => {
     return () => {
       cancelled = true;
     };
-  }, [apply]);
+  }, [accountService, apply]);
 
   const reload = React.useCallback(() => {
     void accountService.getSecuritySummary().then(apply);
-  }, [apply]);
+  }, [accountService, apply]);
 
   return { summary, failed, reload };
 };

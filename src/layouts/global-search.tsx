@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useRecordService } from '@/accounts/workspace-provider';
 import { ArrowUpRightIcon, SearchIcon, XIcon } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import {
@@ -18,8 +19,11 @@ import {
   searchRecords,
   type RecordSummary,
 } from '@/records/model';
-import { recordService } from '@/records/record-service';
 import { RecordIcon } from '@/records/record-summary';
+import { useSession } from '@/auth/session';
+import type { Actor } from '@/sharing/model';
+import { receivedPath } from '@/sharing/paths';
+import type { SharingService } from '@/sharing/sharing-service';
 import { useVaultData } from '@/vault/vault-data';
 
 /** Enough to find something; more only slows the list down. */
@@ -112,28 +116,130 @@ const Results = ({
 };
 
 type SearchResults = ReturnType<typeof searchRecords>;
-export type ReceivedSearch = {
+type SearchSource = {
   search: (query: string, rejected: ReadonlySet<string>) => SearchResults;
   resolve: (record: RecordSummary) => string | undefined;
 };
 
-const OwnedPalette = ({ openResult }: { openResult: (path: string) => void }) => {
+const SHARED_GROUP = { id: 'shared-with-me', name: 'Shared with me' };
+
+/** The signed-in, unlocked account as the sharing service's actor. */
+const useActor = (): Actor | undefined => {
+  const { session, getUnlockedSignal } = useSession();
+  const signal = getUnlockedSignal();
+  return React.useMemo(() => {
+    if (session.status !== 'unlocked' || !signal || signal.aborted) return;
+    return {
+      id: session.accountId,
+      sessionId: session.sessionId,
+      profile: session.profile,
+      signal,
+    };
+  }, [session, signal]);
+};
+
+/**
+ * The sharing service, loaded only once search opens, and re-read when what is
+ * shared with this account changes.
+ */
+const useSharedSource = () => {
+  const [sharing, setSharing] = React.useState<SharingService>();
+  const [, setRevision] = React.useState(0);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    void import('@/sharing/sharing-service').then(({ sharingService }) => {
+      if (!cancelled) setSharing(sharingService);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  React.useEffect(() => sharing?.subscribe(() => setRevision((current) => current + 1)), [sharing]);
+
+  return sharing;
+};
+
+/** What has been shared with this account, ranked like owned records. */
+const searchShared = (
+  sharing: SharingService | undefined,
+  actor: Actor | undefined,
+  query: string,
+  rejected: ReadonlySet<string>,
+  limit: number,
+) => {
+  const needle = query.trim().toLocaleLowerCase();
+  if (!sharing || !actor || !needle) return { records: [], total: 0 };
+  const rank = ({ name }: RecordSummary) => {
+    const text = name.toLocaleLowerCase();
+    if (text === needle) return 0;
+    if (text.startsWith(needle)) return 1;
+    return text.includes(needle) ? 2 : 3;
+  };
+  const matches = sharing
+    .receivedIndex(actor)
+    .map((entry): RecordSummary => ({
+      ref: { id: entry.id, vaultId: entry.shareId, kind: entry.kind },
+      name: entry.title,
+      presentation: entry.kind,
+      category: entry.category,
+      received: true,
+      tags: [],
+      vaultName: SHARED_GROUP.name,
+      searchText: [entry.title, entry.category, recordLabels[entry.kind]]
+        .join(' ')
+        .toLocaleLowerCase(),
+    }))
+    .filter((entry) => !rejected.has(recordKey(entry.ref)) && entry.searchText.includes(needle))
+    .sort((a, b) => rank(a) - rank(b));
+  return { records: matches.slice(0, Math.max(0, limit)), total: matches.length };
+};
+
+/**
+ * One search over this account's own vaults and what others shared with it.
+ * Both together show at most MAX_SEARCH_RESULTS; owned records come first.
+ * Each source checks its own result again before it opens.
+ */
+const UnifiedPalette = ({ openResult }: { openResult: (path: string) => void }) => {
+  const recordService = useRecordService();
   const { vaults } = useVaultData();
   const { catalog, ready, failed } = useConnectedRecords();
+  const actor = useActor();
+  const sharing = useSharedSource();
+
+  const search = (query: string, rejected: ReadonlySet<string>): SearchResults => {
+    const owned = searchRecords(
+      rejected.size ? new Map([...catalog].filter(([key]) => !rejected.has(key))) : catalog,
+      vaults ?? [],
+      query,
+      MAX_SEARCH_RESULTS,
+    );
+    const shared = searchShared(sharing, actor, query, rejected, MAX_SEARCH_RESULTS - owned.shown);
+    return {
+      groups: shared.records.length
+        ? [...owned.groups, { vault: SHARED_GROUP, records: shared.records }]
+        : owned.groups,
+      total: owned.total + shared.total,
+      shown: owned.shown + shared.records.length,
+      vaultCount: owned.vaultCount,
+    };
+  };
+
+  const resolve = ({ ref, received }: RecordSummary) => {
+    if (!received) return recordService.hasRecord(ref) ? recordPath(ref) : undefined;
+    return sharing?.resolveRecord(actor, ref.vaultId, ref.id)
+      ? receivedPath(ref.vaultId, ref.id)
+      : undefined;
+  };
+
   return (
     <SearchPalette
       openResult={openResult}
       ready={ready}
       failed={failed}
-      search={(query, rejected) =>
-        searchRecords(
-          rejected.size ? new Map([...catalog].filter(([key]) => !rejected.has(key))) : catalog,
-          vaults ?? [],
-          query,
-          MAX_SEARCH_RESULTS,
-        )
-      }
-      resolve={({ ref }) => (recordService.hasRecord(ref) ? recordPath(ref) : undefined)}
+      search={search}
+      resolve={resolve}
     />
   );
 };
@@ -144,12 +250,10 @@ const SearchPalette = ({
   resolve,
   ready = true,
   failed = false,
-  received = false,
-}: ReceivedSearch & {
+}: SearchSource & {
   openResult: (path: string) => void;
   ready?: boolean;
   failed?: boolean;
-  received?: boolean;
 }) => {
   const [query, setQuery] = React.useState('');
   const [activeIndex, setActiveIndex] = React.useState(0);
@@ -207,7 +311,7 @@ const SearchPalette = ({
           <input
             type="search"
             role="combobox"
-            aria-label={received ? 'Search shared information' : 'Search all vaults'}
+            aria-label="Search all vaults"
             aria-expanded={results.length > 0}
             aria-controls={listboxId}
             aria-autocomplete="list"
@@ -219,7 +323,7 @@ const SearchPalette = ({
               setUnavailable(false);
             }}
             onKeyDown={onKeyDown}
-            placeholder={received ? 'Search received records' : 'Search records, keys and tags'}
+            placeholder="Search records, keys and tags"
             autoComplete="off"
             spellCheck={false}
             className="min-h-12 w-full rounded-md border border-input bg-background pr-3 pl-11 text-base text-foreground placeholder:text-muted-foreground"
@@ -244,11 +348,9 @@ const SearchPalette = ({
           <p className="py-12 text-center text-muted-foreground">Loading your records…</p>
         ) : !searching ? (
           <div className="px-4 py-10 text-center">
-            <p className="font-medium">
-              {received ? 'Search Shared with me' : 'Search every vault'}
-            </p>
+            <p className="font-medium">Search every vault</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {received ? 'Try a record name or category.' : 'Try a name, category or tag.'}
+              Try a name, category or tag. What others shared with you is included.
             </p>
           </div>
         ) : total === 0 ? (
@@ -303,13 +405,7 @@ const SearchPalette = ({
  */
 const SearchContext = React.createContext<(() => void) | null>(null);
 
-export const GlobalSearchProvider = ({
-  children,
-  received,
-}: {
-  children: React.ReactNode;
-  received?: ReceivedSearch;
-}) => {
+export const GlobalSearchProvider = ({ children }: { children: React.ReactNode }) => {
   const navigate = useNavigate();
   const [open, setOpen] = React.useState(false);
   const returnFocus = React.useRef<HTMLElement | null>(null);
@@ -352,31 +448,19 @@ export const GlobalSearchProvider = ({
           }}
           className="top-3 bottom-auto flex max-h-[min(32rem,calc(100dvh-1.5rem))] min-h-32 flex-col gap-0 overflow-hidden p-0 data-[state=open]:slide-in-from-bottom-0 sm:top-16 sm:max-h-[min(32rem,calc(100dvh-5rem))] sm:max-w-2xl sm:translate-y-0 sm:p-0"
         >
-          <DialogTitle className="sr-only">
-            {received ? 'Search shared information' : 'Search all vaults'}
-          </DialogTitle>
+          <DialogTitle className="sr-only">Search all vaults</DialogTitle>
           <DialogDescription className="sr-only">
-            Searches record names and other approved details on this device.
+            Searches record names and other approved details on this device, in your vaults and in
+            what others shared with you.
           </DialogDescription>
-          {open &&
-            (received ? (
-              <SearchPalette {...received} received openResult={openResult} />
-            ) : (
-              <OwnedPalette openResult={openResult} />
-            ))}
+          {open && <UnifiedPalette openResult={openResult} />}
         </DialogContent>
       </Dialog>
     </SearchContext.Provider>
   );
 };
 
-export const GlobalSearch = ({
-  prominent = false,
-  received = false,
-}: {
-  prominent?: boolean;
-  received?: boolean;
-}) => {
+export const GlobalSearch = ({ prominent = false }: { prominent?: boolean }) => {
   const show = React.useContext(SearchContext);
   const shortcut = isMac() ? '⌘K' : 'Ctrl K';
   return (
@@ -394,11 +478,7 @@ export const GlobalSearch = ({
       >
         <SearchIcon className="size-[1.125rem] shrink-0" aria-hidden />
         <span className={prominent ? 'flex-1' : 'sr-only lg:not-sr-only lg:text-left'}>
-          {received
-            ? 'Search shared information'
-            : prominent
-              ? 'Search your records'
-              : 'Search all vaults'}
+          {prominent ? 'Search your records' : 'Search all vaults'}
         </span>
       </button>
       <kbd

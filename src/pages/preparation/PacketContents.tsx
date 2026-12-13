@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useRecordService } from '@/accounts/workspace-provider';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { useConnectedRecords } from '@/records/connected-records';
@@ -10,7 +11,6 @@ import {
   type PacketMember,
   type RecordSummary,
 } from '@/records/model';
-import { recordService } from '@/records/record-service';
 import { RecordIcon } from '@/records/record-summary';
 
 export const PacketContents = ({
@@ -22,6 +22,7 @@ export const PacketContents = ({
   members: readonly PacketMember[];
   actions?: (member: PacketMember, name: string) => ReactNode;
 }) => {
+  const recordService = useRecordService();
   const { catalog } = useConnectedRecords();
   if (members.length === 0)
     return <p className="text-sm text-muted-foreground">No records selected yet.</p>;

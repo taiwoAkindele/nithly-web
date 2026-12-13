@@ -1,4 +1,5 @@
 import { ShareLink } from '@/sharing/share-link';
+import { useRecordService } from '@/accounts/workspace-provider';
 import * as React from 'react';
 import { FolderInputIcon, PencilIcon } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router';
@@ -17,7 +18,6 @@ import {
 import { DeleteRecord } from '@/records/record-delete';
 import { RecordLinks } from '@/records/record-links';
 import { RecordReminders } from '@/records/record-reminders';
-import { recordService } from '@/records/record-service';
 import { PinRecord } from '@/records/record-summary';
 import InstructionForm from './InstructionForm';
 
@@ -43,6 +43,7 @@ const InstructionDetail = ({
   record: InstructionRecord;
   vaultName: string;
 }) => {
+  const recordService = useRecordService();
   const [editing, setEditing] = React.useState(false);
   const [moving, setMoving] = React.useState(false);
   if (editing) {

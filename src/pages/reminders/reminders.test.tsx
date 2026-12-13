@@ -1,23 +1,17 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { AppProviders } from '@/app-providers';
 import { calendarDate, displayDate, toRecordRef } from '@/records/model';
-import { recordService, resetRecordsPlaceholder } from '@/records/record-service';
-import { setReminderChannel } from '@/reminders/notification-preferences';
 import { routes } from '@/routes';
+import { alex, sessionFor } from '@/test/accounts';
 
 const renderAt = (path: string) => {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const user = userEvent.setup();
   render(
-    <AppProviders
-      initialSession={{
-        status: 'unlocked',
-        profile: { name: 'Alex Morgan', email: 'alex@example.com' },
-      }}
-    >
+    <AppProviders initialSession={sessionFor()}>
       <RouterProvider router={router} />
     </AppProviders>,
   );
@@ -25,22 +19,17 @@ const renderAt = (path: string) => {
 };
 
 const vehicleRegistration = () => {
-  const record = recordService
+  const record = alex.records
     .snapshot()
     .records.find(({ name }) => name === 'Vehicle registration');
   if (!record) throw new Error('Sample record missing');
   return toRecordRef(record);
 };
 
-beforeEach(async () => {
-  resetRecordsPlaceholder();
-  await setReminderChannel('off');
-});
-
 describe('reminders', () => {
   it('opens from the sidebar and completes a reminder due today', async () => {
     const today = calendarDate(new Date());
-    await recordService.saveReminder(vehicleRegistration(), today, 'Pay the renewal fee');
+    await alex.records.saveReminder(vehicleRegistration(), today, 'Pay the renewal fee');
     const { user } = renderAt('/overview');
 
     const attention = within(await screen.findByRole('region', { name: 'Needs attention' }));

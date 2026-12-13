@@ -1,4 +1,6 @@
 import * as React from 'react';
+import { useWorkspace } from '@/accounts/workspace-provider';
+import { useRecordService } from '@/accounts/workspace-provider';
 import { Trash2Icon } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import {
@@ -14,11 +16,10 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
-import { sharingImpact } from '@/sharing/impact';
 import { ImpactNotice } from '@/sharing/impact-notice';
 import { useConnectedRecords } from './connected-records';
 import { packetIncludes, type LifeRecord } from './model';
-import { recordErrorMessages, recordService } from './record-service';
+import { recordErrorMessages } from './record-service';
 
 export const DeleteRecord = ({
   record,
@@ -29,6 +30,8 @@ export const DeleteRecord = ({
   returnTo: string;
   attachmentCount?: number;
 }) => {
+  const { impact: sharingImpact } = useWorkspace();
+  const recordService = useRecordService();
   const navigate = useNavigate();
   const notify = useToast();
   const { data } = useConnectedRecords();

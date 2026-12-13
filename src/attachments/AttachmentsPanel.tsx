@@ -1,5 +1,5 @@
-import { sharingImpact } from '@/sharing/impact';
 import { ImpactNotice } from '@/sharing/impact-notice';
+import { useWorkspace } from '@/accounts/workspace-provider';
 import * as React from 'react';
 import { EllipsisIcon, PaperclipIcon, PlusIcon } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
@@ -45,6 +45,7 @@ export const AttachmentsPanel = ({
   scope: AttachmentScope;
   document: DocumentRef;
 }) => {
+  const { impact: sharingImpact } = useWorkspace();
   const [editor, setEditor] = React.useState<Editor>();
   const [preview, setPreview] = React.useState<string>();
   const [remove, setRemove] = React.useState<string>();

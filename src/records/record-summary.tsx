@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useRecordService } from '@/accounts/workspace-provider';
 import {
   FileTextIcon,
   FolderHeartIcon,
@@ -25,7 +26,6 @@ import {
   type RecordRef,
   type RecordSummary,
 } from './model';
-import { recordService } from './record-service';
 
 const recordIcons = {
   document: FileTextIcon,
@@ -195,6 +195,7 @@ export const RecordCollection = ({
 };
 
 export const PinRecord = ({ source }: { source: RecordRef }) => {
+  const recordService = useRecordService();
   const { data } = useConnectedRecords();
   const pinned = data.pinned.some((entry) => sameRecord(entry, source));
   return (

@@ -1,28 +1,21 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { AppProviders } from '@/app-providers';
-import { resetRecordsPlaceholder } from '@/records/record-service';
 import { routes } from '@/routes';
+import { sessionFor } from '@/test/accounts';
 
 const renderOverview = () => {
   const router = createMemoryRouter(routes, { initialEntries: ['/overview'] });
   const user = userEvent.setup();
   render(
-    <AppProviders
-      initialSession={{
-        status: 'unlocked',
-        profile: { name: 'Alex Morgan', email: 'alex@example.com' },
-      }}
-    >
+    <AppProviders initialSession={sessionFor()}>
       <RouterProvider router={router} />
     </AppProviders>,
   );
   return { router, user };
 };
-
-beforeEach(resetRecordsPlaceholder);
 
 describe('overview', () => {
   it('prioritizes retrieval and capture without placeholder statistics', async () => {

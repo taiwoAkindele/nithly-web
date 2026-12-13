@@ -7,11 +7,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '@/app-providers';
 import { useSession } from '@/auth/session';
 import { calendarDate, credentialRef } from '@/records/model';
-import { recordService, resetRecordsPlaceholder } from '@/records/record-service';
 import { routes } from '@/routes';
 import { sampleVaults } from '@/sample/workspace';
-import { itemService, resetItemsPlaceholder } from '@/vault/item-service';
-import { resetVaultsPlaceholder } from '@/vault/vault-service';
+import { alex, sessionFor } from '@/test/accounts';
 
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
 const dialog = (name: string) => screen.findByRole('dialog', { name });
@@ -38,12 +36,7 @@ const renderAt = (path = '/overview') => {
     return null;
   };
   render(
-    <AppProviders
-      initialSession={{
-        status: 'unlocked',
-        profile: { name: 'Alex Morgan', email: 'alex@example.com' },
-      }}
-    >
+    <AppProviders initialSession={sessionFor()}>
       <SessionControls />
       <RouterProvider router={router} />
     </AppProviders>,
@@ -59,11 +52,7 @@ const openSearch = async (user: ReturnType<typeof userEvent.setup>, query: strin
   return { palette, field };
 };
 
-beforeEach(() => {
-  resetVaultsPlaceholder();
-  resetItemsPlaceholder();
-  resetRecordsPlaceholder();
-});
+beforeEach(() => {});
 
 describe('connected frontend journey', () => {
   it(
@@ -239,20 +228,20 @@ describe('connected frontend journey', () => {
   it('rejects cross-vault links and revalidates a search result before opening it', async () => {
     const { user, router } = renderAt();
     await heading('Life Overview');
-    const record = recordService.snapshot().records.find(({ name }) => name === 'Silver hatchback');
-    const items = await itemService.listItems();
+    const record = alex.records.snapshot().records.find(({ name }) => name === 'Silver hatchback');
+    const items = await alex.items.listItems();
     const otherVault = sampleVaults[1]?.id;
     if (!record || !otherVault || !items.ok) throw new Error('Missing synthetic records');
     const credential = items.value.find(({ name }) => name === 'Email account');
     const otherCredential = items.value.find(({ vaultId }) => vaultId === otherVault);
     if (!credential || !otherCredential) throw new Error('Missing synthetic credential');
-    const originalLinks = recordService.snapshot().links;
-    expect(await recordService.link(record, credentialRef(otherCredential))).toMatchObject({
+    const originalLinks = alex.records.snapshot().links;
+    expect(await alex.records.link(record, credentialRef(otherCredential))).toMatchObject({
       ok: false,
       error: 'different_vault',
     });
     expect(
-      await recordService.linkMany(record, [
+      await alex.records.linkMany(record, [
         credentialRef(credential),
         credentialRef(otherCredential),
       ]),
@@ -260,12 +249,12 @@ describe('connected frontend journey', () => {
       ok: false,
       error: 'different_vault',
     });
-    expect(recordService.snapshot().links).toBe(originalLinks);
+    expect(alex.records.snapshot().links).toBe(originalLinks);
 
     const { palette } = await openSearch(user, 'Email account');
     const staleResult = palette.getByRole('option', { name: /email account/i });
     // Simulate a scope change while the open palette still holds its previous projection.
-    await itemService.moveItem(credential.id, otherVault);
+    await alex.items.moveItem(credential.id, otherVault);
     await user.click(staleResult);
     expect(palette.getByRole('alert')).toHaveTextContent('This record is no longer available.');
     expect(router.state.location.pathname).toBe('/overview');
@@ -384,13 +373,13 @@ describe('connected frontend journey', () => {
       });
       await user.type(form.getByLabelText('Note (optional)'), 'Prepare renewal');
       await user.click(form.getByRole('button', { name: 'Save reminder' }));
-      const before = recordService.snapshot();
+      const before = alex.records.snapshot();
       const document = before.records.find(({ name }) => name === 'Vehicle registration');
       if (!document) throw new Error('Missing registration fixture');
-      expect(await recordService.moveRecord(document, 'unavailable-vault')).toMatchObject({
+      expect(await alex.records.moveRecord(document, 'unavailable-vault')).toMatchObject({
         ok: false,
       });
-      expect(recordService.snapshot()).toBe(before);
+      expect(alex.records.snapshot()).toBe(before);
 
       await user.click(screen.getByRole('button', { name: 'Move' }));
       const move = within(await dialog('Move “Vehicle registration”'));
@@ -414,7 +403,7 @@ describe('connected frontend journey', () => {
     await user.click(await screen.findByRole('link', { name: /silver hatchback/i }));
     await heading('Silver hatchback');
     const simulatedFailure = vi
-      .spyOn(recordService, 'link')
+      .spyOn(alex.records, 'link')
       .mockResolvedValueOnce({ ok: false, error: 'unavailable' });
     try {
       await user.click(links().getByRole('button', { name: 'Link records' }));
@@ -428,7 +417,7 @@ describe('connected frontend journey', () => {
       await user.click(picker.getByRole('button', { name: 'Link 1 record' }));
       expect(await links().findByRole('link', { name: 'Vehicle notes' })).toBeVisible();
       expect(links().getByRole('link', { name: 'Email account' })).toBeVisible();
-      const items = await itemService.listItems();
+      const items = await alex.items.listItems();
       expect(items.ok && items.value.filter(({ name }) => name === 'Vehicle notes')).toHaveLength(
         1,
       );
@@ -440,7 +429,7 @@ describe('connected frontend journey', () => {
   it('shows one Home review summary and clears review content on vault lock', async () => {
     const vaultId = sampleVaults[0]?.id;
     if (!vaultId) throw new Error('Missing synthetic vault');
-    await itemService.saveItem({
+    await alex.items.saveItem({
       vaultId,
       name: 'Demo login',
       kind: 'single',
@@ -477,7 +466,7 @@ describe('connected frontend journey', () => {
     await heading('Demo utility login');
     expect(screen.getByText('Short password')).toBeVisible();
     expect(screen.queryByText('test-short')).not.toBeInTheDocument();
-    const items = await itemService.listItems();
+    const items = await alex.items.listItems();
     const saved = items.ok && items.value.find(({ name }) => name === 'Demo utility login');
     expect(saved).toMatchObject({
       template: 'account',

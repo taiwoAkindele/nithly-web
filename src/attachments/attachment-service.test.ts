@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calendarDate, recordCatalog, recordKey, type DocumentRef } from '@/records/model';
-import { recordService, resetRecordsPlaceholder } from '@/records/record-service';
 import { sampleVaults } from '@/sample/workspace';
-import { resetVaultsPlaceholder } from '@/vault/vault-service';
 import { createAttachmentService, type AttachmentScope } from './attachment-service';
 import { demoAttachmentLimits, type FileSelection, type UploadRequest } from './model';
+import { alex, workspaceOf } from '@/test/accounts';
 
 const file = (name = 'private original.pdf', size = 10): FileSelection => ({
   name,
@@ -13,7 +12,7 @@ const file = (name = 'private original.pdf', size = 10): FileSelection => ({
   lastModified: 0,
 });
 const documentNamed = (name: string): DocumentRef => {
-  const document = recordService
+  const document = alex.records
     .snapshot()
     .records.find((record) => record.kind === 'document' && record.name === name);
   if (!document || document.kind !== 'document') throw new Error('Missing sample document');
@@ -31,14 +30,15 @@ let scope: AttachmentScope;
 
 beforeEach(() => {
   vi.useFakeTimers();
-  resetVaultsPlaceholder();
-  resetRecordsPlaceholder();
-  store = createAttachmentService({
-    ...demoAttachmentLimits,
-    stepMs: 10,
-    fileBytes: 100,
-    workspaceBytes: 100,
-  });
+  store = createAttachmentService(
+    { records: alex.records, vaults: alex.vaults, matchesImpact: workspaceOf().matchesImpact },
+    {
+      ...demoAttachmentLimits,
+      stepMs: 10,
+      fileBytes: 100,
+      workspaceBytes: 100,
+    },
+  );
   session = new AbortController();
   scope = store.open(session.signal);
 });
@@ -101,14 +101,14 @@ describe('synthetic attachments', () => {
       },
     };
     expect(await finish(request)).toEqual({ ok: false, error: 'transfer' });
-    expect(recordService.snapshot().records.some(({ name }) => name === 'Policy summary')).toBe(
+    expect(alex.records.snapshot().records.some(({ name }) => name === 'Policy summary')).toBe(
       false,
     );
     const success = await finish(request);
     expect(success.ok).toBe(true);
     expect(await start(request)).toEqual(success);
     expect(
-      recordService.snapshot().records.filter(({ name }) => name === 'Policy summary'),
+      alex.records.snapshot().records.filter(({ name }) => name === 'Policy summary'),
     ).toHaveLength(1);
     expect(await finish(attach('unknown', document, file('wrong.html')))).toEqual({
       ok: false,
@@ -127,7 +127,7 @@ describe('synthetic attachments', () => {
     });
     if (!success.ok) throw new Error('Missing receipt');
     expect(scope.remove(success.value.document, success.value.attachmentId)).toBe(true);
-    expect(recordService.hasRecord(success.value.document)).toBe(true);
+    expect(alex.records.hasRecord(success.value.document)).toBe(true);
     expect(await finish(attach('quota', document, file('extra.pdf', 50)))).toMatchObject({
       ok: true,
     });
@@ -180,12 +180,12 @@ describe('synthetic attachments', () => {
   it('checks parent scope, preserves records on move, and clears reservations and previews on invalidation', async () => {
     const document = documentNamed('Vehicle registration');
     const differentVault = sampleVaults[1];
-    const asset = recordService
+    const asset = alex.records
       .snapshot()
       .records.find(({ kind, name }) => kind === 'asset' && name === 'Silver hatchback');
     if (!differentVault || !asset) throw new Error('Missing vault or asset');
-    recordService.togglePin(document);
-    await recordService.saveReminder(document, calendarDate(new Date()), 'Review');
+    alex.records.togglePin(document);
+    await alex.records.saveReminder(document, calendarDate(new Date()), 'Review');
     const receipt = await finish(attach('committed', document));
     if (!receipt.ok) throw new Error('Missing receipt');
     const saved = scope.list(document)?.attachments[0];
@@ -197,28 +197,28 @@ describe('synthetic attachments', () => {
       purpose: '',
       members: [{ id: 'vehicle', ref: document }],
     } as const;
-    const disposable = await recordService.saveRecord(packetDraft);
-    const retained = await recordService.saveRecord({ ...packetDraft, name: 'Retained packet' });
+    const disposable = await alex.records.saveRecord(packetDraft);
+    const retained = await alex.records.saveRecord({ ...packetDraft, name: 'Retained packet' });
     if (!disposable.ok || !retained.ok) throw new Error('Missing packet');
-    await recordService.deleteRecord(disposable.value);
+    await alex.records.deleteRecord(disposable.value);
     expect(scope.list(document)?.attachments[0]).toBe(saved);
     const other = documentNamed('Household insurance schedule');
     expect(scope.readVersion(other, saved.id, saved.currentVersionId)).toBeUndefined();
     const invalidated = start(attach('move-interrupted', document));
-    await recordService.moveRecord(document, differentVault.id);
+    await alex.records.moveRecord(document, differentVault.id);
     expect(await invalidated).toEqual({ ok: false, error: 'unavailable' });
     const moved = { ...document, vaultId: differentVault.id };
     expect(scope.list(document)).toBeUndefined();
     expect(
-      recordService.snapshot().records.find(({ id }) => id === retained.value.id),
+      alex.records.snapshot().records.find(({ id }) => id === retained.value.id),
     ).toMatchObject({ members: [{ unavailable: true }] });
     expect(scope.readVersion(moved, saved.id, saved.currentVersionId)).toMatchObject({
       id: saved.currentVersionId,
     });
-    expect(recordService.snapshot().pinned).toContainEqual(moved);
-    expect(recordService.snapshot().reminders[0]?.record).toEqual(moved);
+    expect(alex.records.snapshot().pinned).toContainEqual(moved);
+    expect(alex.records.snapshot().reminders[0]?.record).toEqual(moved);
     expect(
-      recordService
+      alex.records
         .snapshot()
         .links.some(
           ({ from, to }) =>
@@ -233,7 +233,7 @@ describe('synthetic attachments', () => {
     expect(scope.readVersion(moved, saved.id, saved.currentVersionId)).toBeUndefined();
     const unlocked = store.open(new AbortController().signal);
     expect(unlocked.quota()).toMatchObject({ used: 10, reserved: 0 });
-    await recordService.deleteRecord(moved);
+    await alex.records.deleteRecord(moved);
     expect(unlocked.list(moved)).toBeUndefined();
     expect(unlocked.quota()?.used).toBe(0);
   });
@@ -257,7 +257,7 @@ describe('synthetic attachments', () => {
     };
     const created = await finish(request);
     if (!created.ok) throw new Error('Missing receipt');
-    const catalog = recordCatalog(sampleVaults, [], recordService.snapshot().records);
+    const catalog = recordCatalog(sampleVaults, [], alex.records.snapshot().records);
     const summary = catalog.get(recordKey(created.value.document));
     expect(summary?.searchText).toContain('searchable title');
     expect(summary?.searchText).not.toMatch(/unindexed|not-indexed-filename/);

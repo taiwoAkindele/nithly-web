@@ -9,7 +9,8 @@ import { readField, useFocusFirstError, type FieldErrors } from './form-parts';
 
 const kitText = (recoveryKey: string) =>
   [
-    'Nithly recovery kit',
+    'Nithly recovery kit — SYNTHETIC DEMO',
+    'This sample key protects nothing. It works only in the Nithly demo until you refresh.',
     '',
     `Recovery key: ${recoveryKey}`,
     '',
@@ -40,7 +41,9 @@ export const RecoveryKit = ({ recoveryKey }: { recoveryKey: string }) => {
   return (
     <div className="flex flex-col gap-3">
       <div className="rounded-md border border-dashed border-input bg-background p-4">
-        <p className="text-sm font-semibold text-muted-foreground">Recovery key</p>
+        <p className="text-sm font-semibold text-muted-foreground">
+          Recovery key <span className="font-normal">(synthetic demo)</span>
+        </p>
         <p className="font-mono text-base font-semibold tracking-wider break-all">{recoveryKey}</p>
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -66,7 +69,7 @@ export const ConfirmKitForm = ({
   children,
 }: {
   recoveryKey: string;
-  onConfirmed: () => void;
+  onConfirmed: () => void | Promise<void>;
   /** Rendered under the button. */
   children?: React.ReactNode;
 }) => {
@@ -84,7 +87,7 @@ export const ConfirmKitForm = ({
       });
       return;
     }
-    onConfirmed();
+    void onConfirmed();
   };
 
   return (

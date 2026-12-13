@@ -2,19 +2,17 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  accountService,
-  resetAccountPlaceholder,
-  SAMPLE_CURRENT_MASTER_PASSWORD,
-} from '@/account/account-service';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { demoEmailCode } from '@/account/account-service';
+import { directory, sampleCredentials } from '@/accounts/directory';
 import { AppProviders } from '@/app-providers';
 import type { Session } from '@/auth/session';
 import { routes } from '@/routes';
+import { ALEX_ACCOUNT_ID, CASEY_ACCOUNT_ID, sessionFor } from '@/test/accounts';
 
 const profile = { name: 'Alex Morgan', email: 'alex@example.com' };
 
-const renderAt = (path: string, session: Session = { status: 'unlocked', profile }) => {
+const renderAt = (path: string, session: Session = sessionFor()) => {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const user = userEvent.setup();
   render(
@@ -45,16 +43,16 @@ const openDialog = async (
   return screen.findByRole('dialog', { name: dialogName });
 };
 
+/** Confirms with a passkey from the simulated prompt: Alex's own, unless another is named. */
 const confirmWithPasskey = async (
   user: ReturnType<typeof userEvent.setup>,
   dialog: HTMLElement,
+  account = /alex morgan/i,
 ) => {
   await user.click(within(dialog).getByRole('button', { name: /confirm with passkey/i }));
+  const prompt = await screen.findByRole('dialog', { name: 'Simulated passkey prompt' });
+  await user.click(within(prompt).getByRole('button', { name: account }));
 };
-
-beforeEach(() => {
-  resetAccountPlaceholder();
-});
 
 afterEach(() => {
   vi.useRealTimers();
@@ -88,10 +86,34 @@ describe('account page', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await confirmWithPasskey(user, dialog);
-    await user.type(await within(dialog).findByLabelText('Code'), '654321');
+    const field = await within(dialog).findByLabelText('Code');
+    await within(dialog).findByText(/demo inbox/i);
+    const code = demoEmailCode(ALEX_ACCOUNT_ID) ?? '';
+    await user.type(field, code === '000000' ? '111111' : '000000');
+    await user.click(within(dialog).getByRole('button', { name: 'Change email' }));
+    expect(await within(dialog).findByText(/code isn’t right/i)).toBeVisible();
+
+    await user.clear(field);
+    await user.type(field, code);
     await user.click(within(dialog).getByRole('button', { name: 'Change email' }));
 
     expect(await screen.findByText('alex.new@example.com · verified')).toBeInTheDocument();
+    expect(directory.profile(ALEX_ACCOUNT_ID)?.email).toBe('alex.new@example.com');
+    expect(directory.profile(CASEY_ACCOUNT_ID)?.email).toBe('casey@example.com');
+  });
+
+  it('refuses another account’s passkey for the check, without saying whose it is', async () => {
+    const { user } = renderAt('/account');
+    await heading(/^account$/i);
+    await screen.findByText('Master password');
+
+    const dialog = await openDialog(user, 'Master password', 'Change', 'Change master password');
+    await confirmWithPasskey(user, dialog, /casey rivera/i);
+    expect(
+      await within(dialog).findByText(/isn’t for the account you’re signed in to/i),
+    ).toBeVisible();
+    expect(within(dialog).queryByLabelText('Current master password')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/casey/i)).not.toBeInTheDocument();
   });
 
   it('rejects a wrong current master password, then changes it and signs out other devices', async () => {
@@ -117,12 +139,17 @@ describe('account page', () => {
       await user.clear(field);
       await user.type(field, value);
     };
-    await retype('Current master password', SAMPLE_CURRENT_MASTER_PASSWORD);
+    await retype('Current master password', sampleCredentials[ALEX_ACCOUNT_ID].masterPassword);
     await retype('New master password', newPassword);
     await retype('Type it again', newPassword);
     await user.click(within(dialog).getByRole('button', { name: 'Change master password' }));
 
     expect(await within(row('Signed-in devices')).findByText('1 signed in')).toBeInTheDocument();
+    // Casey's sign-ins and password are untouched.
+    expect(directory.sessions(CASEY_ACCOUNT_ID)).toHaveLength(1);
+    expect(directory.credentials(CASEY_ACCOUNT_ID)?.masterPassword).toBe(
+      sampleCredentials[CASEY_ACCOUNT_ID].masterPassword,
+    );
   });
 
   it('removes a passkey but never the last one, and adds a new one', async () => {
@@ -147,13 +174,23 @@ describe('account page', () => {
     expect(await within(row('Passkeys')).findByText('2 registered')).toBeInTheDocument();
   });
 
-  it('signs out every other device', async () => {
+  it('signs out one device, then every other device after a confirmation and passkey check', async () => {
     const { user } = renderAt('/account');
     await heading(/^account$/i);
     await screen.findByText('Signed-in devices');
 
     const dialog = await openDialog(user, 'Signed-in devices', 'Review', 'Signed-in devices');
+    await user.click(within(dialog).getByRole('button', { name: 'Sign out Chrome on macOS' }));
+    const confirmOne = within(dialog).getByRole('group', { name: 'Sign out Chrome on macOS?' });
+    await user.click(within(confirmOne).getByRole('button', { name: 'Sign out device' }));
+    expect(await within(dialog).findByText('Safari on iPhone')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Chrome on macOS')).not.toBeInTheDocument();
+
     await user.click(within(dialog).getByRole('button', { name: 'Sign out all other devices' }));
+    const confirm = within(dialog).getByRole('group', { name: 'Sign out all other devices?' });
+    await confirmWithPasskey(user, confirm);
+    await user.click(await within(dialog).findByRole('button', { name: 'Sign out other devices' }));
+    expect((await screen.findAllByText('Signed out all other devices')).length).toBeGreaterThan(0);
     expect(within(dialog).queryByText('Safari on iPhone')).not.toBeInTheDocument();
     expect(
       within(dialog).getByRole('button', { name: 'Sign out all other devices' }),
@@ -170,11 +207,17 @@ describe('account page', () => {
     await user.click(
       await within(dialog).findByRole('button', { name: 'Make a new recovery kit' }),
     );
-    await user.click(await within(dialog).findByRole('button', { name: 'I’ve saved it' }));
-    await user.type(within(dialog).getByLabelText('Last group'), 'l7ga');
+    const newKey = (await within(dialog).findByText(/^SMPL(-[A-Z0-9]{4}){7}$/)).textContent ?? '';
+    // Until the new kit is confirmed, the current one keeps working.
+    expect(directory.credentials(ALEX_ACCOUNT_ID)?.recoveryKey).toBe(
+      sampleCredentials[ALEX_ACCOUNT_ID].recoveryKey,
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'I’ve saved it' }));
+    await user.type(within(dialog).getByLabelText('Last group'), newKey.split('-').at(-1) ?? '');
     await user.click(within(dialog).getByRole('button', { name: 'Confirm' }));
 
     expect(await within(row('Recovery kit')).findByText(/confirmed today/i)).toBeInTheDocument();
+    expect(directory.credentials(ALEX_ACCOUNT_ID)?.recoveryKey).toBe(newKey);
   });
 
   it('makes new recovery codes and shows each once', async () => {
@@ -207,8 +250,8 @@ describe('account page', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText('15 minutes, on every device')).toBeInTheDocument();
-    const saved = await accountService.getAutoLockMinutes();
-    expect(saved).toEqual({ ok: true, value: 15 });
+    expect(directory.settings(ALEX_ACCOUNT_ID)?.autoLockMinutes).toBe(15);
+    expect(directory.settings(CASEY_ACCOUNT_ID)?.autoLockMinutes).toBe(5);
   });
 
   it('closes the account only after typing the email, then signs out', async () => {
@@ -232,12 +275,15 @@ describe('account page', () => {
 
     await heading(/sign in to nithly/i);
     expect(router.state.location.pathname).toBe('/signin');
+    expect(screen.getByText('Your account is closed')).toBeInTheDocument();
+    expect(directory.isActive(ALEX_ACCOUNT_ID)).toBe(false);
+    expect(directory.isActive(CASEY_ACCOUNT_ID)).toBe(true);
   });
 
   it('has no automatically detectable accessibility violations', async () => {
     renderAt('/account');
     await heading(/^account$/i);
-    await screen.findByText('Recent security events');
+    await screen.findByText('Security activity');
     const results = await axe.run(document.body, {
       rules: { 'color-contrast': { enabled: false } },
     });
@@ -248,7 +294,10 @@ describe('account page', () => {
 describe('auto-lock', () => {
   it('locks after the saved time without activity', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    await accountService.setAutoLockMinutes(1);
+    directory.update(ALEX_ACCOUNT_ID, (account) => ({
+      ...account,
+      settings: { ...account.settings, autoLockMinutes: 1 },
+    }));
     renderAt('/overview');
     await heading(/^life overview$/i);
 
@@ -268,10 +317,8 @@ describe('auto-lock', () => {
 });
 
 describe('account settings while locked', () => {
-  const locked: Session = { status: 'locked', profile };
-
   it('offers only passkeys and signed-in devices', async () => {
-    const { user } = renderAt('/unlock', locked);
+    const { user } = renderAt('/unlock', sessionFor('locked'));
     await heading(/unlock your vault/i);
     await user.click(screen.getByRole('link', { name: 'Account settings' }));
 
@@ -288,8 +335,92 @@ describe('account settings while locked', () => {
   });
 
   it('keeps the full Account page behind unlock', async () => {
-    const { router } = renderAt('/account', locked);
+    const { router } = renderAt('/account', sessionFor('locked'));
     await heading(/unlock your vault/i);
     expect(router.state.location.pathname).toBe('/unlock');
+  });
+});
+
+describe('Account page, Step 3F', () => {
+  it('groups settings into the six cards', async () => {
+    renderAt('/account');
+    await heading(/^account$/i);
+    await screen.findByText('Security activity');
+    const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(titles).toEqual([
+      'Profile',
+      'Sign-in and devices',
+      'Vault protection',
+      'Security activity',
+      'Preferences',
+      'Your data',
+    ]);
+    expect(screen.getByText('Sample activity. Not an audit log.')).toBeVisible();
+  });
+
+  it('records failed unlocks in the account’s own activity, without what was typed', async () => {
+    const { user } = renderAt('/unlock', sessionFor('locked'));
+    await heading(/unlock your vault/i);
+    await user.type(screen.getByLabelText('Master password'), 'sample wrong guess');
+    await user.click(screen.getByRole('button', { name: 'Unlock' }));
+    await screen.findByText(/isn’t right/i);
+
+    const labels = directory.events(ALEX_ACCOUNT_ID).map(({ label }) => label);
+    expect(labels[0]).toBe('Unlock failed');
+    expect(JSON.stringify(directory.events(ALEX_ACCOUNT_ID))).not.toContain('wrong guess');
+    expect(directory.events(CASEY_ACCOUNT_ID).map(({ label }) => label)).not.toContain(
+      'Unlock failed',
+    );
+  });
+
+  it('signs this tab out when its session ends, and leaves other sign-ins alone', async () => {
+    const other = sessionFor('unlocked');
+    const { router, user } = renderAt('/account');
+    await heading(/^account$/i);
+    await screen.findByText('Signed-in devices');
+
+    const dialog = await openDialog(user, 'Signed-in devices', 'Review', 'Signed-in devices');
+    await user.click(within(dialog).getByRole('button', { name: 'Simulate this session ending' }));
+
+    await heading(/sign in to nithly/i);
+    expect(router.state.location.pathname).toBe('/signin');
+    expect(screen.getByText('You were signed out')).toBeVisible();
+    expect(directory.sessionActive(ALEX_ACCOUNT_ID, other.sessionId)).toBe(true);
+  });
+});
+
+describe('export', () => {
+  it('prepares a counts-only manifest of the chosen vaults, and can be cancelled', async () => {
+    const { user } = renderAt('/account/export');
+    await heading(/export your data/i);
+    expect(screen.getByText(/this demo file is not encrypted/i)).toBeVisible();
+
+    await user.click(await screen.findByRole('button', { name: 'Review' }));
+    expect(await screen.findByText(/information others shared with you/i)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Prepare export' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('button', { name: 'Prepare export' })).toBeVisible();
+    expect(directory.events(ALEX_ACCOUNT_ID)[0]?.label).not.toBe('Export prepared');
+
+    await user.click(screen.getByRole('button', { name: 'Prepare export' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Your export is ready' }, { timeout: 3_000 }),
+    ).toBeVisible();
+    expect(directory.events(ALEX_ACCOUNT_ID)[0]?.label).toBe('Export prepared');
+  });
+
+  it('offers Retry when preparation fails', async () => {
+    const { failNextExport } = await import('./ExportPage');
+    failNextExport(true);
+    const { user } = renderAt('/account/export');
+    await user.click(await screen.findByRole('button', { name: 'Review' }));
+    await user.click(screen.getByRole('button', { name: 'Prepare export' }));
+    expect(
+      await screen.findByRole('heading', { name: /couldn’t be prepared/i }, { timeout: 3_000 }),
+    ).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Your export is ready' }, { timeout: 3_000 }),
+    ).toBeVisible();
   });
 });

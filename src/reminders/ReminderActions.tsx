@@ -1,4 +1,6 @@
 import * as React from 'react';
+import { useReminderCommands } from '@/accounts/workspace-provider';
+import { useRecordService } from '@/accounts/workspace-provider';
 import { CheckIcon, ClockIcon, EllipsisIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { useSession } from '@/auth/session';
@@ -24,8 +26,6 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
 import { displayDate, recordPath, type RecordRef, type Reminder } from '@/records/model';
-import { recordService } from '@/records/record-service';
-import { actOnOccurrence, deleteSchedule } from './commands';
 import { ReminderDialog, ReminderEditor } from './ReminderEditor';
 import { addDays, hasSeries, scheduleLabel, type Occurrence } from './schedule';
 import type { OccurrenceHistory } from './types';
@@ -34,6 +34,7 @@ export const LinkedRecord = ({
   source,
   ...props
 }: Omit<React.ComponentProps<typeof Link>, 'to' | 'onClick'> & { source: RecordRef }) => {
+  const recordService = useRecordService();
   const { getUnlockedSignal } = useSession();
   const notify = useToast();
   return (
@@ -65,6 +66,7 @@ export const ReminderActions = ({
   occurrence: Occurrence;
   today: string;
 }) => {
+  const { actOnOccurrence, deleteSchedule } = useReminderCommands();
   const { getUnlockedSignal } = useSession();
   const notify = useToast();
   const [task, setTask] = React.useState<{ action: Action; target: Occurrence }>();
@@ -336,6 +338,7 @@ export const HistoryDetails = ({
 );
 
 export const PausedActions = ({ reminder }: { reminder: Reminder }) => {
+  const { deleteSchedule } = useReminderCommands();
   const { getUnlockedSignal } = useSession();
   const notify = useToast();
   const [confirm, setConfirm] = React.useState(false);

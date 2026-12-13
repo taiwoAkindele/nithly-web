@@ -2,10 +2,11 @@ import * as React from 'react';
 import { useVaultData } from '@/vault/vault-data';
 import { reviewPasswords } from '@/vault/password-health';
 import { recordCatalog, type RecordKind } from './model';
-import { recordService } from './record-service';
+import { useRecordService } from '@/accounts/workspace-provider';
+import type { RecordService } from './record-service';
 
 type ConnectedRecords = {
-  data: ReturnType<typeof recordService.snapshot>;
+  data: ReturnType<RecordService['snapshot']>;
   catalog: ReturnType<typeof recordCatalog>;
   ready: boolean;
   failed: boolean;
@@ -17,6 +18,7 @@ const RecordContext = React.createContext<ConnectedRecords | null>(null);
 /** The catalog exists only inside the unlocked shell. Lock unmounts the catalog and search UI. */
 export const ConnectedRecordsProvider = ({ children }: { children: React.ReactNode }) => {
   const { vaults, items, failed } = useVaultData();
+  const recordService = useRecordService();
   const data = React.useSyncExternalStore(recordService.subscribe, recordService.snapshot);
   const catalog = React.useMemo(
     () => recordCatalog(vaults ?? [], items ?? [], data.records),
@@ -47,7 +49,8 @@ export const useRecordVisit = (
   id: string | undefined,
   vaultId: string | undefined,
 ) => {
+  const recordService = useRecordService();
   React.useEffect(() => {
     if (id && vaultId) recordService.visit({ kind, id, vaultId });
-  }, [kind, id, vaultId]);
+  }, [recordService, kind, id, vaultId]);
 };

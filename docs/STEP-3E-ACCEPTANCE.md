@@ -1,6 +1,6 @@
 # Step 3E acceptance report
 
-December 12, 2026 · Synthetic frontend · Ready for review
+December 12, 2026 · Synthetic frontend · Accepted December 13, 2026
 
 Step 3E adds Trusted People and selective sharing to the People destination: private contacts, simulated invitations, a share composer with a recipient-format review, Shared by me, and a separate recipient workspace with Shared with me. Shares are immutable snapshots of explicitly selected records, fields and attachment versions. Contacts, invitations, grants and snapshots live in memory for the demo runtime only. There is no cryptography, no new HTTP endpoint and no browser persistence. [Plan](STEP-3E-PLAN.md) · [M06](IMPLEMENTATION-PLAN.md#m06--narrow-trusted-selective-sharing)
 
@@ -111,7 +111,7 @@ Headless Chrome made one fewer request on the sign-in path than the Step 3D capt
 
 ## Addendum — acceptance refinements
 
-December 13, 2026 · Synthetic frontend · Ready for review
+December 13, 2026 · Synthetic frontend · Accepted December 13, 2026
 
 This addendum responds to the Step 3E acceptance review. It covers the refinements, the approved decisions and a fresh round of verification. Everything below is synthetic and frontend-only. Passing authorization tests in this demo is not evidence of production security.
 
@@ -393,9 +393,6 @@ Real invitation delivery and recipient verification are not implemented. Nor are
 
 ### Readiness for Step 3F
 
-Step 3E is ready for final review. Two things remain:
+Step 3E was accepted on December 13, 2026, with the performance results in sections 10 and 11 as reported. The production dependencies in section 17 still apply before sharing can go live.
 
-- **Your decision:** whether the maintenance p95 variation and the development-build received-search p95 are acceptable for this synthetic stage.
-- **Production work:** the dependencies in section 17.
-
-Step 3F, Authentication, Onboarding, Recovery and Security, has not been started and waits for Step 3E acceptance.
+Step 3F, Authentication, Onboarding, Recovery and Security, can now begin. It has not been started.

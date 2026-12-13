@@ -27,9 +27,10 @@ const channelDetail: Record<ReminderChannel, string> = {
 
 const EmailPreview = ({ enabled }: { enabled: boolean }) => {
   const { getUnlockedSignal } = useSession();
+  const channel = useReminderChannel();
   const [result, setResult] = React.useState<ReturnType<typeof simulateReminderEmail>>();
   const simulate = (outcome: 'delivered' | 'failed') =>
-    setResult(simulateReminderEmail(getUnlockedSignal(), outcome));
+    setResult(simulateReminderEmail(getUnlockedSignal(), channel, outcome));
 
   return (
     <>

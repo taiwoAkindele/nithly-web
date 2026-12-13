@@ -1,5 +1,5 @@
-import { sharingImpact } from '@/sharing/impact';
 import { ImpactNotice } from '@/sharing/impact-notice';
+import { useWorkspace } from '@/accounts/workspace-provider';
 import * as React from 'react';
 import { Alert } from '@/components/ui/alert';
 import {
@@ -168,6 +168,7 @@ const DeleteVaultForm = ({
   close: () => void;
   onDeleted: () => void;
 }) => {
+  const { impact: sharingImpact } = useWorkspace();
   const notify = useToast();
   const { deleteVault } = useVaultData();
   const { data } = useConnectedRecords();
@@ -308,6 +309,7 @@ const MoveItemForm = ({
   onMove: (vaultId: string, confirmedSharing?: string) => Promise<{ ok: boolean }>;
   attachmentCount: number;
 }) => {
+  const { impact: sharingImpact } = useWorkspace();
   const notify = useToast();
   const { vaults = [] } = useVaultData();
   const { data, catalog } = useConnectedRecords();

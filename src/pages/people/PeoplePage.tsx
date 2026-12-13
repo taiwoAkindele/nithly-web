@@ -24,6 +24,7 @@ import {
   type Result,
 } from '@/sharing/model';
 import { PeopleNav } from '@/sharing/people-nav';
+import { ReceivedPage } from './ReceivedPages';
 import { expiryLabel, localDateTime } from '@/sharing/record-disclosure';
 import { sharingService } from '@/sharing/sharing-service';
 import { useSharingActor, useSharingChanges } from '@/sharing/use-sharing';
@@ -662,19 +663,6 @@ const Outgoing = () => {
 export const PeoplePage = () => {
   const { pathname } = useLocation();
   if (pathname === '/people/shared-by-me') return <Outgoing />;
-  if (pathname === '/people/shared-with-me')
-    return (
-      <>
-        <PageHeader
-          title="Shared with me"
-          description="Information shared with this account appears here."
-        />
-        <PeopleNav />
-        <p className="rounded-md border border-divider p-4 text-muted-foreground">
-          Nothing has been shared with this account. Open a demo invitation to try the recipient
-          experience.
-        </p>
-      </>
-    );
+  if (pathname === '/people/shared-with-me') return <ReceivedPage />;
   return <TrustedPeople />;
 };

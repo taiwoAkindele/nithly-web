@@ -16,7 +16,8 @@ type ToastInput = {
   retainOn?: 'locked' | 'signed-out';
 };
 type ToastItem = ToastInput & { id: number; open: boolean };
-type ToastScope = { status: string; recipient?: string | undefined };
+/** Toasts never outlive the account they were shown for. */
+type ToastScope = { status: string; account?: string | undefined };
 
 const ToastContext = React.createContext<((toast: ToastInput) => void) | null>(null);
 
@@ -34,7 +35,7 @@ const ToastProvider = ({ children, scope }: { children: React.ReactNode; scope?:
   });
   if (state.scope !== scope) {
     const toasts =
-      state.scope?.recipient === scope?.recipient
+      state.scope?.account === scope?.account
         ? state.toasts.filter((toast) => toast.retainOn && toast.retainOn === scope?.status)
         : [];
     setState({ scope, toasts });

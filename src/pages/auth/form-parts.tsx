@@ -12,17 +12,29 @@ export type FieldErrors = Partial<Record<string, string>>;
 /** Shown on every step whose real work waits for the backend or the R0 review. */
 export const PrototypeNotice = () => {
   return (
-    <Alert title="Prototype" variant="info">
-      This step is a stand-in. Nothing is checked, stored or sent.
+    <Alert title="Demo" variant="info">
+      Synthetic sample accounts only. Nothing is sent or stored, and a refresh resets it.
     </Alert>
   );
 };
 
 export const authErrorMessages: Record<AuthError, string> = {
-  invalid_email_code: 'That code isn’t right or has expired. Check the email, or send a new code.',
+  invalid_email_code: 'That code isn’t right. Check the latest email, or send a new code.',
+  expired_email_code: 'That code has expired. Send a new code and try again.',
+  resend_too_soon: 'A code was just sent. Wait 30 seconds before asking for another.',
   passkey_cancelled: 'Your device didn’t finish the passkey step. Try again when you’re ready.',
+  passkey_unsupported:
+    'This device can’t use passkeys. Use a device with your passkey, or a recovery code.',
+  unknown_passkey: 'That passkey isn’t registered with Nithly. Try another one.',
   invalid_recovery_code: 'That email and recovery code don’t match. Check them and try again.',
   invalid_recovery_key: 'That doesn’t match your recovery key. Check each group against your kit.',
+  wrong_master_password: 'That master password isn’t right. Try again.',
+  sample_password_required:
+    'This demo only accepts sample passwords. Start your master password with “sample”.',
+  registration_expired: 'This sign-up has expired. Start again; nothing was created.',
+  recovery_expired:
+    'This recovery has expired. Start again; your master password and kit haven’t changed.',
+  session_ended: 'You were signed out. Sign in again to continue.',
   unavailable: 'Nithly can’t be reached right now. Try again in a moment.',
 };
 

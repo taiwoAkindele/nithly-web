@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useRecordService } from '@/accounts/workspace-provider';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -21,7 +22,7 @@ import {
   type PropertyRecordKind,
   type RecordRef,
 } from './model';
-import { recordErrorMessages, recordService } from './record-service';
+import { recordErrorMessages } from './record-service';
 import { RecordScheduleDate } from './record-schedule-date';
 import { useVaultData } from '@/vault/vault-data';
 
@@ -50,6 +51,7 @@ const categories = {
 
 /** Shared by the standalone editor and the create-and-link step. */
 export const RecordForm = ({ kind, record, linkTo, onSaved, onCancel }: RecordFormProps) => {
+  const recordService = useRecordService();
   const { vaults } = useVaultData();
   const fixedVault = record?.vaultId ?? linkTo?.vaultId;
   const initialVault = fixedVault ?? vaults?.[0]?.id ?? '';

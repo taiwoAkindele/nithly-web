@@ -7,8 +7,7 @@ import { AppProviders } from '@/app-providers';
 import { routes } from '@/routes';
 import { sampleVaults } from '@/sample/workspace';
 import { makeXlsx } from '@/vault/import/test-files';
-import { resetItemsPlaceholder } from '@/vault/item-service';
-import { resetVaultsPlaceholder } from '@/vault/vault-service';
+import { sessionFor } from '@/test/accounts';
 
 const work = sampleVaults[2];
 
@@ -17,12 +16,7 @@ const renderAt = (path: string, { applyAccept = true } = {}) => {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const user = userEvent.setup({ applyAccept });
   render(
-    <AppProviders
-      initialSession={{
-        status: 'unlocked',
-        profile: { name: 'Alex Morgan', email: 'alex@example.com' },
-      }}
-    >
+    <AppProviders initialSession={sessionFor()}>
       <RouterProvider router={router} />
     </AppProviders>,
   );
@@ -44,10 +38,7 @@ const chooseFile = async (user: ReturnType<typeof userEvent.setup>, file: File) 
   await user.click(screen.getByRole('button', { name: 'Read file' }));
 };
 
-beforeEach(() => {
-  resetVaultsPlaceholder();
-  resetItemsPlaceholder();
-});
+beforeEach(() => {});
 
 afterEach(() => {
   vi.restoreAllMocks();

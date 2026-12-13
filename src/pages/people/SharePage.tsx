@@ -6,7 +6,8 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
 import { PageHeader } from '@/layouts/page-header';
-import { attachmentService, type AttachmentScope } from '@/attachments/attachment-service';
+import { useWorkspace } from '@/accounts/workspace-provider';
+import type { AttachmentScope } from '@/attachments/attachment-service';
 import { formatBytes } from '@/attachments/model';
 import { useConnectedRecords } from '@/records/connected-records';
 import { RecordChoice } from '@/records/record-choice';
@@ -91,6 +92,7 @@ type Preview = Extract<ReturnType<typeof sharingService.preview>, { ok: true }>[
 
 export const SharePage = () => {
   const actor = useSharingActor();
+  const { attachments: attachmentService } = useWorkspace();
   useSharingChanges();
   const [params] = useSearchParams();
   const { data, catalog, ready } = useConnectedRecords();
@@ -122,7 +124,10 @@ export const SharePage = () => {
   const reviewHeading = React.useRef<HTMLHeadingElement>(null);
   const editorHeading = React.useRef<HTMLHeadingElement>(null);
   const restoreEditorFocus = React.useRef(false);
-  const scope = React.useMemo(() => actor && attachmentService.open(actor.signal), [actor]);
+  const scope = React.useMemo(
+    () => actor && attachmentService.open(actor.signal),
+    [actor, attachmentService],
+  );
   const allowed = React.useMemo(
     () => new Set(updateDraft?.selections.map(selectionKey)),
     [updateDraft],
