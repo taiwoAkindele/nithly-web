@@ -8,7 +8,7 @@ import { routes } from '@/routes';
 import { sampleVaults } from '@/sample/workspace';
 import { type VaultItem } from '@/vault/item-service';
 import { recordCatalog, searchRecords } from '@/records/model';
-import { MAX_SEARCH_RESULTS } from './global-search';
+import { MAX_SEARCH_RESULTS, searchStatus } from './global-search';
 import { sharingService } from '@/sharing/sharing-service';
 import { alex, sessionFor } from '@/test/accounts';
 
@@ -26,15 +26,20 @@ const renderAt = (path: string) => {
 const heading = (name: RegExp | string) => screen.findByRole('heading', { level: 1, name });
 
 const openSearch = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.click(screen.getByRole('button', { name: /search all vaults/i }));
-  return screen.findByRole('dialog', { name: 'Search all vaults' });
+  await user.click(
+    within(screen.getByRole('banner')).getByRole('button', { name: 'Search your records' }),
+  );
+  const dialog = await screen.findByRole('dialog', { name: 'Search your records' });
+  // Home's heading renders while records load; the palette is ready once its prompt shows.
+  await within(dialog).findByText('Search every vault');
+  return dialog;
 };
 
 beforeEach(() => {});
 
 /** The palette's search field. */
 const searchField = (dialog: HTMLElement) =>
-  within(dialog).getByRole('combobox', { name: 'Search all vaults' });
+  within(dialog).getByRole('combobox', { name: 'Search your records' });
 
 describe('search across vaults', () => {
   it('groups matches by vault and announces how many it found', async () => {
@@ -61,7 +66,7 @@ describe('search across vaults', () => {
     ).toHaveLength(2);
     expect(within(dialog).getByRole('option', { name: /home wi-fi/i })).toBeInTheDocument();
     expect(within(dialog).getByRole('option', { name: /alarm code/i })).toBeInTheDocument();
-    expect(within(dialog).getByRole('status')).toHaveTextContent('2 items in 2 vaults');
+    expect(within(dialog).getByRole('status')).toHaveTextContent(/^2 results$/);
   });
 
   it('matches keys and field labels, but never values', async () => {
@@ -75,7 +80,7 @@ describe('search across vaults', () => {
     await user.clear(searchField(dialog));
     await user.type(searchField(dialog), 'sk_test');
     expect(within(dialog).getByText('No results for “sk_test”')).toBeInTheDocument();
-    expect(within(dialog).getByRole('status')).toHaveTextContent('No items found');
+    expect(within(dialog).getByRole('status')).toHaveTextContent(/^No results$/);
     expect(dialog.textContent).not.toContain('sk_test_SAMPLE');
   });
 
@@ -125,7 +130,7 @@ describe('search across vaults', () => {
     await heading('Work');
 
     await user.keyboard('{Control>}k{/Control}');
-    expect(await screen.findByRole('dialog', { name: 'Search all vaults' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Search your records' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
@@ -136,7 +141,7 @@ describe('search across vaults', () => {
 
     await user.click(document.body);
     await user.keyboard('/');
-    expect(await screen.findByRole('dialog', { name: 'Search all vaults' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Search your records' })).toBeInTheDocument();
   });
 
   it('has no accessibility violations with results showing', async () => {
@@ -263,10 +268,16 @@ describe('unified search with Shared with me', () => {
     await user.type(searchField(dialog), 'licence');
     expect(await within(dialog).findAllByRole('option')).toHaveLength(MAX_SEARCH_RESULTS);
     expect(
-      within(dialog).getByText(`Showing ${MAX_SEARCH_RESULTS} of ${MAX_SEARCH_RESULTS + 6}.`, {
-        exact: false,
-      }),
+      within(dialog).getByText(
+        `Showing ${MAX_SEARCH_RESULTS} of ${MAX_SEARCH_RESULTS + 6} results.`,
+        {
+          exact: false,
+        },
+      ),
     ).toBeVisible();
+    expect(within(dialog).getByRole('status')).toHaveTextContent(
+      `Showing ${MAX_SEARCH_RESULTS} of ${MAX_SEARCH_RESULTS + 6} results`,
+    );
     expect(within(dialog).queryByRole('group', { name: 'Shared with me' })).not.toBeInTheDocument();
 
     // With room to spare, the shared record is listed in its own group.
@@ -276,7 +287,18 @@ describe('unified search with Shared with me', () => {
     const option = within(shared).getByRole('option', { name: /driving licence/i });
     expect(option).toHaveTextContent('Document · Identification');
     expect(option).not.toHaveTextContent(/casey/i);
+    // Only received matches: counted as results, never as vaults.
+    expect(within(dialog).getByRole('status')).toHaveTextContent(/^1 result$/);
     await user.keyboard('{Enter}');
     await heading(/^driving licence$/i);
   }, 20_000);
+});
+
+describe('searchStatus', () => {
+  it('counts matches and says when the list is capped', () => {
+    expect(searchStatus(0, 0)).toBe('No results');
+    expect(searchStatus(1, 1)).toBe('1 result');
+    expect(searchStatus(24, 24)).toBe('24 results');
+    expect(searchStatus(4_999, 50)).toBe(`Showing 50 of ${(4_999).toLocaleString()} results`);
+  });
 });

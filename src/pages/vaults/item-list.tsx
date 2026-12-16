@@ -97,8 +97,8 @@ const ItemName = ({ item }: { item: VaultItem }) => {
       <span
         className={
           item.kind === 'single'
-            ? 'truncate font-mono text-sm text-muted-foreground'
-            : 'truncate text-sm text-muted-foreground'
+            ? 'truncate font-mono text-sm text-muted-foreground group-hover:text-foreground group-has-aria-expanded:text-foreground'
+            : 'truncate text-sm text-muted-foreground group-hover:text-foreground group-has-aria-expanded:text-foreground'
         }
       >
         {summaryOf(item)}
@@ -142,7 +142,7 @@ export const ItemList = ({
             {items.map((item) => {
               const field = listedField(item);
               return (
-                <TableRow key={item.id}>
+                <TableRow key={item.id} className="group">
                   <TableCell className="max-w-64">
                     <div className="flex items-center gap-3">
                       <LetterIcon name={item.name} />
@@ -162,7 +162,7 @@ export const ItemList = ({
                   <TableCell className="hidden whitespace-normal lg:table-cell">
                     <Tags tags={item.tags} />
                   </TableCell>
-                  <TableCell className="hidden text-muted-foreground lg:table-cell">
+                  <TableCell className="hidden text-muted-foreground group-hover:text-foreground group-has-aria-expanded:text-foreground lg:table-cell">
                     {item.updated}
                   </TableCell>
                   <TableCell>

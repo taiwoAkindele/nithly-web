@@ -28,7 +28,9 @@ export const PreparationLayout = () => {
             className={({ isActive }) =>
               cn(
                 'flex min-h-11 items-center rounded-md px-3 font-medium no-underline hover:bg-hover',
-                isActive ? 'bg-hover text-foreground' : 'text-muted-foreground',
+                isActive
+                  ? 'bg-hover text-foreground'
+                  : 'text-muted-foreground hover:text-foreground',
               )
             }
           >

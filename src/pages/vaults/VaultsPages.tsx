@@ -87,12 +87,12 @@ export const VaultsPage = () => {
               <li key={vault.id} className="border-t border-divider first:border-t-0">
                 <Link
                   to={`/vaults/${vault.id}`}
-                  className="flex min-h-16 items-center gap-3 px-4 py-3 text-foreground no-underline transition-colors hover:bg-hover"
+                  className="group flex min-h-16 items-center gap-3 px-4 py-3 text-foreground no-underline transition-colors hover:bg-hover"
                 >
                   <LetterIcon name={vault.name} />
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate font-semibold">{vault.name}</span>
-                    <span className="text-sm text-muted-foreground">
+                    <span className="text-sm text-muted-foreground group-hover:text-foreground">
                       {itemsLabel(countOf(vault.id) ?? 0)}
                     </span>
                   </span>

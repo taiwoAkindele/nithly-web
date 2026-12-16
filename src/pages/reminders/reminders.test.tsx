@@ -51,7 +51,7 @@ describe('reminders', () => {
     expect(screen.queryByRole('region', { name: 'Today' })).not.toBeInTheDocument();
     await user.click(screen.getByText('Completed and dismissed'));
     expect(
-      within(screen.getByRole('list', { name: 'Reminder history' })).getByText(
+      within(await screen.findByRole('list', { name: 'Reminder history' })).getByText(
         'Vehicle registration',
       ),
     ).toBeVisible();

@@ -28,6 +28,23 @@ const iconColor = {
   danger: 'text-destructive',
 } as const;
 
+const isError = (toast: ToastInput) => toast.variant === 'danger';
+
+/**
+ * At most one success or info notification is on screen: a newer one closes
+ * the earlier ones, which screen readers have already announced, so they never
+ * pile up over the page on a narrow screen. Errors are never closed by a newer
+ * notification; they stay until dismissed or timed out.
+ */
+export const supersede = (toasts: readonly ToastItem[], incoming: ToastInput): ToastItem[] => {
+  const next = toasts.map((toast) =>
+    isError(incoming) || isError(toast) ? toast : { ...toast, open: false },
+  );
+  // Keep the three latest closed ones for their exit animation, but never let them accumulate.
+  const closing = new Set(next.filter(({ open }) => !open).slice(-3));
+  return next.filter((toast) => toast.open || closing.has(toast));
+};
+
 const ToastProvider = ({ children, scope }: { children: React.ReactNode; scope?: ToastScope }) => {
   const [state, setState] = React.useState<{ scope: ToastScope | undefined; toasts: ToastItem[] }>({
     scope,
@@ -48,7 +65,7 @@ const ToastProvider = ({ children, scope }: { children: React.ReactNode; scope?:
       const id = nextId.current++;
       setState((current) =>
         current.scope === scope
-          ? { scope, toasts: [...current.toasts.slice(-2), { ...toast, id, open: true }] }
+          ? { scope, toasts: [...supersede(current.toasts, toast), { ...toast, id, open: true }] }
           : current,
       );
     },

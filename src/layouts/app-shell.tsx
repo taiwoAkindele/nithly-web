@@ -13,7 +13,7 @@ import {
   UsersIcon,
   VaultIcon,
 } from 'lucide-react';
-import { NavLink, Outlet, useNavigate } from 'react-router';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { WorkspaceProvider } from '@/accounts/workspace-provider';
 import { useSignOut } from '@/auth/use-sign-out';
 import { AutoLockProvider } from '@/account/auto-lock';
@@ -130,6 +130,7 @@ const AccountMenu = () => {
  */
 const UnlockedFrame = () => {
   const [menuOpen, setMenuOpen] = React.useState(false);
+  const { pathname } = useLocation();
 
   return (
     <>
@@ -169,7 +170,8 @@ const UnlockedFrame = () => {
                   <Logo className="h-6 sm:h-7" />
                 </div>
               </div>
-              <GlobalSearch />
+              {/* Home has its own prominent search field, so the header keeps to the icon there. */}
+              <GlobalSearch compact={pathname === '/overview'} />
               <div className="flex shrink-0 justify-end lg:min-w-0 lg:flex-1">
                 <AccountMenu />
               </div>

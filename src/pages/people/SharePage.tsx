@@ -99,6 +99,7 @@ export const SharePage = () => {
   const navigate = useNavigate();
   const notify = useToast();
   const updateId = params.get('update');
+  const requestedContact = params.get('contact');
   const updateEntry = params.get('entry');
   const updateDraft =
     updateId && updateEntry
@@ -109,7 +110,7 @@ export const SharePage = () => {
     () => updateDraft?.selections ?? (specified ? [{ source: specified, files: [] }] : []),
   );
   const [contactId, setContactId] = React.useState(
-    updateDraft?.contactId ?? params.get('contact') ?? '',
+    updateDraft?.contactId ?? requestedContact ?? '',
   );
   const [updateMode, setUpdateMode] = React.useState<Update['mode']>('replace');
   const [expiryInput, setExpiry] = React.useState(localInput(updateDraft?.expiresAt));
@@ -328,6 +329,15 @@ export const SharePage = () => {
                 </select>
               )}
             </Field>
+            {requestedContact && contactId === requestedContact && !recipient && (
+              // A remembered or linked person who is gone or not ready is never swapped for another.
+              <Alert
+                title="That person can’t receive shared information right now"
+                variant="warning"
+              >
+                Choose a trusted person who is ready.
+              </Alert>
+            )}
             {recipient && (
               <p className="wrap-anywhere text-sm text-muted-foreground">
                 Selected address · {recipient.email}

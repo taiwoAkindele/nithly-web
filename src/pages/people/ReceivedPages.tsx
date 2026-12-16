@@ -64,11 +64,11 @@ export const ReceivedPage = () => {
           {records.slice(0, shown).map((record) => (
             <li key={record.id}>
               <Link
-                className="block wrap-anywhere p-4 no-underline hover:bg-hover"
+                className="group block wrap-anywhere p-4 no-underline hover:bg-hover"
                 to={receivedPath(record.shareId, record.id)}
               >
                 <p className="font-semibold text-foreground">{record.snapshot.title}</p>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-sm text-muted-foreground group-hover:text-foreground">
                   From {record.sender} · {recordLabels[record.snapshot.kind]} ·{' '}
                   {expiryLabel(record.expiresAt)}
                 </p>

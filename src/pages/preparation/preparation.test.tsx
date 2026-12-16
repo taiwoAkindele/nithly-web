@@ -72,8 +72,11 @@ describe('Preparation', () => {
       expect(screen.getByText('Draft')).toBeVisible();
 
       const instructionPath = router.state.location.pathname;
-      await user.click(screen.getByRole('button', { name: 'Search all vaults' }));
-      let palette = within(await screen.findByRole('dialog', { name: 'Search all vaults' }));
+      await user.click(
+        within(screen.getByRole('banner')).getByRole('button', { name: 'Search your records' }),
+      );
+      let palette = within(await screen.findByRole('dialog', { name: 'Search your records' }));
+      await palette.findByText('Search every vault');
       await user.type(palette.getByRole('combobox'), 'Household handover');
       await user.click(await palette.findByRole('option', { name: /Household handover/ }));
       expect(router.state.location.pathname).toBe(instructionPath);
@@ -127,13 +130,16 @@ describe('Preparation', () => {
         }),
       ).toBeVisible();
 
-      await user.click(screen.getByRole('button', { name: 'Search all vaults' }));
-      palette = within(await screen.findByRole('dialog', { name: 'Search all vaults' }));
+      await user.click(
+        within(screen.getByRole('banner')).getByRole('button', { name: 'Search your records' }),
+      );
+      palette = within(await screen.findByRole('dialog', { name: 'Search your records' }));
+      await palette.findByText('Search every vault');
       await user.type(palette.getByRole('combobox'), 'blue hydra valve');
       expect(palette.queryByRole('option')).not.toBeInTheDocument();
       act(lock);
       expect(router.state.location.pathname).toBe('/unlock');
-      expect(screen.queryByRole('dialog', { name: 'Search all vaults' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: 'Search your records' })).not.toBeInTheDocument();
       expect(screen.queryByDisplayValue('blue hydra valve')).not.toBeInTheDocument();
     },
   );
@@ -177,8 +183,11 @@ describe('Preparation', () => {
       await heading('Household packet');
       expect(preview().getAllByRole('link')).toHaveLength(5);
 
-      await user.click(screen.getByRole('button', { name: 'Search all vaults' }));
-      const palette = within(await screen.findByRole('dialog', { name: 'Search all vaults' }));
+      await user.click(
+        within(screen.getByRole('banner')).getByRole('button', { name: 'Search your records' }),
+      );
+      const palette = within(await screen.findByRole('dialog', { name: 'Search your records' }));
+      await palette.findByText('Search every vault');
       const search = palette.getByRole('combobox');
       await user.type(search, 'Household packet');
       expect(

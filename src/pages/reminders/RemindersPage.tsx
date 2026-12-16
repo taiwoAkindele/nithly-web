@@ -129,6 +129,8 @@ const Group = ({
 export const RemindersPage = () => {
   const { ready, failed } = useConnectedRecords();
   const { view, today, dismiss } = useMaintenance();
+  // History stays unrendered until its section is opened.
+  const [historyOpen, setHistoryOpen] = React.useState(false);
   const general = view.suggestions.filter(({ kind }) => kind !== 'date');
   const groups = [
     ['Overdue', view.overdue],
@@ -213,22 +215,27 @@ export const RemindersPage = () => {
             </section>
           )}
           {view.history.length > 0 && (
-            <details className="rounded-md border border-divider bg-surface">
+            <details
+              className="rounded-md border border-divider bg-surface"
+              onToggle={(event) => setHistoryOpen(event.currentTarget.open)}
+            >
               <summary className="min-h-11 cursor-pointer px-4 py-3 font-semibold">
                 Completed and dismissed
               </summary>
-              <Pages
-                entries={view.history}
-                label="Reminder history"
-                render={({ entry, record, reminder }) => (
-                  <li key={`${reminder.id}/${entry.key}`} className="px-4 py-3">
-                    <LinkedRecord source={record.ref} className="wrap-anywhere font-medium">
-                      {record.name}
-                    </LinkedRecord>
-                    <HistoryDetails entry={entry} reminder={reminder} />
-                  </li>
-                )}
-              />
+              {historyOpen && (
+                <Pages
+                  entries={view.history}
+                  label="Reminder history"
+                  render={({ entry, record, reminder }) => (
+                    <li key={`${reminder.id}/${entry.key}`} className="px-4 py-3">
+                      <LinkedRecord source={record.ref} className="wrap-anywhere font-medium">
+                        {record.name}
+                      </LinkedRecord>
+                      <HistoryDetails entry={entry} reminder={reminder} />
+                    </li>
+                  )}
+                />
+              )}
             </details>
           )}
           {groups.every(([, rows]) => !rows.length) && !view.paused.length && !general.length && (

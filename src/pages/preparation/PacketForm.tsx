@@ -193,13 +193,13 @@ export const PacketForm = ({
                     <li key={recordKey(ref)}>
                       <button
                         type="button"
-                        className="flex min-h-12 w-full cursor-pointer items-center gap-3 px-3 py-2 text-left hover:bg-hover"
+                        className="group flex min-h-12 w-full cursor-pointer items-center gap-3 px-3 py-2 text-left hover:bg-hover"
                         onClick={() => select(ref, name)}
                       >
                         <RecordIcon kind={presentation} />
                         <span className="min-w-0 flex-1">
                           <span className="block wrap-anywhere font-medium">{name}</span>
-                          <span className="block text-sm text-muted-foreground">
+                          <span className="block text-sm text-muted-foreground group-hover:text-foreground">
                             {recordLabels[presentation]}
                           </span>
                         </span>

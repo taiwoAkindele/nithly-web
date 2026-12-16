@@ -6,6 +6,7 @@ import { recordKey, type DocumentRecord, type LifeRecord } from '@/records/model
 import { sampleVaults } from '@/sample/workspace';
 import { actorFor, alex, ALEX_ACCOUNT_ID, CASEY_ACCOUNT_ID, workspaceOf } from '@/test/accounts';
 import type { Actor, Draft, Result, Selection, SharedRecord } from './model';
+import { SHARING_LIMIT } from './safeguards';
 import { createSharingService } from './sharing-service';
 
 const value = <T>(result: Result<T>): T => {
@@ -874,4 +875,73 @@ describe('independent accounts and directional trust', () => {
     );
     expect(service.landing(pending.id)?.status).toBe('pending');
   });
+});
+
+describe('per-account sharing safeguards', () => {
+  const caseyLicence = () => {
+    const record = workspaceOf(CASEY_ACCOUNT_ID)
+      .records.snapshot()
+      .records.find((candidate) => candidate.name === 'Driving licence');
+    if (!record) throw new Error('Missing Driving licence');
+    return record;
+  };
+
+  it('counts shares in effect per issuer, keeps history, and never blocks another account', () => {
+    const contact = person();
+    const casey = accept(contact.id);
+    const alexDesignation = value(
+      service.saveContact(casey, { name: 'Alex', email: 'alex@example.com', relationship: '' }),
+    );
+    const caseyDraft: Draft = {
+      contactId: alexDesignation.id,
+      selections: [selected(caseyLicence())],
+    };
+    const caseyReview = value(service.preview(casey, caseyDraft));
+    const caseyShare = value(service.issue(casey, caseyDraft, caseyReview, 'casey-share-1'));
+
+    // Alex fills every remaining designation with a pending invitation, then the share cap.
+    for (let index = 1; index < SHARING_LIMIT; index += 1) {
+      const other = value(
+        service.saveContact(owner, {
+          name: `Contact ${index}`,
+          email: `contact-${index}@example.com`,
+          relationship: '',
+        }),
+      );
+      value(service.invite(owner, other.id, `invite-${index}`));
+    }
+    const draft: Draft = { contactId: contact.id, selections: [selected(passport())] };
+    const issued = Array.from({ length: SHARING_LIMIT }, () => issue(draft));
+    expect(
+      service.saveContact(owner, { name: 'One more', email: 'more@example.com', relationship: '' }),
+    ).toEqual({ ok: false, error: 'capacity' });
+    expect(
+      service.issue(owner, draft, value(service.preview(owner, draft)), crypto.randomUUID()),
+    ).toEqual({ ok: false, error: 'capacity' });
+
+    // Casey's room and earlier operation are untouched by Alex's activity.
+    expect(service.issue(casey, caseyDraft, caseyReview, 'casey-share-1')).toEqual({
+      ok: true,
+      value: caseyShare,
+    });
+    const sam = actorFor(accountFor('sam@example.com'));
+    const samContact = value(
+      service.saveContact(sam, { name: 'Casey', email: 'casey@example.com', relationship: '' }),
+    );
+    expect(service.invite(sam, samContact.id, 'sam-invite').ok).toBe(true);
+    // Receiving 200 shares consumes none of Casey's own allowance.
+    expect(service.receivedIndex(casey)).toHaveLength(SHARING_LIMIT);
+    const secondDraft: Draft = { ...caseyDraft };
+    expect(
+      service.issue(casey, secondDraft, value(service.preview(casey, secondDraft)), 'casey-2').ok,
+    ).toBe(true);
+
+    // Revoking frees room without deleting the share from Alex's history.
+    const first = issued[0]!;
+    value(service.revoke(owner, first.id, first.revision));
+    expect(
+      service.issue(owner, draft, value(service.preview(owner, draft)), crypto.randomUUID()).ok,
+    ).toBe(true);
+    expect(service.outgoing(owner)).toHaveLength(SHARING_LIMIT + 1);
+  }, 30_000);
 });

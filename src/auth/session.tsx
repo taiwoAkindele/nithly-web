@@ -92,7 +92,6 @@ export const SessionProvider = ({
 }) => {
   const [session, setSession] = React.useState<Session>(initialSession);
   const [invitationId, setInvitationId] = React.useState<string>();
-  const [returnTo, setReturnTo] = React.useState<string>();
   const [initialWork] = React.useState(() =>
     initialSession.status === 'unlocked' ? new AbortController() : undefined,
   );
@@ -101,6 +100,20 @@ export const SessionProvider = ({
   React.useLayoutEffect(() => {
     sessionRef.current = session;
   }, [session]);
+  // Bound to the account that was locked: another account never receives it.
+  const [remembered, setRemembered] = React.useState<{ accountId: string; path: string }>();
+  const setReturnTo = React.useCallback((path: string | undefined) => {
+    const current = sessionRef.current;
+    setRemembered(
+      path === undefined || current.status === 'signed-out'
+        ? undefined
+        : { accountId: current.accountId, path },
+    );
+  }, []);
+  const returnTo =
+    remembered && session.status !== 'signed-out' && remembered.accountId === session.accountId
+      ? remembered.path
+      : undefined;
   const channelRef = React.useRef<BroadcastChannel | null>(null);
   const getUnlockedSignal = React.useCallback(() => unlockedWork.current?.signal, []);
   const endUnlockedWork = React.useCallback(() => {
@@ -111,7 +124,7 @@ export const SessionProvider = ({
 
   const forgetAccountContext = React.useCallback(() => {
     setInvitationId(undefined);
-    setReturnTo(undefined);
+    setRemembered(undefined);
   }, []);
 
   React.useEffect(() => {
@@ -155,7 +168,7 @@ export const SessionProvider = ({
       if (previous.status !== 'signed-out' && previous.accountId !== accountId) {
         forgetAccountContext();
       }
-      setReturnTo(undefined);
+      setRemembered(undefined);
       const next: Session = {
         status: 'locked',
         accountId,
@@ -258,6 +271,7 @@ export const SessionProvider = ({
       signOut,
       invitationId,
       returnTo,
+      setReturnTo,
     ],
   );
 

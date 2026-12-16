@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { isCalendarDate } from '@/lib/calendar-date';
 import type { VaultItem } from '@/vault/item-service';
 import type { Vault } from '@/vault/vault-service';
 import type { OccurrenceChange, OccurrenceHistory, ReminderTiming } from '@/reminders/types';
@@ -148,7 +148,7 @@ export const calendarDate = (date: Date) => {
   return `${year}-${month}-${day}`;
 };
 
-export const isCalendarDate = (value: string) => z.iso.date().safeParse(value).success;
+export { isCalendarDate };
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
 export const displayDate = (day: string) => dateFormatter.format(new Date(`${day}T00:00:00Z`));

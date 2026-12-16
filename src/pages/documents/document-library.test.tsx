@@ -73,8 +73,11 @@ it(
     expect(screen.getByText('Bedroom drawer')).toBeVisible();
     expect(screen.getByText('EDU-DEMO-42')).toBeVisible();
     expect(await screen.findByText('This document has no digital attachments yet.')).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Search all vaults' }));
-    const search = within(await screen.findByRole('dialog', { name: 'Search all vaults' }));
+    await user.click(
+      within(screen.getByRole('banner')).getByRole('button', { name: 'Search your records' }),
+    );
+    const search = within(await screen.findByRole('dialog', { name: 'Search your records' }));
+    await search.findByText('Search every vault');
     const query = search.getByRole('combobox');
     await user.type(query, 'EDU-DEMO-42');
     expect(search.queryByRole('option')).not.toBeInTheDocument();

@@ -398,7 +398,8 @@ describe('export', () => {
   it('prepares a counts-only manifest of the chosen vaults, and can be cancelled', async () => {
     const { user } = renderAt('/account/export');
     await heading(/export your data/i);
-    expect(screen.getByText(/this demo file is not encrypted/i)).toBeVisible();
+    // The heading also renders while vaults load; the notice comes with the ready form.
+    expect(await screen.findByText(/this demo file is not encrypted/i)).toBeVisible();
 
     await user.click(await screen.findByRole('button', { name: 'Review' }));
     expect(await screen.findByText(/information others shared with you/i)).toBeVisible();

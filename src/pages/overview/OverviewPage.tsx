@@ -80,9 +80,6 @@ const EventSection = ({
       <h2 id={id} className="font-semibold">
         {title}
       </h2>
-      <Button asChild variant="secondary" size="sm" className="ml-auto">
-        <Link to="/reminders">All reminders</Link>
-      </Button>
     </div>
     {rows.length ? (
       <ul className="divide-y divide-divider border-t border-divider">
@@ -93,18 +90,18 @@ const EventSection = ({
             <li key={row.id}>
               <Link
                 to={recordPath(record.ref)}
-                className="flex min-h-16 items-start gap-3 rounded-md px-4 py-3 text-foreground no-underline hover:bg-hover sm:px-5"
+                className="group flex min-h-16 items-start gap-3 rounded-md px-4 py-3 text-foreground no-underline hover:bg-hover sm:px-5"
               >
                 <RecordIcon kind={record.presentation} />
                 <span className="min-w-0 flex-1">
                   <span className="block wrap-anywhere font-medium">{record.name}</span>
-                  <span className="block wrap-anywhere text-sm text-muted-foreground">
+                  <span className="block wrap-anywhere text-sm text-muted-foreground group-hover:text-foreground">
                     {attentionLabel(field, day, today)}
                     <span aria-hidden> · </span>
                     <time dateTime={day}>{displayDate(day)}</time>
                   </span>
                   {detail && (
-                    <span className="block wrap-anywhere text-sm text-muted-foreground">
+                    <span className="block wrap-anywhere text-sm text-muted-foreground group-hover:text-foreground">
                       {detail}
                     </span>
                   )}
@@ -282,23 +279,31 @@ export const OverviewPage = () => {
                 </Button>
               </section>
             )}
-            <div className="grid items-start gap-4 md:grid-cols-2">
-              <EventSection
-                id="home-attention"
-                title="Needs attention"
-                icon={BellRingIcon}
-                {...attentionPreview(view.overdue, view.today)}
-                today={today}
-                empty="Nothing needs your attention today."
-              />
-              <EventSection
-                id="home-upcoming"
-                title="Upcoming"
-                icon={CalendarDaysIcon}
-                {...attentionPreview(view.upcoming, view.later)}
-                today={today}
-                empty="No upcoming expiry dates, reviews or reminders."
-              />
+            {/* Both previews lead to the same page, so they share one link to it. */}
+            <div className="space-y-3">
+              <div className="grid items-start gap-4 md:grid-cols-2">
+                <EventSection
+                  id="home-attention"
+                  title="Needs attention"
+                  icon={BellRingIcon}
+                  {...attentionPreview(view.overdue, view.today)}
+                  today={today}
+                  empty="Nothing needs your attention today."
+                />
+                <EventSection
+                  id="home-upcoming"
+                  title="Upcoming"
+                  icon={CalendarDaysIcon}
+                  {...attentionPreview(view.upcoming, view.later)}
+                  today={today}
+                  empty="No upcoming expiry dates, reviews or reminders."
+                />
+              </div>
+              <div className="flex justify-end">
+                <Button asChild variant="secondary" size="sm">
+                  <Link to="/reminders">All reminders</Link>
+                </Button>
+              </div>
             </div>
             <div className="grid items-start gap-4 md:grid-cols-2">
               <RecordSection

@@ -22,7 +22,15 @@ describe('overview', () => {
     renderOverview();
     await screen.findByRole('heading', { level: 1, name: 'Life Overview' });
 
-    expect(screen.getByRole('button', { name: 'Search your records' })).toBeInTheDocument();
+    // One name for search: the prominent field on Home and the compact header icon.
+    expect(
+      within(screen.getByRole('main')).getByRole('button', { name: 'Search your records' }),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('banner')).getByRole('button', { name: 'Search your records' }),
+    ).toBeInTheDocument();
+    // Both reminder previews share one link to Reminders.
+    expect(await screen.findAllByRole('link', { name: 'All reminders' })).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Add document' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add asset' })).toBeInTheDocument();
     expect(screen.queryByText(/weak passwords/i)).not.toBeInTheDocument();

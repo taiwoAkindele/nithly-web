@@ -30,6 +30,7 @@ import {
   type SharedRecord,
   type ShareStatus,
 } from './model';
+import { atLimit, countsAgainstIssuer, receiptToEvict } from './safeguards';
 import { createSnapshotReader, selectedFiles, selectionKey } from './snapshots';
 
 /**
@@ -56,7 +57,6 @@ import { createSnapshotReader, selectedFiles, selectionKey } from './snapshots';
  */
 
 const week = 7 * 86_400_000;
-const limit = 200;
 const maximumEntries = 50;
 const maximumFiles = 200;
 
@@ -438,10 +438,8 @@ export const createSharingService = ({
     }
     const result = run();
     if (result.ok) {
-      if (receipts.size >= limit * 2) {
-        const first = receipts.keys().next().value;
-        if (first) receipts.delete(first);
-      }
+      const evict = receiptToEvict(receipts.keys(), accountId);
+      if (evict) receipts.delete(evict);
       receipts.set(key, { signature, id: result.value.id });
     }
     return result;
@@ -487,7 +485,7 @@ export const createSharingService = ({
     const owned = [...contacts.values()].filter((contact) => contact.ownerId === actor.id);
     if (owned.some((contact) => contact.email === email && contact.id !== previous?.id))
       return fail('duplicate');
-    if (!previous && owned.length >= limit) return fail('capacity');
+    if (!previous && atLimit(owned, () => true)) return fail('capacity');
     const sameEmail = previous?.email === email;
     const accountId = sameEmail ? previous.accountId : accountToLink(actor.id, email);
     const contact: Contact = {
@@ -549,7 +547,11 @@ export const createSharingService = ({
         const pending = previous && invitationState(previous) === 'pending' ? previous : undefined;
         if (resend && pending?.id !== resend) return fail('conflict');
         if (!resend && (pending || recipientOf(contact))) return fail('duplicate');
-        if (invitations.size >= limit) return fail('capacity');
+        const outstanding = (invite: Invitation) =>
+          invite.ownerId === actor.id &&
+          invite.id !== pending?.id &&
+          invitationState(invite) === 'pending';
+        if (atLimit(invitations.values(), outstanding)) return fail('capacity');
         if (pending) invitations.set(pending.id, { ...pending, state: 'cancelled' });
         const value: Invitation = {
           id: crypto.randomUUID(),
@@ -856,7 +858,9 @@ export const createSharingService = ({
         if (!checked.ok) return checked;
         const { signature, base, entries, update } = checked.value;
         if (signature !== expected) return fail('conflict');
-        if (shares.size >= limit) return fail('capacity');
+        const issued = (share: Share) =>
+          share.issuerId === actor.id && countsAgainstIssuer(status(share));
+        if (atLimit(shares.values(), issued)) return fail('capacity');
         const share: Share = {
           ...base,
           id: crypto.randomUUID(),

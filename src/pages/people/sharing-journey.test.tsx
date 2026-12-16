@@ -68,7 +68,8 @@ it('shares from one account, and the other finds it through unified search until
   await user.click(
     screen.getAllByRole('button', { name: /search (all vaults|your records)/i })[0]!,
   );
-  const palette = within(await screen.findByRole('dialog', { name: 'Search all vaults' }));
+  const palette = within(await screen.findByRole('dialog', { name: 'Search your records' }));
+  await palette.findByText('Search every vault');
   await user.type(palette.getByRole('combobox'), 'passport');
   const shared = await palette.findByRole('group', { name: 'Shared with me' });
   const sharedPassport = within(shared).getByRole('option', { name: /travel passport/i });
@@ -93,7 +94,8 @@ it('shares from one account, and the other finds it through unified search until
   await user.click(
     screen.getAllByRole('button', { name: /search (all vaults|your records)/i })[0]!,
   );
-  const after = within(await screen.findByRole('dialog', { name: 'Search all vaults' }));
+  const after = within(await screen.findByRole('dialog', { name: 'Search your records' }));
+  await after.findByText('Search every vault');
   await user.type(after.getByRole('combobox'), 'passport');
   expect(after.queryByRole('option')).not.toBeInTheDocument();
 }, 25_000);

@@ -23,8 +23,12 @@ import { RecordIcon } from '@/records/record-summary';
 import { useSession } from '@/auth/session';
 import type { Actor } from '@/sharing/model';
 import { receivedPath } from '@/sharing/paths';
+import { SHARED_GROUP, searchReceived } from '@/sharing/received-search';
 import type { SharingService } from '@/sharing/sharing-service';
 import { useVaultData } from '@/vault/vault-data';
+
+/** One name for every way into search: it covers owned vaults and Shared with me. */
+export const SEARCH_LABEL = 'Search your records';
 
 /** Enough to find something; more only slows the list down. */
 export const MAX_SEARCH_RESULTS = 50;
@@ -39,8 +43,15 @@ const isTyping = (target: EventTarget | null) =>
 const anotherDialogOpen = () =>
   document.querySelector('[role="dialog"], [role="alertdialog"]') !== null;
 
-const itemsLabel = (count: number) => `${count} ${count === 1 ? 'item' : 'items'}`;
-const vaultsLabel = (count: number) => `${count} ${count === 1 ? 'vault' : 'vaults'}`;
+const resultsLabel = (count: number) =>
+  `${count.toLocaleString()} ${count === 1 ? 'result' : 'results'}`;
+
+/** Counts owned and received matches alike; the list itself is capped. */
+export const searchStatus = (total: number, shown: number) => {
+  if (total === 0) return 'No results';
+  if (shown < total) return `Showing ${shown.toLocaleString()} of ${resultsLabel(total)}`;
+  return resultsLabel(total);
+};
 
 const Key = ({ children }: { children: React.ReactNode }) => {
   return (
@@ -121,8 +132,6 @@ type SearchSource = {
   resolve: (record: RecordSummary) => string | undefined;
 };
 
-const SHARED_GROUP = { id: 'shared-with-me', name: 'Shared with me' };
-
 /** The signed-in, unlocked account as the sharing service's actor. */
 const useActor = (): Actor | undefined => {
   const { session, getUnlockedSignal } = useSession();
@@ -161,41 +170,6 @@ const useSharedSource = () => {
   return sharing;
 };
 
-/** What has been shared with this account, ranked like owned records. */
-const searchShared = (
-  sharing: SharingService | undefined,
-  actor: Actor | undefined,
-  query: string,
-  rejected: ReadonlySet<string>,
-  limit: number,
-) => {
-  const needle = query.trim().toLocaleLowerCase();
-  if (!sharing || !actor || !needle) return { records: [], total: 0 };
-  const rank = ({ name }: RecordSummary) => {
-    const text = name.toLocaleLowerCase();
-    if (text === needle) return 0;
-    if (text.startsWith(needle)) return 1;
-    return text.includes(needle) ? 2 : 3;
-  };
-  const matches = sharing
-    .receivedIndex(actor)
-    .map((entry): RecordSummary => ({
-      ref: { id: entry.id, vaultId: entry.shareId, kind: entry.kind },
-      name: entry.title,
-      presentation: entry.kind,
-      category: entry.category,
-      received: true,
-      tags: [],
-      vaultName: SHARED_GROUP.name,
-      searchText: [entry.title, entry.category, recordLabels[entry.kind]]
-        .join(' ')
-        .toLocaleLowerCase(),
-    }))
-    .filter((entry) => !rejected.has(recordKey(entry.ref)) && entry.searchText.includes(needle))
-    .sort((a, b) => rank(a) - rank(b));
-  return { records: matches.slice(0, Math.max(0, limit)), total: matches.length };
-};
-
 /**
  * One search over this account's own vaults and what others shared with it.
  * Both together show at most MAX_SEARCH_RESULTS; owned records come first.
@@ -215,7 +189,15 @@ const UnifiedPalette = ({ openResult }: { openResult: (path: string) => void }) 
       query,
       MAX_SEARCH_RESULTS,
     );
-    const shared = searchShared(sharing, actor, query, rejected, MAX_SEARCH_RESULTS - owned.shown);
+    const shared =
+      sharing && actor
+        ? searchReceived(
+            sharing.receivedIndex(actor),
+            query,
+            rejected,
+            MAX_SEARCH_RESULTS - owned.shown,
+          )
+        : { records: [], total: 0 };
     return {
       groups: shared.records.length
         ? [...owned.groups, { vault: SHARED_GROUP, records: shared.records }]
@@ -260,7 +242,7 @@ const SearchPalette = ({
   const [unavailable, setUnavailable] = React.useState(false);
   const [rejected, setRejected] = React.useState<ReadonlySet<string>>(() => new Set());
   const listboxId = React.useId();
-  const { groups, total, shown, vaultCount } = search(query, rejected);
+  const { groups, total, shown } = search(query, rejected);
   const results = groups.flatMap((group) => group.records);
   const optionId = ({ ref }: RecordSummary) =>
     `${listboxId}-option-${ref.kind}-${ref.vaultId}-${ref.id}`;
@@ -311,7 +293,7 @@ const SearchPalette = ({
           <input
             type="search"
             role="combobox"
-            aria-label="Search all vaults"
+            aria-label={SEARCH_LABEL}
             aria-expanded={results.length > 0}
             aria-controls={listboxId}
             aria-autocomplete="list"
@@ -367,14 +349,13 @@ const SearchPalette = ({
             />
             {shown < total && (
               <p className="px-3 pt-4 text-sm text-muted-foreground">
-                Showing {shown} of {total}. Keep typing to narrow it down.
+                {searchStatus(total, shown)}. Keep typing to narrow it down.
               </p>
             )}
           </>
         )}
         <p role="status" className="sr-only">
-          {searching &&
-            (total === 0 ? 'No items found' : `${itemsLabel(total)} in ${vaultsLabel(vaultCount)}`)}
+          {searching && searchStatus(total, shown)}
         </p>
       </div>
 
@@ -448,7 +429,7 @@ export const GlobalSearchProvider = ({ children }: { children: React.ReactNode }
           }}
           className="top-3 bottom-auto flex max-h-[min(32rem,calc(100dvh-1.5rem))] min-h-32 flex-col gap-0 overflow-hidden p-0 data-[state=open]:slide-in-from-bottom-0 sm:top-16 sm:max-h-[min(32rem,calc(100dvh-5rem))] sm:max-w-2xl sm:translate-y-0 sm:p-0"
         >
-          <DialogTitle className="sr-only">Search all vaults</DialogTitle>
+          <DialogTitle className="sr-only">{SEARCH_LABEL}</DialogTitle>
           <DialogDescription className="sr-only">
             Searches record names and other approved details on this device, in your vaults and in
             what others shared with you.
@@ -460,7 +441,17 @@ export const GlobalSearchProvider = ({ children }: { children: React.ReactNode }
   );
 };
 
-export const GlobalSearch = ({ prominent = false }: { prominent?: boolean }) => {
+/**
+ * Opens search. `prominent` is the full-width field on Home; `compact` keeps the
+ * header trigger to its icon where a prominent one is already on the page.
+ */
+export const GlobalSearch = ({
+  prominent = false,
+  compact = false,
+}: {
+  prominent?: boolean;
+  compact?: boolean;
+}) => {
   const show = React.useContext(SearchContext);
   const shortcut = isMac() ? '⌘K' : 'Ctrl K';
   return (
@@ -473,18 +464,24 @@ export const GlobalSearch = ({ prominent = false }: { prominent?: boolean }) => 
           'inline-flex min-h-(--control-min-height) cursor-pointer items-center gap-2 rounded-md text-muted-foreground hover:bg-hover hover:text-foreground',
           prominent
             ? 'min-h-14 w-full border border-input bg-surface px-4 text-left sm:pr-20'
-            : 'min-w-(--control-min-height) justify-center lg:w-80 lg:justify-start lg:border lg:border-input lg:bg-surface lg:pr-20 lg:pl-3',
+            : compact
+              ? 'min-w-(--control-min-height) justify-center'
+              : 'min-w-(--control-min-height) justify-center lg:w-80 lg:justify-start lg:border lg:border-input lg:bg-surface lg:pr-20 lg:pl-3',
         )}
       >
         <SearchIcon className="size-[1.125rem] shrink-0" aria-hidden />
-        <span className={prominent ? 'flex-1' : 'sr-only lg:not-sr-only lg:text-left'}>
-          {prominent ? 'Search your records' : 'Search all vaults'}
+        <span
+          className={
+            prominent ? 'flex-1' : compact ? 'sr-only' : 'sr-only lg:not-sr-only lg:text-left'
+          }
+        >
+          {SEARCH_LABEL}
         </span>
       </button>
       <kbd
         className={cn(
           'pointer-events-none absolute top-1/2 hidden -translate-y-1/2 rounded border border-divider px-1 py-0.5 font-mono text-xs text-muted-foreground',
-          prominent ? 'right-4 sm:inline' : 'right-3 lg:inline',
+          prominent ? 'right-4 sm:inline' : compact ? '' : 'right-3 lg:inline',
         )}
         aria-hidden
       >

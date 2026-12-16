@@ -79,12 +79,14 @@ export const GettingStarted = () => {
           <li key={to}>
             <Link
               to={to}
-              className="flex min-h-16 items-start gap-3 rounded-md px-4 py-3 text-foreground no-underline hover:bg-hover sm:px-5"
+              className="group flex min-h-16 items-start gap-3 rounded-md px-4 py-3 text-foreground no-underline hover:bg-hover sm:px-5"
             >
               <Icon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">{title}</span>
-                <span className="block text-sm text-muted-foreground">{detail}</span>
+                <span className="block text-sm text-muted-foreground group-hover:text-foreground">
+                  {detail}
+                </span>
               </span>
               <ChevronRightIcon
                 className="mt-0.5 size-5 shrink-0 text-muted-foreground"

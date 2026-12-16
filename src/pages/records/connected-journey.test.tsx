@@ -45,8 +45,11 @@ const renderAt = (path = '/overview') => {
 };
 
 const openSearch = async (user: ReturnType<typeof userEvent.setup>, query: string) => {
-  await user.click(screen.getByRole('button', { name: 'Search all vaults' }));
-  const palette = within(await dialog('Search all vaults'));
+  await user.click(
+    within(screen.getByRole('banner')).getByRole('button', { name: 'Search your records' }),
+  );
+  const palette = within(await dialog('Search your records'));
+  await palette.findByText('Search every vault');
   const field = palette.getByRole('combobox');
   if (query) await user.type(field, query);
   return { palette, field };
@@ -215,7 +218,7 @@ describe('connected frontend journey', () => {
     await user.type(field, 'Identification');
     expect(palette.getByRole('option', { name: /travel passport/i })).toBeVisible();
     act(lock);
-    expect(screen.queryByRole('dialog', { name: 'Search all vaults' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Search your records' })).not.toBeInTheDocument();
     expect(screen.queryByText('Travel passport')).not.toBeInTheDocument();
     act(unlock);
     await heading('Life Overview');

@@ -79,7 +79,11 @@ describe('import', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Import into this vault' }));
 
     await heading('Import items');
-    expect(screen.getByRole('radio', { name: 'Work' })).toHaveAttribute('aria-checked', 'true');
+    // The heading also renders while vaults load; wait for the vault choice itself.
+    expect(await screen.findByRole('radio', { name: 'Work' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
   });
 
   it('imports an Excel file', async () => {

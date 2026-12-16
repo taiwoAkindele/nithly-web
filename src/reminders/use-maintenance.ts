@@ -34,14 +34,23 @@ export const useMaintenance = () => {
     data: { records, reminders },
     catalog,
     passwordFindings,
+    projections,
   } = useConnectedRecords();
   const { getUnlockedSignal } = useSession();
   const { records: recordService, dismissals } = useWorkspace();
   const today = useToday();
   const hidden = React.useSyncExternalStore(dismissals.subscribe, dismissals.snapshot);
+  // Shared with the other pages of this session: opening Reminders after Home
+  // reuses Home's view until a record, reminder, password finding, dismissal or
+  // the date changes.
   const view = React.useMemo(
-    () => maintenanceView(records, reminders, catalog, passwordFindings, today, hidden),
-    [records, reminders, catalog, passwordFindings, today, hidden],
+    () =>
+      projections.remember(
+        'maintenance',
+        [records, reminders, catalog, passwordFindings, today, hidden],
+        () => maintenanceView(records, reminders, catalog, passwordFindings, today, hidden),
+      ),
+    [projections, records, reminders, catalog, passwordFindings, today, hidden],
   );
   const dismiss = ({ id, record }: Suggestion) => {
     if (

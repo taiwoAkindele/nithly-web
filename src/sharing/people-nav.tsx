@@ -16,7 +16,7 @@ export const PeopleNav = () => (
         className={({ isActive }) =>
           cn(
             'inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium no-underline hover:bg-hover',
-            isActive ? 'bg-hover text-foreground' : 'text-muted-foreground',
+            isActive ? 'bg-hover text-foreground' : 'text-muted-foreground hover:text-foreground',
           )
         }
       >

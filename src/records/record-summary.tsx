@@ -59,17 +59,21 @@ export const SummaryLink = ({
 }) => (
   <Link
     to={recordPath(record.ref)}
-    className="flex min-h-14 items-center gap-3 rounded-md px-3 py-2 text-foreground no-underline hover:bg-hover"
+    className="group flex min-h-14 items-center gap-3 rounded-md px-3 py-2 text-foreground no-underline hover:bg-hover"
   >
     <RecordIcon kind={record.presentation} />
     <span className="min-w-0">
       <span className="block break-words font-medium">{record.name}</span>
-      <span className="block break-words text-sm text-muted-foreground">
+      <span className="block break-words text-sm text-muted-foreground group-hover:text-foreground">
         {recordLabels[record.presentation]} · {record.vaultName}
         {record.category ? ` · ${record.category}` : ''}
         {record.draft ? ' · Draft' : ''}
       </span>
-      {detail && <span className="block break-words text-sm text-muted-foreground">{detail}</span>}
+      {detail && (
+        <span className="block break-words text-sm text-muted-foreground group-hover:text-foreground">
+          {detail}
+        </span>
+      )}
     </span>
   </Link>
 );
