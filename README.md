@@ -4,7 +4,11 @@ Web frontend for the Nithly Digital Life Vault. The frontend currently uses synt
 
 > **Pre-R0 scaffold.** No cryptography is implemented yet, and only synthetic data may be used until security sign-off (see [SEC §07](docs/SEC.md)).
 
-## Documents
+## Marketing product
+
+This repository now holds the dashboard for Nithly's marketing and customer acquisition platform (`src/marketing`). Its current documents are listed in [docs/marketing/README.md](docs/marketing/README.md). The documents below describe the earlier Digital Life Vault and are kept as the historical baseline, not as marketing requirements.
+
+## Documents (legacy baseline)
 
 - [Product Requirements (PRD)](docs/PRD.md)
 - [System Architecture (SAD)](docs/SAD.md)

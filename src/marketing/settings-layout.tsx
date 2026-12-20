@@ -1,51 +1,73 @@
 import type { ReactNode } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet, useOutletContext } from 'react-router';
 import { cn } from '@/lib/utils';
 
+/** What the application shell hands its pages: the workspace it is showing, if any. */
+export type ShellContext = { workspaceId: string | undefined };
+const useSettingsContext = () =>
+  useOutletContext<ShellContext | undefined>() ?? { workspaceId: undefined };
+
+/** Shared by both levels of settings tabs: the same underline tabs as Team and Websites. */
+const tabClass = ({ isActive }: { isActive: boolean }) =>
+  cn(
+    'relative -mb-px shrink-0 border-b-2 border-transparent px-1 py-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground',
+    isActive && 'border-link text-foreground',
+  );
+
+/** The second level: the pages inside the chosen tab, as compact pills. */
+const pageClass = ({ isActive }: { isActive: boolean }) =>
+  cn(
+    'flex min-h-10 shrink-0 items-center rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-hover hover:text-foreground',
+    isActive && 'bg-primary/12 font-semibold text-foreground',
+  );
+
+/**
+ * One Settings area. Workspace settings belong to a workspace and account settings to
+ * the person, so each keeps its own address; the tabs join them. The Workspace tab
+ * follows the workspace the shell shows. With no workspace there is only Account, so the
+ * tab row is left out rather than showing a single tab.
+ */
 const SettingsLayout = ({
   label,
   links,
 }: {
   label: string;
   links: readonly { to: string; label: string }[];
-}) => (
-  <div className="grid min-w-0 gap-6 lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-10">
-    <nav
-      aria-label={label}
-      className="flex flex-wrap gap-1 border-b border-divider pb-2 lg:flex-col lg:self-start lg:border-r lg:border-b-0 lg:pr-4 lg:pb-0"
-    >
-      <p className="hidden px-3 pb-1 text-xs font-semibold text-muted-foreground lg:block">
-        {label}
-      </p>
-      {links.map(({ to, label: text }) => (
-        <NavLink
-          key={to}
-          to={to}
-          end
-          className={({ isActive }) =>
-            cn(
-              'flex min-h-10 items-center rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-hover hover:text-foreground',
-              isActive && 'bg-primary/12 font-semibold text-foreground',
-            )
-          }
-        >
-          {text}
-        </NavLink>
-      ))}
-    </nav>
+}) => {
+  const { workspaceId } = useSettingsContext();
+  return (
     <div className="min-w-0">
+      {workspaceId && (
+        <nav
+          aria-label="Settings"
+          className="mb-4 flex gap-5 overflow-x-auto border-b border-divider"
+        >
+          <NavLink to={`/organizations/${workspaceId}/settings`} className={tabClass}>
+            Workspace
+          </NavLink>
+          <NavLink to="/account/settings" className={tabClass}>
+            Account
+          </NavLink>
+        </nav>
+      )}
+      <nav aria-label={label} className="mb-8 flex gap-1 overflow-x-auto">
+        {links.map(({ to, label: text }) => (
+          <NavLink key={to} to={to} end className={pageClass}>
+            {text}
+          </NavLink>
+        ))}
+      </nav>
       <Outlet />
     </div>
-  </div>
-);
+  );
+};
 
 export const AccountSettingsLayout = () => (
   <SettingsLayout
     label="Account settings"
     links={[
-      { to: 'profile', label: 'Profile' },
-      { to: 'security', label: 'Security' },
-      { to: 'preferences', label: 'Preferences' },
+      { to: '/account/settings/security', label: 'Security' },
+      { to: '/account/settings/preferences', label: 'Preferences' },
     ]}
   />
 );
@@ -55,7 +77,6 @@ export const WorkspaceSettingsLayout = () => (
     label="Workspace settings"
     links={[
       { to: 'general', label: 'General' },
-      { to: 'team', label: 'Team' },
       { to: 'roles', label: 'Roles and permissions' },
     ]}
   />
@@ -73,7 +94,7 @@ export const SettingsSection = ({
   description?: ReactNode;
   children: ReactNode;
 }) => (
-  <section aria-labelledby={id} className="max-w-3xl">
+  <section aria-labelledby={id}>
     <h2 id={id} className="text-lg font-semibold">
       {title}
     </h2>

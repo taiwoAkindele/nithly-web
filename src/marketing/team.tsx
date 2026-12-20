@@ -57,6 +57,7 @@ import {
 import { Initials, initialsOf } from './initials';
 import { RequestError } from './layout';
 import { loadWorkspaceOverview } from './organizations';
+import { can } from './permissions';
 import { SeatSummary } from './seat-summary';
 
 const paramsFor = (params: URLSearchParams) =>
@@ -75,7 +76,7 @@ export const loadOrganization = async (args: LoaderFunctionArgs) => {
   const params = new URL(url).searchParams;
   const { role, status, ...common } = paramsFor(params);
 
-  if (organization.role === 'owner' && params.get('tab') === 'invitations') {
+  if (can(organization, 'invitations.read') && params.get('tab') === 'invitations') {
     const picked = invitationPageQuery.safeParse({ ...common, status });
     const query = picked.success ? picked.data : invitationPageQuery.parse({});
     try {
@@ -348,9 +349,9 @@ export const OrganizationPage = () => {
   const location = useLocation();
   const revalidator = useRevalidator();
   const [searchParams, setSearchParams] = useSearchParams();
-  const owner = organization.role === 'owner';
+  const canInvite = can(organization, 'members.invite');
   // Home's "Invite member" arrives here with this state so the dialog opens straight away.
-  const inviteRequested = owner && isInviteRequest(location.state);
+  const inviteRequested = canInvite && isInviteRequest(location.state);
   const [inviteOpen, setInviteOpen] = useState(inviteRequested);
   const [confirmation, setConfirmation] = useState<TeamAction | null>(null);
   const notify = useToast();
@@ -433,11 +434,11 @@ export const OrganizationPage = () => {
   };
 
   return (
-    <div className="max-w-3xl min-w-0">
+    <div className="min-w-0">
       <PageHeader
         title="Team"
         action={
-          owner && (
+          canInvite && (
             <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
               <DialogTrigger asChild>
                 <Button size="sm">
@@ -490,7 +491,7 @@ export const OrganizationPage = () => {
         }
       />
       <SeatSummary seats={seats} className="mb-6" />
-      {owner && (
+      {can(organization, 'invitations.read') && (
         <nav aria-label="Team views" className="mb-4 flex gap-5 border-b border-divider">
           {[
             { key: 'members', label: 'Members', search: '' },
@@ -530,7 +531,7 @@ export const OrganizationPage = () => {
               onChange: (role) => update({ role }),
             },
           ]}
-          {...(owner && {
+          {...(can(organization, 'members.remove') && {
             actions: (row: MemberDirectoryRow) =>
               row.role === 'member' && (
                 <RowActions

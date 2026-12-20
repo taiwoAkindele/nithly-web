@@ -31,9 +31,17 @@ import {
 import { useToast } from '@/components/ui/toast';
 import { PageHeader } from '@/layouts/page-header';
 import { formFailure, marketingApi, requireAuthentication } from './api';
-import { id, renameOrganization } from './contracts';
+import {
+  id,
+  permissions,
+  renameOrganization,
+  rolePermissions,
+  type Permission,
+  type Role,
+} from './contracts';
 import { RequestError } from './layout';
 import { roleLabel, type loadWorkspaceOverview } from './organizations';
+import { can } from './permissions';
 import { SettingsRow, SettingsSection } from './settings-layout';
 
 /**
@@ -45,7 +53,10 @@ export const openWorkspaceSettings = ({ params, request }: LoaderFunctionArgs) =
   if (!organizationId.success) throw new Response(null, { status: 404 });
   const { search } = new URL(request.url);
   const base = `/organizations/${organizationId.data}/settings`;
-  return replace(search ? `${base}/team${search}` : `${base}/general`);
+  // Older Team links carried their view here; Team now has its own address.
+  return replace(
+    search ? `/organizations/${organizationId.data}/team${search}` : `${base}/general`,
+  );
 };
 
 export const renameWorkspace = async ({ params, request }: ActionFunctionArgs) => {
@@ -116,7 +127,8 @@ const RenameWorkspaceForm = ({ name, onDone }: { name: string; onDone: () => voi
 export const WorkspaceGeneralPage = () => {
   const { organization, seats } = useLoaderData<typeof loadWorkspaceOverview>();
   const [renaming, setRenaming] = useState(false);
-  const owner = organization.role === 'owner';
+  const canRename = can(organization, 'workspace.update');
+  const canManageTeam = can(organization, 'members.invite');
 
   return (
     <>
@@ -129,7 +141,7 @@ export const WorkspaceGeneralPage = () => {
         <SettingsRow
           label="Name"
           action={
-            owner && (
+            canRename && (
               <Button size="sm" variant="secondary" onClick={() => setRenaming(true)}>
                 Rename
               </Button>
@@ -141,7 +153,7 @@ export const WorkspaceGeneralPage = () => {
         <SettingsRow label="Your role">
           {roleLabel(organization.role)}
           <p className="text-muted-foreground">
-            {owner
+            {organization.role === 'owner'
               ? 'You can rename this workspace and manage its team.'
               : 'Owners rename this workspace and manage its team.'}
           </p>
@@ -150,8 +162,8 @@ export const WorkspaceGeneralPage = () => {
           label="Seats"
           action={
             <Button asChild size="sm" variant="secondary">
-              <Link to="../team" relative="path">
-                {owner ? 'Manage team' : 'View team'}
+              <Link to={`/organizations/${organization.id}/team`}>
+                {canManageTeam ? 'Manage team' : 'View team'}
               </Link>
             </Button>
           }
@@ -185,14 +197,24 @@ export const loadWorkspaceRoles = async ({ params, request }: LoaderFunctionArgs
   return requireAuthentication(marketingApi.organization(organizationId.data, request.signal));
 };
 
-/** What the server allows each role today. Keep in step with the organizations API. */
-const permissions = [
-  { action: 'View the workspace, its team and seat usage', owner: true, member: true },
-  { action: 'View invitations', owner: true, member: false },
-  { action: 'Invite people, and resend or cancel invitations', owner: true, member: false },
-  { action: 'Remove members', owner: true, member: false },
-  { action: 'Rename the workspace', owner: true, member: false },
-] as const;
+/** What each permission lets a person do, in the words the Roles page shows. */
+const permissionLabels: Record<Permission, string> = {
+  'workspace.read': 'View the workspace and its seat usage',
+  'workspace.update': 'Rename the workspace',
+  'members.read': 'View the team',
+  'members.invite': 'Invite people and resend invitations',
+  'members.remove': 'Remove members',
+  'invitations.read': 'View invitations',
+  'invitations.manage': 'Cancel invitations',
+  'websites.read': 'View websites and their verification status',
+  'websites.create': 'Add websites',
+  'websites.update': 'Rename websites and set their domains',
+  'websites.verify': 'See DNS records and verify domains',
+  'websites.lifecycle': 'Archive and restore websites, and release domains',
+};
+
+const granted = (role: Role, permission: Permission) =>
+  (rolePermissions[role] as readonly Permission[]).includes(permission);
 
 const Allowed = ({ allowed }: { allowed: boolean }) =>
   allowed ? (
@@ -215,7 +237,7 @@ export const WorkspaceRolesPage = () => {
         title="Roles and permissions"
         description={`Each person has one role in ${organization.name}. Your role here is ${roleLabel(organization.role)}.`}
       />
-      <div className="max-w-3xl rounded-md border border-divider bg-surface">
+      <div className="rounded-md border border-divider bg-surface">
         <Table>
           <TableHeader>
             <TableRow>
@@ -225,17 +247,17 @@ export const WorkspaceRolesPage = () => {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {permissions.map(({ action, owner, member }) => (
-              <TableRow key={action}>
-                <TableCell className="whitespace-normal">{action}</TableCell>
+            {permissions.map((permission) => (
+              <TableRow key={permission}>
+                <TableCell className="whitespace-normal">{permissionLabels[permission]}</TableCell>
                 <TableCell>
                   <span className="flex justify-center">
-                    <Allowed allowed={owner} />
+                    <Allowed allowed={granted('owner', permission)} />
                   </span>
                 </TableCell>
                 <TableCell>
                   <span className="flex justify-center">
-                    <Allowed allowed={member} />
+                    <Allowed allowed={granted('member', permission)} />
                   </span>
                 </TableCell>
               </TableRow>
@@ -243,7 +265,7 @@ export const WorkspaceRolesPage = () => {
           </TableBody>
         </Table>
       </div>
-      <p className="mt-4 max-w-3xl text-sm text-muted-foreground">
+      <p className="mt-4 text-sm text-muted-foreground">
         Owners can’t be removed from a workspace. Roles can’t be changed yet.
       </p>
     </>

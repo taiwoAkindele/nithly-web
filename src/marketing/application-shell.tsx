@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Check,
   ChevronsUpDown,
+  Globe,
   House,
   LayoutGrid,
   LogOut,
@@ -13,6 +14,7 @@ import {
   Settings2,
   Sun,
   UserRound,
+  Users,
 } from 'lucide-react';
 import {
   Link,
@@ -48,6 +50,8 @@ import { AuthErrorToast } from './auth-error-toast';
 import type { signOut } from './identity';
 import { displayName, Initials, initialsOf } from './initials';
 import { NewWorkspaceDialog } from './new-workspace-dialog';
+import { can } from './permissions';
+import type { ShellContext } from './settings-layout';
 
 const workspaceAt = (pathname: string) =>
   matchPath('/organizations/:orgId/*', pathname)?.params.orgId;
@@ -155,7 +159,7 @@ const WorkspaceSwitcher = ({
           <LayoutGrid aria-hidden /> All workspaces
         </Link>
       </DropdownMenuItem>
-      {active?.role === 'owner' && (
+      {active && can(active, 'workspace.update') && (
         <DropdownMenuItem asChild onSelect={close}>
           <Link to={`/organizations/${active.id}/settings/general`}>
             <Settings2 aria-hidden /> Manage {active.name}
@@ -209,12 +213,12 @@ const Sidebar = ({
           <nav aria-label={`${active.name} navigation`} className="flex flex-col gap-1 py-2">
             {[
               { path: workspacePath, text: 'Home', icon: House, end: true },
-              {
-                path: `${workspacePath}/settings`,
-                text: 'Workspace settings',
-                icon: Settings2,
-                end: false,
-              },
+              ...(can(active, 'websites.read')
+                ? [{ path: `${workspacePath}/websites`, text: 'Websites', icon: Globe, end: false }]
+                : []),
+              ...(can(active, 'members.read')
+                ? [{ path: `${workspacePath}/team`, text: 'Team', icon: Users, end: false }]
+                : []),
             ].map(({ path, text, icon: Icon, end }) => (
               <NavLink
                 key={path}
@@ -263,8 +267,19 @@ const Sidebar = ({
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild onSelect={close}>
-              <Link to="/account/settings">
-                <UserRound aria-hidden /> Account settings
+              <Link to="/account/profile">
+                <UserRound aria-hidden /> Profile
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild onSelect={close}>
+              <Link
+                to={
+                  active
+                    ? `/organizations/${active.id}/settings/general`
+                    : '/account/settings/security'
+                }
+              >
+                <Settings2 aria-hidden /> Settings
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
@@ -320,13 +335,18 @@ export const ApplicationShell = () => {
 
   const switchingWorkspace =
     navigation.location && workspaceAt(navigation.location.pathname) !== routeWorkspaceId;
-  const section = pathname.startsWith('/account/')
-    ? 'Account settings'
-    : routeWorkspace
-      ? matchPath('/organizations/:orgId/settings/*', pathname)
-        ? 'Workspace settings'
-        : 'Home'
-      : 'All workspaces';
+  const workspaceSection = () => {
+    if (matchPath('/organizations/:orgId/settings/*', pathname)) return 'Settings';
+    if (matchPath('/organizations/:orgId/websites/*', pathname)) return 'Websites';
+    if (matchPath('/organizations/:orgId/team', pathname)) return 'Team';
+    return 'Home';
+  };
+  const currentSection = () => {
+    if (pathname.startsWith('/account/profile')) return 'Profile';
+    if (pathname.startsWith('/account/')) return 'Settings';
+    return routeWorkspace ? workspaceSection() : 'All workspaces';
+  };
+  const section = currentSection();
   const name = displayName(profile);
 
   const sidebarProps = {
@@ -475,7 +495,10 @@ export const ApplicationShell = () => {
                 Loading workspace…
               </p>
             ) : (
-              <Outlet key={`${profile.id}:${routeWorkspaceId ?? ''}`} />
+              <Outlet
+                key={`${profile.id}:${routeWorkspaceId ?? ''}`}
+                context={{ workspaceId: active?.id } satisfies ShellContext}
+              />
             )}
           </main>
         </div>

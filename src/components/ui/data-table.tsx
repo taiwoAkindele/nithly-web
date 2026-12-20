@@ -2,7 +2,9 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from './button';
+import { Checkbox } from './checkbox';
 import { Input } from './input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './table';
 
 export type DataTableSort = { key: string; direction: 'asc' | 'desc' };
@@ -52,8 +54,10 @@ type DataTableProps<Row> = {
   noResults?: { title: string; onClear: () => void };
 };
 
-export const dataTableSelectClass =
-  'h-9 min-w-0 cursor-pointer rounded-md border border-divider bg-surface px-2.5 text-sm text-foreground hover:border-input';
+/** Radix Select reserves '' for "nothing chosen", so a filter's '' choice travels as this. */
+const emptyChoice = '__all__';
+const toChoice = (value: string) => (value === '' ? emptyChoice : value);
+const fromChoice = (value: string) => (value === emptyChoice ? '' : value);
 
 const DirectorySearch = ({
   label,
@@ -123,20 +127,16 @@ const SelectionHead = ({
   size: number;
   onChange: (checked: boolean) => void;
 }) => {
-  const checkbox = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (checkbox.current) checkbox.current.indeterminate = count > 0 && count < size;
-  }, [count, size]);
+  const allSelected = size > 0 && count === size;
+  const someSelected = count > 0 && count < size;
 
   return (
     <TableHead scope="col" className="w-10">
-      <input
-        ref={checkbox}
-        type="checkbox"
+      <Checkbox
         aria-label="Select all rows on this page"
-        checked={size > 0 && count === size}
+        checked={someSelected ? 'indeterminate' : allSelected}
         disabled={size === 0}
-        onChange={(event) => onChange(event.target.checked)}
+        onCheckedChange={(checked) => onChange(checked === true)}
       />
     </TableHead>
   );
@@ -196,19 +196,22 @@ export const DataTable = <Row,>({
         <div className="flex flex-wrap items-center gap-2">
           {search && <DirectorySearch {...search} />}
           {filters?.map((filter) => (
-            <select
+            <Select
               key={filter.label}
-              aria-label={filter.label}
-              value={filter.value}
-              className={dataTableSelectClass}
-              onChange={(event) => filter.onChange(event.target.value)}
+              value={toChoice(filter.value)}
+              onValueChange={(value) => filter.onChange(fromChoice(value))}
             >
-              {filter.choices.map(({ value, label: choice }) => (
-                <option key={value} value={value}>
-                  {choice}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger aria-label={filter.label}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {filter.choices.map(({ value, label: choice }) => (
+                  <SelectItem key={value} value={toChoice(value)}>
+                    {choice}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           ))}
           {selectable && selectedRows.length > 0 && (
             <div className="flex items-center gap-2 text-sm">
@@ -329,11 +332,10 @@ export const DataTable = <Row,>({
                   <TableRow key={key} className="group">
                     {selection && (
                       <TableCell className="w-10">
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           aria-label={selection.label(row)}
                           checked={selection.selected.has(key)}
-                          onChange={(event) => updateSelection([row], event.target.checked)}
+                          onCheckedChange={(checked) => updateSelection([row], checked === true)}
                         />
                       </TableCell>
                     )}
@@ -374,21 +376,28 @@ export const DataTable = <Row,>({
         {!error && total > 0 && (
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             {onPageSizeChange && (
-              <label className="flex items-center gap-2">
-                <span className="hidden sm:inline">Rows per page</span>
-                <select
-                  aria-label="Rows per page"
-                  value={pageSize}
-                  onChange={(event) => onPageSizeChange(Number(event.target.value))}
-                  className={dataTableSelectClass}
+              <div className="flex items-center gap-2">
+                <span aria-hidden className="hidden sm:inline">
+                  Rows per page
+                </span>
+                <Select
+                  value={String(pageSize)}
+                  onValueChange={(value) => onPageSizeChange(Number(value))}
                 >
-                  {[...new Set([...pageSizes, pageSize])]
-                    .sort((a, b) => a - b)
-                    .map((size) => (
-                      <option key={size}>{size}</option>
-                    ))}
-                </select>
-              </label>
+                  <SelectTrigger aria-label="Rows per page">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {[...new Set([...pageSizes, pageSize])]
+                      .sort((a, b) => a - b)
+                      .map((size) => (
+                        <SelectItem key={size} value={String(size)}>
+                          {size}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
             )}
             <span className="tabular-nums">
               Page {page} of {pageCount}

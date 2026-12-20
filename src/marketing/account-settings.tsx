@@ -153,7 +153,7 @@ export const AccountProfilePage = () => {
   return (
     <>
       <PageHeader title="Profile" description="How you appear to people in your workspaces." />
-      <div className="mb-8 flex max-w-3xl items-center gap-4">
+      <div className="mb-8 flex items-center gap-4">
         <Initials kind="person" size="lg" text={initialsOf(name, profile.email)} />
         <div className="min-w-0">
           <p className="text-lg font-semibold wrap-anywhere">{shown}</p>

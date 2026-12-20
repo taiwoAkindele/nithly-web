@@ -1,4 +1,4 @@
-import { Outlet, replace, type RouteObject } from 'react-router';
+import { Outlet, replace, type LoaderFunctionArgs, type RouteObject } from 'react-router';
 import { MarketingLayout, PageError } from './layout';
 import { AccountSettingsLayout, WorkspaceSettingsLayout } from './settings-layout';
 
@@ -6,6 +6,11 @@ const identity = () => import('./identity');
 const organizations = () => import('./organizations');
 const accountSettings = () => import('./account-settings');
 const workspaceSettings = () => import('./workspace-settings');
+const websites = () => import('./websites');
+
+/** Team left workspace settings; keep its earlier address, and its view, working. */
+const teamMoved = ({ params, request }: LoaderFunctionArgs) =>
+  replace(`/organizations/${params.orgId ?? ''}/team${new URL(request.url).search}`);
 
 export const marketingRoutes: RouteObject[] = [
   {
@@ -102,8 +107,49 @@ export const marketingRoutes: RouteObject[] = [
                 path: 'organizations/:orgId',
                 ErrorBoundary: PageError,
                 lazy: async () => {
-                  const { WorkspaceHome, loadWorkspaceOverview } = await organizations();
-                  return { Component: WorkspaceHome, loader: loadWorkspaceOverview };
+                  const { WorkspaceHome, loadWorkspaceHome } = await organizations();
+                  return { Component: WorkspaceHome, loader: loadWorkspaceHome };
+                },
+              },
+              {
+                path: 'organizations/:orgId/websites',
+                ErrorBoundary: PageError,
+                lazy: async () => {
+                  const { WebsitesPage, loadWebsites, manageWebsites } = await websites();
+                  return { Component: WebsitesPage, loader: loadWebsites, action: manageWebsites };
+                },
+              },
+              {
+                path: 'organizations/:orgId/websites/:websiteId',
+                ErrorBoundary: PageError,
+                lazy: async () => {
+                  const { WebsitePage, loadWebsite, manageWebsite } = await websites();
+                  return { Component: WebsitePage, loader: loadWebsite, action: manageWebsite };
+                },
+              },
+              {
+                path: 'organizations/:orgId/team',
+                ErrorBoundary: PageError,
+                lazy: async () => {
+                  const { OrganizationPage, loadOrganization, manageTeam } = await import('./team');
+                  return {
+                    Component: OrganizationPage,
+                    loader: loadOrganization,
+                    action: manageTeam,
+                  };
+                },
+              },
+              {
+                path: 'account/profile',
+                ErrorBoundary: PageError,
+                lazy: async () => {
+                  const { AccountProfilePage, loadAccountProfile, saveAccountProfile } =
+                    await accountSettings();
+                  return {
+                    Component: AccountProfilePage,
+                    loader: loadAccountProfile,
+                    action: saveAccountProfile,
+                  };
                 },
               },
               {
@@ -129,18 +175,8 @@ export const marketingRoutes: RouteObject[] = [
                       };
                     },
                   },
-                  {
-                    path: 'team',
-                    lazy: async () => {
-                      const { OrganizationPage, loadOrganization, manageTeam } =
-                        await import('./team');
-                      return {
-                        Component: OrganizationPage,
-                        loader: loadOrganization,
-                        action: manageTeam,
-                      };
-                    },
-                  },
+                  // Team moved to /organizations/:orgId/team; earlier links still arrive.
+                  { path: 'team', loader: teamMoved },
                   {
                     path: 'roles',
                     lazy: async () => {
@@ -155,19 +191,9 @@ export const marketingRoutes: RouteObject[] = [
                 Component: AccountSettingsLayout,
                 ErrorBoundary: PageError,
                 children: [
-                  { index: true, loader: () => replace('/account/settings/profile') },
-                  {
-                    path: 'profile',
-                    lazy: async () => {
-                      const { AccountProfilePage, loadAccountProfile, saveAccountProfile } =
-                        await accountSettings();
-                      return {
-                        Component: AccountProfilePage,
-                        loader: loadAccountProfile,
-                        action: saveAccountProfile,
-                      };
-                    },
-                  },
+                  { index: true, loader: () => replace('/account/settings/security') },
+                  // Profile moved to /account/profile; earlier links still arrive.
+                  { path: 'profile', loader: () => replace('/account/profile') },
                   {
                     path: 'security',
                     lazy: async () => {

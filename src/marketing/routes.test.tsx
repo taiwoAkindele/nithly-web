@@ -2,13 +2,16 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { rolePermissions } from './contracts';
 import { marketingRoutes } from './routes';
 
 const organization = {
   id: '5ff15230-7d12-4e30-a244-65d89a40ade9',
   name: 'Riverbend Studio',
   role: 'owner',
+  permissions: [...rolePermissions.owner],
 };
+const asMember = { role: 'member', permissions: [...rolePermissions.member] };
 const session = {
   user: { id: '7332d68e-ff50-4182-99c9-cfe7111a07ae', email: 'owner@example.com' },
   expiresAt: '2099-01-01T00:00:00.000Z',
@@ -121,11 +124,11 @@ describe('marketing foundation', () => {
           return Response.json({ ok: true });
         case `/api/v1/invitations/${reference}/accept`:
         case `/api/v1/organizations/${organization.id}`:
-          return Response.json({ ...organization, role: 'member' });
+          return Response.json({ ...organization, ...asMember });
         case '/api/v1/session':
           return Response.json(session);
         case '/api/v1/organizations':
-          return Response.json([{ ...organization, role: 'member' }]);
+          return Response.json([{ ...organization, ...asMember }]);
         case `/api/v1/organizations/${organization.id}/members`:
           return Response.json([{ ...session.user, role: 'member' }]);
         case `/api/v1/organizations/${organization.id}/seats`:
@@ -147,7 +150,7 @@ describe('marketing foundation', () => {
     );
     expect(within(team).getByRole('link', { name: 'View team' })).toHaveAttribute(
       'href',
-      `/organizations/${organization.id}/settings/team`,
+      `/organizations/${organization.id}/team`,
     );
   });
 
@@ -165,11 +168,11 @@ describe('marketing foundation', () => {
           });
         case `/api/v1/invitations/${reference}/join`:
         case `/api/v1/organizations/${organization.id}`:
-          return Response.json({ ...organization, role: 'member' });
+          return Response.json({ ...organization, ...asMember });
         case '/api/v1/session':
           return Response.json(session);
         case '/api/v1/organizations':
-          return Response.json([{ ...organization, role: 'member' }]);
+          return Response.json([{ ...organization, ...asMember }]);
         case `/api/v1/organizations/${organization.id}/members`:
           return Response.json([{ ...session.user, role: 'member' }]);
         case `/api/v1/organizations/${organization.id}/seats`:
@@ -473,7 +476,7 @@ describe('marketing foundation', () => {
     expect(screen.getByRole('list', { name: 'Your workspaces' })).toHaveTextContent(other.name);
   });
 
-  it('switches workspaces, remembers the one opened, and keeps it in account settings', async () => {
+  it('switches workspaces, remembers the one opened, and keeps it in settings', async () => {
     const other = {
       ...organization,
       id: '4bf488c9-806e-493f-adee-b8eec3f32cd0',
@@ -506,18 +509,41 @@ describe('marketing foundation', () => {
     await user.click(screen.getByRole('menuitem', { name: new RegExp(other.name) }));
     expect(await screen.findByRole('heading', { name: other.name })).toBeVisible();
     expect(screen.getByRole('button', { name: /Switch workspace/ })).toHaveTextContent(other.name);
-    expect(screen.getByRole('link', { name: 'Workspace settings' })).toHaveAttribute(
-      'href',
-      `/organizations/${other.id}/settings`,
-    );
+    expect(screen.queryByRole('link', { name: /settings/i })).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Workspace seats' })).toHaveTextContent(
       /Available\s*3/,
     );
     await vi.waitFor(() => expect(account.opened.at(-1)).toBe(other.id));
 
     await user.click(screen.getByRole('button', { name: 'Account menu for owner@example.com' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Account settings' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Settings' }));
+    await screen.findByRole('heading', { name: 'General' });
+    const settingsTabs = screen.getByRole('navigation', { name: 'Settings' });
+    expect(within(settingsTabs).getByRole('link', { name: 'Workspace' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await user.click(within(settingsTabs).getByRole('link', { name: 'Account' }));
+    await screen.findByRole('heading', { name: 'Security' });
+    expect(
+      within(screen.getByRole('navigation', { name: 'Settings' })).getByRole('link', {
+        name: 'Workspace',
+      }),
+    ).toHaveAttribute('href', `/organizations/${other.id}/settings`);
+    expect(
+      within(screen.getByRole('navigation', { name: 'Account settings' })).getByRole('link', {
+        name: 'Security',
+      }),
+    ).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Team' })).toHaveAttribute(
+      'href',
+      `/organizations/${other.id}/team`,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Account menu for owner@example.com' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Profile' }));
     await screen.findByRole('heading', { name: 'Profile' });
+    expect(screen.queryByRole('navigation', { name: 'Settings' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Switch workspace/ })).toHaveTextContent(other.name);
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute(
       'href',
@@ -589,7 +615,9 @@ describe('marketing foundation', () => {
       'descending',
     );
     expect(reads.at(-1)?.searchParams.get('page')).toBe('1');
-    await user.selectOptions(screen.getByLabelText('Filter by role'), 'owner');
+    expect(screen.getByRole('combobox', { name: 'Filter by role' })).toHaveTextContent('All roles');
+    await user.click(screen.getByRole('combobox', { name: 'Filter by role' }));
+    await user.click(await screen.findByRole('option', { name: 'Owner' }));
     await screen.findByText('Page 1 of 1');
     await user.type(screen.getByRole('searchbox'), 'unlisted');
     await screen.findByText('No matching members');
@@ -606,6 +634,15 @@ describe('marketing foundation', () => {
       'aria-current',
       'page',
     );
+    cleanup();
+
+    // An earlier Team link, with its view, forwards to Team's own address and keeps the view.
+    open(`/organizations/${organization.id}/settings/team?tab=invitations`, fetch);
+    expect(await screen.findByRole('link', { name: 'Invitations' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByRole('link', { name: 'Team' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('opens the invite dialog straight from Home', async () => {
@@ -705,7 +742,7 @@ describe('marketing foundation', () => {
     );
     cleanup();
 
-    current.role = 'member';
+    Object.assign(current, asMember);
     open(`/organizations/${organization.id}/settings/general`, fetch);
     await screen.findByRole('heading', { name: 'General' });
     expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument();
@@ -716,9 +753,9 @@ describe('marketing foundation', () => {
     const fetch = withAccount(async (path) => {
       switch (path) {
         case '/api/v1/organizations':
-          return Response.json([{ ...organization, role: 'member' }]);
+          return Response.json([{ ...organization, ...asMember }]);
         case `/api/v1/organizations/${organization.id}`:
-          return Response.json({ ...organization, role: 'member' });
+          return Response.json({ ...organization, ...asMember });
         default:
           throw new Error(`Unexpected request ${String(path)}`);
       }
@@ -754,7 +791,8 @@ describe('marketing foundation', () => {
           throw new Error(`Unexpected request ${String(path)}`);
       }
     });
-    const user = open('/account/settings', fetch);
+    // The earlier address forwards to the standalone Profile page.
+    const user = open('/account/settings/profile', fetch);
     await screen.findByRole('heading', { name: 'Profile' });
     expect(screen.getByText('Verified on', { exact: false })).toBeVisible();
     expect(screen.queryByLabelText('First name')).not.toBeInTheDocument();
@@ -769,8 +807,8 @@ describe('marketing foundation', () => {
       await screen.findByRole('button', { name: 'Account menu for Ava Example' }),
     ).toBeVisible();
 
-    const settings = screen.getByRole('navigation', { name: 'Account settings' });
-    await user.click(within(settings).getByRole('link', { name: 'Security' }));
+    await user.click(screen.getByRole('button', { name: 'Account menu for Ava Example' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Settings' }));
     await screen.findByRole('heading', { name: 'Security' });
     expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Change password' }));

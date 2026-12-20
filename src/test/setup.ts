@@ -10,3 +10,11 @@ configure({ asyncUtilTimeout: 3000 });
 afterEach(() => {
   cleanup();
 });
+
+// jsdom lacks the pointer-capture and scrolling methods Radix Select calls while it opens.
+// Node-environment tests (no DOM) skip this.
+if (typeof Element !== 'undefined') {
+  Element.prototype.hasPointerCapture ??= () => false;
+  Element.prototype.releasePointerCapture ??= () => undefined;
+  Element.prototype.scrollIntoView ??= () => undefined;
+}

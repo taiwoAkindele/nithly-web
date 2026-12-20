@@ -16,6 +16,9 @@ import {
   organizations,
   seatUsage,
   session,
+  verificationCheck,
+  website,
+  websitePage,
   workspacePreference,
   type renameOrganization,
   type passwordSignIn,
@@ -31,6 +34,11 @@ import {
   type InvitationPageQuery,
   type MemberPageQuery,
   type changeAccountPassword,
+  type createWebsite,
+  type releaseDomain,
+  type renameWebsite,
+  type setWebsiteDomain,
+  type WebsitePageQuery,
 } from './contracts';
 
 export class ApiFailure extends Error {
@@ -38,6 +46,8 @@ export class ApiFailure extends Error {
     readonly status: number,
     message: string,
     readonly requestId?: string,
+    /** Messages for individual fields, where the server named them. */
+    readonly fields?: Record<string, string>,
   ) {
     super(message);
   }
@@ -80,7 +90,12 @@ const request = async <Schema extends z.ZodType>(
   if (!response.ok) {
     const parsed = apiError.safeParse(payload);
     if (parsed.success) {
-      throw new ApiFailure(response.status, parsed.data.message, parsed.data.requestId);
+      throw new ApiFailure(
+        response.status,
+        parsed.data.message,
+        parsed.data.requestId,
+        parsed.data.fields,
+      );
     }
     throw new ApiFailure(response.status, 'Nithly could not complete the request. Try again.');
   }
@@ -93,7 +108,7 @@ const request = async <Schema extends z.ZodType>(
   return parsed.data;
 };
 
-const directoryParams = (query: MemberPageQuery | InvitationPageQuery) =>
+const directoryParams = (query: MemberPageQuery | InvitationPageQuery | WebsitePageQuery) =>
   new URLSearchParams(
     Object.entries(query).flatMap(([key, value]) =>
       value === undefined ? [] : [[key, String(value)]],
@@ -159,6 +174,50 @@ export const marketingApi = {
     ),
   removeMember: (id: string, memberId: string, signal: AbortSignal) =>
     request(`/organizations/${id}/members/${memberId}`, acknowledged, signal, undefined, 'DELETE'),
+  websitesPage: (id: string, query: WebsitePageQuery, signal: AbortSignal) =>
+    request(`/organizations/${id}/websites?${directoryParams(query)}`, websitePage, signal),
+  createWebsite: (id: string, body: z.infer<typeof createWebsite>, signal: AbortSignal) =>
+    request(`/organizations/${id}/websites`, website, signal, body),
+  website: (id: string, websiteId: string, signal: AbortSignal) =>
+    request(`/organizations/${id}/websites/${websiteId}`, website, signal),
+  renameWebsite: (
+    id: string,
+    websiteId: string,
+    body: z.infer<typeof renameWebsite>,
+    signal: AbortSignal,
+  ) => request(`/organizations/${id}/websites/${websiteId}`, website, signal, body, 'PATCH'),
+  setWebsiteDomain: (
+    id: string,
+    websiteId: string,
+    body: z.infer<typeof setWebsiteDomain>,
+    signal: AbortSignal,
+  ) => request(`/organizations/${id}/websites/${websiteId}/domain`, website, signal, body, 'PUT'),
+  issueVerificationCode: (id: string, websiteId: string, signal: AbortSignal) =>
+    request(`/organizations/${id}/websites/${websiteId}/verification`, website, signal, {}),
+  checkVerification: (id: string, websiteId: string, signal: AbortSignal) =>
+    request(
+      `/organizations/${id}/websites/${websiteId}/verification/check`,
+      verificationCheck,
+      signal,
+      {},
+    ),
+  archiveWebsite: (id: string, websiteId: string, signal: AbortSignal) =>
+    request(`/organizations/${id}/websites/${websiteId}/archive`, website, signal, {}),
+  restoreWebsite: (id: string, websiteId: string, signal: AbortSignal) =>
+    request(`/organizations/${id}/websites/${websiteId}/restore`, website, signal, {}),
+  releaseDomain: (
+    id: string,
+    websiteId: string,
+    domainId: string,
+    body: z.infer<typeof releaseDomain>,
+    signal: AbortSignal,
+  ) =>
+    request(
+      `/organizations/${id}/websites/${websiteId}/domains/${domainId}/release`,
+      website,
+      signal,
+      body,
+    ),
   invitation: (id: string, signal: AbortSignal) =>
     request(`/invitations/${id}`, invitationPreview, signal),
   acceptInvitation: (id: string, signal: AbortSignal) =>
