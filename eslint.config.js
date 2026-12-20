@@ -13,17 +13,17 @@ export default tseslint.config(
     plugins: { 'react-hooks': reactHooks },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      // SEC §02: randomness only from Web Crypto.
+      // Use Web Crypto for security-sensitive randomness.
       'no-restricted-properties': [
         'error',
-        { object: 'Math', property: 'random', message: 'Use crypto.getRandomValues (SEC §02).' },
+        { object: 'Math', property: 'random', message: 'Use Web Crypto for randomness.' },
       ],
-      // SEC §06: no browser persistence of vault data.
+      // Keep dashboard session and customer data out of browser storage.
       'no-restricted-syntax': [
         'error',
         {
           selector: 'MemberExpression[object.name=/^(localStorage|sessionStorage|indexedDB)$/]',
-          message: 'No browser persistence of vault data (SEC §06).',
+          message: 'Do not persist dashboard data in browser storage.',
         },
       ],
       '@typescript-eslint/consistent-type-imports': 'error',
@@ -38,35 +38,17 @@ export default tseslint.config(
         'error',
         {
           selector: 'MemberExpression[object.name=/^(sessionStorage|indexedDB)$/]',
-          message: 'No browser persistence of vault data (SEC §06).',
+          message: 'Do not persist dashboard data in browser storage.',
         },
       ],
     },
   },
   {
-    // SAD §01: the crypto module stays independent of React and UI code.
-    files: ['src/crypto/**/*.ts'],
+    files: ['src/marketing/contracts.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
-        {
-          patterns: [
-            {
-              group: ['react', 'react-dom', 'react/*'],
-              message: 'Keep src/crypto framework-free.',
-            },
-            { group: ['../*', '!../crypto/*'], message: 'src/crypto must not import app code.' },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ['src/api/contracts/**/*.ts'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        { patterns: [{ group: ['react', 'react-dom', 'react/*', '../../crypto*'] }] },
+        { patterns: [{ group: ['react', 'react-dom', 'react/*', 'react-dom/*'] }] },
       ],
     },
   },

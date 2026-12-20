@@ -25,18 +25,20 @@ export const PageHeader = ({
 
   return (
     <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
-      <div className="flex flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-3">
           <h1
             ref={headingRef}
             tabIndex={-1}
-            className="text-3xl font-semibold tracking-tight outline-none"
+            className="text-3xl font-semibold tracking-tight wrap-anywhere outline-none"
           >
             {title}
           </h1>
           {badge}
         </div>
-        {description && <p className="max-w-2xl text-muted-foreground">{description}</p>}
+        {description && (
+          <p className="max-w-2xl wrap-anywhere text-muted-foreground">{description}</p>
+        )}
       </div>
       {action}
     </div>

@@ -9,8 +9,15 @@ import { cn } from '@/lib/utils';
  * Never put a secret value in a notification.
  */
 type ToastVariant = 'success' | 'info' | 'danger';
-type ToastInput = { title: string; description?: string; variant?: ToastVariant };
+type ToastInput = {
+  title: string;
+  description?: string;
+  variant?: ToastVariant;
+  retainOn?: 'locked' | 'signed-out';
+};
 type ToastItem = ToastInput & { id: number; open: boolean };
+/** Toasts never outlive the account they were shown for. */
+type ToastScope = { status: string; account?: string | undefined };
 
 const ToastContext = React.createContext<((toast: ToastInput) => void) | null>(null);
 
@@ -21,18 +28,60 @@ const iconColor = {
   danger: 'text-destructive',
 } as const;
 
-const ToastProvider = ({ children }: { children: React.ReactNode }) => {
-  const [toasts, setToasts] = React.useState<ToastItem[]>([]);
+const isError = (toast: ToastInput) => toast.variant === 'danger';
+
+/**
+ * At most one success or info notification is on screen: a newer one closes
+ * the earlier ones, which screen readers have already announced, so they never
+ * pile up over the page on a narrow screen. Errors are never closed by a newer
+ * notification; they stay until dismissed or timed out.
+ */
+export const supersede = (toasts: readonly ToastItem[], incoming: ToastInput): ToastItem[] => {
+  const next = toasts.map((toast) =>
+    isError(incoming) || isError(toast) ? toast : { ...toast, open: false },
+  );
+  // Keep the three latest closed ones for their exit animation, but never let them accumulate.
+  const closing = new Set(next.filter(({ open }) => !open).slice(-3));
+  return next.filter((toast) => toast.open || closing.has(toast));
+};
+
+const ToastProvider = ({ children, scope }: { children: React.ReactNode; scope?: ToastScope }) => {
+  const [state, setState] = React.useState<{ scope: ToastScope | undefined; toasts: ToastItem[] }>({
+    scope,
+    toasts: [],
+  });
+  if (state.scope !== scope) {
+    const toasts =
+      state.scope?.account === scope?.account
+        ? state.toasts.filter((toast) => toast.retainOn && toast.retainOn === scope?.status)
+        : [];
+    setState({ scope, toasts });
+  }
+  const toasts = state.scope === scope ? state.toasts : [];
   const nextId = React.useRef(0);
 
-  const notify = React.useCallback((toast: ToastInput) => {
-    const id = nextId.current++;
-    setToasts((all) => [...all.slice(-2), { ...toast, id, open: true }]);
-  }, []);
+  const notify = React.useCallback(
+    (toast: ToastInput) => {
+      const id = nextId.current++;
+      setState((current) =>
+        current.scope === scope
+          ? { scope, toasts: [...supersede(current.toasts, toast), { ...toast, id, open: true }] }
+          : current,
+      );
+    },
+    [scope],
+  );
 
   const close = (id: number) =>
-    setToasts((all) => all.map((toast) => (toast.id === id ? { ...toast, open: false } : toast)));
-  const remove = (id: number) => setToasts((all) => all.filter((toast) => toast.id !== id));
+    setState((current) => ({
+      ...current,
+      toasts: current.toasts.map((toast) => (toast.id === id ? { ...toast, open: false } : toast)),
+    }));
+  const remove = (id: number) =>
+    setState((current) => ({
+      ...current,
+      toasts: current.toasts.filter((toast) => toast.id !== id),
+    }));
 
   return (
     <ToastContext.Provider value={notify}>
@@ -70,7 +119,7 @@ const ToastProvider = ({ children }: { children: React.ReactNode }) => {
         })}
         <ToastPrimitive.Viewport
           label="Notifications ({hotkey})"
-          className="fixed inset-x-2 bottom-2 z-[100] flex flex-col gap-2 outline-none sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96"
+          className="fixed inset-x-2 bottom-2 z-[100] flex flex-col gap-2 outline-none sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96 [body:has([data-cover-toasts][data-state=open])_&]:z-40"
         />
       </ToastPrimitive.Provider>
     </ToastContext.Provider>

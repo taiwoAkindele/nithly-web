@@ -58,6 +58,8 @@ P0 = required for controlled personal-vault beta; P1 = commercial web expansion 
 
 Verify email → enroll passkey → choose master password → generate keys and recovery kit in browser → confirm recovery material → atomically save encrypted envelopes and initial vault. On return, authenticate with passkey, then unlock locally. A locked account can access only permitted account settings, not decrypted data. Never use email reset to recover encrypted vault contents.
 
+Every Nithly customer has an independent account. An invitee signs in to an existing account or completes standard account setup and returns to the invitation. Customers can accept trusted-person invitations and retrieve information explicitly shared with them, including authorized attachments, without a paid subscription.
+
 ### Daily credential workflow (P-03 to P-05)
 
 Choose a workspace and vault; add a single key/value or named group; optionally generate a password, add tags or notes; save encrypted data. Show a clear save state. List credentials in a compact, searchable view, with masked values. Reveal or copy one field without revealing the entire vault; re-mask when locked or leaving the view. Use keyboard-accessible controls, meaningful copy feedback and a single-step add flow where feasible.
@@ -69,6 +71,10 @@ Edits use the current revision and are rejected on stale updates. The UI offers 
 ### Recovery and data portability (P-06, P-07)
 
 A second passkey or single-use authentication recovery code can restore account authentication, but not unlock vaults. The separately held vault recovery key can restore decryption after authentication. The user creates a new master password, confirms successful unlock and replaces compromised recovery material. Export is encrypted by default; import is parsed locally and malformed or oversized input is rejected. Never use silent plaintext exports.
+
+### Trusted People and selective sharing (P1)
+
+Accepting an invitation establishes a connection. Either participant can explicitly designate the other as a trusted person using that connection. The account that makes a designation controls it. Access requires a separate explicit share, and each share authorizes only the selected information. Shared vault membership follows the team collaboration journey.
 
 ### Team collaboration (P1)
 

@@ -2,6 +2,8 @@
 
 This is the synthetic-data increment of the [frontend-first delivery plan](IMPLEMENTATION-PLAN.md#frontend-first-delivery). It adds metadata-only Documents and Assets, relationships to existing credentials, universal local search, and Life Overview at the existing `/overview` URL. The Home and record workflows run in the unlocked web shell. Demo edits last for the page load. Use fabricated information.
 
+This report records the Step 2 baseline. The [Step 3A report](STEP-3A-IMPLEMENTATION.md) describes the subsequent credential, search and move changes.
+
 ## Implementation decisions
 
 | Decision | Behavior |

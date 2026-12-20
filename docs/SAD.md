@@ -68,6 +68,10 @@ pnpm workspace: `apps/web`, `apps/api`, `packages/crypto-engine`, `packages/cont
 | `audit_events` / `outbox` | Event type, actor, resource ID, time, result, request ID; append-only application role; delivery state separately tracked. |
 | `sharing_keys` / `shared_secrets` | R2: verified public keys, wrapped private keys, per-recipient envelopes and expiry; no plaintext. |
 
+### Account ownership and selective sharing
+
+Each customer owns an independent account and private workspace, including customers who register through an invitation. An accepted connection links two account identities. Each trusted-person designation belongs to the account that creates it. Received information is a grant-scoped view of records that remain owned by the issuer. Shared vault membership has a separate authorization model. Authorization for invitation acceptance and received information is available across subscription tiers.
+
 ### Data lifecycle
 
 - Opaque UUIDs generated before encryption bind records to their context.
