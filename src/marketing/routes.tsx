@@ -1,8 +1,11 @@
 import { Outlet, replace, type RouteObject } from 'react-router';
 import { MarketingLayout, PageError } from './layout';
+import { AccountSettingsLayout, WorkspaceSettingsLayout } from './settings-layout';
 
 const identity = () => import('./identity');
 const organizations = () => import('./organizations');
+const accountSettings = () => import('./account-settings');
+const workspaceSettings = () => import('./workspace-settings');
 
 export const marketingRoutes: RouteObject[] = [
   {
@@ -17,7 +20,22 @@ export const marketingRoutes: RouteObject[] = [
         Component: Outlet,
         ErrorBoundary: PageError,
         children: [
-          { index: true, loader: () => replace('/organizations') },
+          {
+            index: true,
+            lazy: async () => ({ loader: (await organizations()).resolveEntry }),
+          },
+          {
+            path: 'onboarding/workspace',
+            lazy: async () => {
+              const { OnboardingPage, loadOnboarding, registerOrganization } =
+                await organizations();
+              return {
+                Component: OnboardingPage,
+                loader: loadOnboarding,
+                action: registerOrganization,
+              };
+            },
+          },
           {
             path: 'sign-in',
             lazy: async () => {
@@ -56,27 +74,123 @@ export const marketingRoutes: RouteObject[] = [
           },
           {
             path: 'sign-out',
-            loader: () => replace('/organizations'),
+            loader: () => replace('/'),
             lazy: async () => ({ action: (await identity()).signOut }),
           },
           {
-            path: 'organizations',
+            id: 'authenticated',
+            shouldRevalidate: ({ currentUrl, nextUrl, formMethod, defaultShouldRevalidate }) =>
+              !formMethod &&
+              currentUrl.pathname === nextUrl.pathname &&
+              currentUrl.search !== nextUrl.search
+                ? false
+                : defaultShouldRevalidate,
             lazy: async () => {
-              const { OrganizationsPage, loadOrganizations, registerOrganization } =
-                await organizations();
-              return {
-                Component: OrganizationsPage,
-                loader: loadOrganizations,
-                action: registerOrganization,
-              };
+              const { ApplicationShell, loadApplication } = await import('./application-shell');
+              return { Component: ApplicationShell, loader: loadApplication };
             },
-          },
-          {
-            path: 'organizations/:orgId',
-            lazy: async () => {
-              const { OrganizationPage, loadOrganization, manageTeam } = await organizations();
-              return { Component: OrganizationPage, loader: loadOrganization, action: manageTeam };
-            },
+            children: [
+              {
+                path: 'organizations',
+                ErrorBoundary: PageError,
+                lazy: async () => {
+                  const { OrganizationsPage, registerOrganization } = await organizations();
+                  return { Component: OrganizationsPage, action: registerOrganization };
+                },
+              },
+              {
+                path: 'organizations/:orgId',
+                ErrorBoundary: PageError,
+                lazy: async () => {
+                  const { WorkspaceHome, loadWorkspaceOverview } = await organizations();
+                  return { Component: WorkspaceHome, loader: loadWorkspaceOverview };
+                },
+              },
+              {
+                path: 'organizations/:orgId/settings',
+                Component: WorkspaceSettingsLayout,
+                ErrorBoundary: PageError,
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => ({
+                      loader: (await workspaceSettings()).openWorkspaceSettings,
+                    }),
+                  },
+                  {
+                    path: 'general',
+                    lazy: async () => {
+                      const { WorkspaceGeneralPage, renameWorkspace } = await workspaceSettings();
+                      const { loadWorkspaceOverview } = await organizations();
+                      return {
+                        Component: WorkspaceGeneralPage,
+                        loader: loadWorkspaceOverview,
+                        action: renameWorkspace,
+                      };
+                    },
+                  },
+                  {
+                    path: 'team',
+                    lazy: async () => {
+                      const { OrganizationPage, loadOrganization, manageTeam } =
+                        await import('./team');
+                      return {
+                        Component: OrganizationPage,
+                        loader: loadOrganization,
+                        action: manageTeam,
+                      };
+                    },
+                  },
+                  {
+                    path: 'roles',
+                    lazy: async () => {
+                      const { WorkspaceRolesPage, loadWorkspaceRoles } = await workspaceSettings();
+                      return { Component: WorkspaceRolesPage, loader: loadWorkspaceRoles };
+                    },
+                  },
+                ],
+              },
+              {
+                path: 'account/settings',
+                Component: AccountSettingsLayout,
+                ErrorBoundary: PageError,
+                children: [
+                  { index: true, loader: () => replace('/account/settings/profile') },
+                  {
+                    path: 'profile',
+                    lazy: async () => {
+                      const { AccountProfilePage, loadAccountProfile, saveAccountProfile } =
+                        await accountSettings();
+                      return {
+                        Component: AccountProfilePage,
+                        loader: loadAccountProfile,
+                        action: saveAccountProfile,
+                      };
+                    },
+                  },
+                  {
+                    path: 'security',
+                    lazy: async () => {
+                      const { AccountSecurityPage, loadAccountProfile, saveAccountPassword } =
+                        await accountSettings();
+                      return {
+                        Component: AccountSecurityPage,
+                        loader: loadAccountProfile,
+                        action: saveAccountPassword,
+                      };
+                    },
+                  },
+                  {
+                    path: 'preferences',
+                    lazy: async () => ({
+                      Component: (await accountSettings()).AccountPreferencesPage,
+                    }),
+                  },
+                  // Earlier links to the password page now open Security.
+                  { path: 'password', loader: () => replace('/account/settings/security') },
+                ],
+              },
+            ],
           },
           {
             path: 'invitations/:inviteId',
@@ -88,6 +202,14 @@ export const marketingRoutes: RouteObject[] = [
                 loader: loadInvitation,
                 action: acceptInvitation,
               };
+            },
+          },
+          {
+            path: 'invitations/:inviteId/respond',
+            lazy: async () => {
+              const { InvitationResponsePage, respondToInvitation } =
+                await import('./invitation-response');
+              return { Component: InvitationResponsePage, action: respondToInvitation };
             },
           },
           {

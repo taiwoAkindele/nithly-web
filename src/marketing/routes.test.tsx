@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -17,6 +17,38 @@ const session = {
 const seats = { limit: 5, occupied: 1, reserved: 0, available: 4 };
 const failure = (status: number, code: string, message: string) =>
   Response.json({ code, message, requestId: '3e5ac11c-cceb-4c0d-8f26-ec8905f2f17d' }, { status });
+
+const profile = {
+  id: session.user.id,
+  email: session.user.email,
+  firstName: '',
+  lastName: '',
+  emailVerifiedAt: session.expiresAt,
+  canChangePassword: true,
+};
+
+/**
+ * Adds the signed-in account's profile and workspace preference to a test's API. The
+ * preference starts empty and records every workspace the shell reports as opened.
+ */
+const withAccount = (
+  handle: typeof globalThis.fetch,
+  account: { preference: string | null; opened: string[] } = { preference: null, opened: [] },
+) =>
+  vi.fn<typeof globalThis.fetch>(async (path, options) => {
+    if (path === '/api/v1/account/profile' && options?.method !== 'PATCH') {
+      return Response.json(profile);
+    }
+    if (path === '/api/v1/account/workspace-preference') {
+      if (options?.method === 'PUT') {
+        const { organizationId } = JSON.parse(String(options.body)) as { organizationId: string };
+        account.opened.push(organizationId);
+        account.preference = organizationId;
+      }
+      return Response.json({ organizationId: account.preference });
+    }
+    return handle(path, options);
+  });
 
 const open = (path: string, fetch: typeof globalThis.fetch) => {
   vi.stubGlobal('fetch', fetch);
@@ -51,8 +83,8 @@ describe('marketing foundation', () => {
     );
   });
 
-  it('opens organization registration after a successful password sign-in', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async (path) => {
+  it('opens first-workspace onboarding after signing in to an account with no workspace', async () => {
+    const fetch = withAccount(async (path) => {
       switch (path) {
         case '/api/v1/auth/password/sign-in':
           return Response.json({ ok: true });
@@ -68,14 +100,17 @@ describe('marketing foundation', () => {
     await user.type(await screen.findByLabelText('Email address'), session.user.email);
     await user.type(screen.getByLabelText('Password'), 'synthetic strong password');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByRole('heading', { name: 'Organizations' })).toBeVisible();
-    expect(screen.getByRole('textbox', { name: 'Organization name' })).toBeVisible();
+    expect(
+      await screen.findByRole('heading', { name: 'Create your first workspace' }),
+    ).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Workspace name' })).toBeVisible();
+    expect(screen.queryByRole('navigation', { name: /navigation/ })).not.toBeInTheDocument();
   });
 
   it('returns from sign-in to the invitation link and opens the team after acceptance', async () => {
     const reference = '4bf488c9-806e-493f-adee-b8eec3f32cd0';
     let authenticated = false;
-    const fetch = vi.fn<typeof globalThis.fetch>(async (path) => {
+    const fetch = withAccount(async (path) => {
       switch (path) {
         case `/api/v1/invitations/${reference}`:
           return authenticated
@@ -89,6 +124,8 @@ describe('marketing foundation', () => {
           return Response.json({ ...organization, role: 'member' });
         case '/api/v1/session':
           return Response.json(session);
+        case '/api/v1/organizations':
+          return Response.json([{ ...organization, role: 'member' }]);
         case `/api/v1/organizations/${organization.id}/members`:
           return Response.json([{ ...session.user, role: 'member' }]);
         case `/api/v1/organizations/${organization.id}/seats`:
@@ -103,7 +140,88 @@ describe('marketing foundation', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
     await user.click(await screen.findByRole('button', { name: 'Accept invitation' }));
     expect(await screen.findByRole('heading', { name: organization.name })).toBeVisible();
-    expect(screen.getByText('2 of 5 seats occupied · 0 reserved · 3 available')).toBeVisible();
+    expect(screen.getByText(/You’re a member of this workspace/)).toBeVisible();
+    const team = screen.getByRole('region', { name: 'Team' });
+    expect(within(team).getByRole('region', { name: 'Workspace seats' })).toHaveTextContent(
+      /Available\s*3/,
+    );
+    expect(within(team).getByRole('link', { name: 'View team' })).toHaveAttribute(
+      'href',
+      `/organizations/${organization.id}/settings/team`,
+    );
+  });
+
+  it('shows invitation choices before giving a new member a password form', async () => {
+    const reference = '4bf488c9-806e-493f-adee-b8eec3f32cd0';
+    const token = 'a'.repeat(43);
+    const password = 'synthetic strong password';
+    const fetch = withAccount(async (path) => {
+      switch (path) {
+        case `/api/v1/invitations/${reference}/preview`:
+          return Response.json({
+            organizationName: organization.name,
+            expiresAt: session.expiresAt,
+            passwordMode: 'new',
+          });
+        case `/api/v1/invitations/${reference}/join`:
+        case `/api/v1/organizations/${organization.id}`:
+          return Response.json({ ...organization, role: 'member' });
+        case '/api/v1/session':
+          return Response.json(session);
+        case '/api/v1/organizations':
+          return Response.json([{ ...organization, role: 'member' }]);
+        case `/api/v1/organizations/${organization.id}/members`:
+          return Response.json([{ ...session.user, role: 'member' }]);
+        case `/api/v1/organizations/${organization.id}/seats`:
+          return Response.json(seats);
+        default:
+          throw new Error(`Unexpected request ${String(path)}`);
+      }
+    });
+    const user = open(`/invitations/${reference}/respond#token=${token}`, fetch);
+    const accept = await screen.findByRole('button', { name: 'Accept invitation' });
+    expect(screen.getByRole('button', { name: 'Reject invitation' })).toBeVisible();
+    expect(screen.queryByLabelText('New password')).not.toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await user.click(accept);
+    await user.type(screen.getByLabelText('New password'), password);
+    await user.type(screen.getByLabelText('Confirm password'), password);
+    await user.click(screen.getByRole('button', { name: 'Join workspace' }));
+    expect(await screen.findByRole('heading', { name: organization.name })).toBeVisible();
+    const join = fetch.mock.calls.find(
+      ([path]) => path === `/api/v1/invitations/${reference}/join`,
+    );
+    expect(JSON.parse(String(join?.[1]?.body))).toEqual({ token, mode: 'new', password });
+  });
+
+  it('shows the current password field for an existing account and allows rejecting instead', async () => {
+    const reference = '4bf488c9-806e-493f-adee-b8eec3f32cd0';
+    const token = 'a'.repeat(43);
+    const fetch = vi.fn<typeof globalThis.fetch>(async (path) => {
+      switch (path) {
+        case `/api/v1/invitations/${reference}/preview`:
+          return Response.json({
+            organizationName: organization.name,
+            expiresAt: session.expiresAt,
+            passwordMode: 'existing',
+          });
+        case `/api/v1/invitations/${reference}/reject`:
+          return Response.json({ ok: true });
+        default:
+          throw new Error(`Unexpected request ${String(path)}`);
+      }
+    });
+    const user = open(`/invitations/${reference}/respond#token=${token}`, fetch);
+    await user.click(await screen.findByRole('button', { name: 'Accept invitation' }));
+    expect(screen.getByLabelText('Current password')).toBeVisible();
+    expect(screen.queryByLabelText('Confirm password')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back to invitation' }));
+    await user.click(screen.getByRole('button', { name: 'Reject invitation' }));
+    expect(await screen.findByRole('heading', { name: 'Invitation rejected' })).toBeVisible();
+    expect(fetch).toHaveBeenCalledWith(
+      `/api/v1/invitations/${reference}/reject`,
+      expect.objectContaining({ body: JSON.stringify({ token }) }),
+    );
   });
 
   it('replaces the sign-up form with email instructions while preserving invitation context', async () => {
@@ -260,12 +378,18 @@ describe('marketing foundation', () => {
     );
   });
 
-  it('retries registration with the same operation id, opens the team, and signs out', async () => {
+  it('creates a workspace from the list in a dialog, retries with the same operation id, and signs out', async () => {
     const submissions: unknown[] = [];
-    const fetch = vi.fn<typeof globalThis.fetch>(async (path, options) => {
+    const fetch = withAccount(async (path, options) => {
+      if (String(path).startsWith(`/api/v1/organizations/${organization.id}/members/page?`)) {
+        return Response.json({
+          items: [{ ...session.user, role: 'owner', name: null, joinedAt: null }],
+          page: 1,
+          pageSize: 20,
+          total: 1,
+        });
+      }
       switch (path) {
-        case '/api/v1/session':
-          return Response.json(session);
         case '/api/v1/organizations':
           if (options?.method === 'POST' && typeof options.body === 'string') {
             submissions.push(JSON.parse(options.body));
@@ -274,15 +398,11 @@ describe('marketing foundation', () => {
             }
             return Response.json(organization, { status: 201 });
           }
-          return Response.json([]);
+          return Response.json(submissions.length > 1 ? [organization] : []);
         case `/api/v1/organizations/${organization.id}`:
           return Response.json(organization);
-        case `/api/v1/organizations/${organization.id}/members`:
-          return Response.json([{ ...session.user, role: 'owner' }]);
         case `/api/v1/organizations/${organization.id}/seats`:
           return Response.json(seats);
-        case `/api/v1/organizations/${organization.id}/invitations`:
-          return Response.json([]);
         case '/api/v1/session/logout':
           return Response.json({ ok: true });
         default:
@@ -291,19 +411,27 @@ describe('marketing foundation', () => {
     });
     const user = open('/organizations', fetch);
 
+    await screen.findByRole('heading', { name: 'Workspaces' });
+    expect(screen.queryByRole('textbox', { name: 'Workspace name' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'New workspace' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New workspace' });
     await user.type(
-      await screen.findByRole('textbox', { name: 'Organization name' }),
+      within(dialog).getByRole('textbox', { name: 'Workspace name' }),
       organization.name,
     );
-    const register = screen.getByRole('button', { name: 'Register organization' });
+    const register = within(dialog).getByRole('button', { name: 'Create workspace' });
     await user.click(register);
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       'Try again after the server reconnects.',
     );
     await user.click(register);
 
     expect(await screen.findByRole('heading', { name: organization.name })).toBeVisible();
-    expect(screen.getByRole('region', { name: 'Team members' })).toHaveTextContent(
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Invite your team' })).toBeVisible();
+    await user.click(screen.getByRole('link', { name: 'Manage team' }));
+    await screen.findByRole('heading', { level: 1, name: 'Team' });
+    expect(await screen.findByRole('table', { name: 'Members' })).toHaveTextContent(
       'owner@example.com',
     );
     expect(submissions).toHaveLength(2);
@@ -312,8 +440,396 @@ describe('marketing foundation', () => {
     );
     expect(submissions[1]).toEqual(submissions[0]);
 
-    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    await user.click(screen.getByRole('button', { name: 'Account menu for owner@example.com' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
     expect(await screen.findByRole('heading', { name: 'Sign in to Nithly' })).toBeVisible();
+  });
+
+  it('opens the last workspace on entry, or the list when there are several and none was saved', async () => {
+    const other = {
+      ...organization,
+      id: '4bf488c9-806e-493f-adee-b8eec3f32cd0',
+      name: 'Other workspace',
+    };
+    const api = (async (path) => {
+      switch (path) {
+        case '/api/v1/organizations':
+          return Response.json([organization, other]);
+        case `/api/v1/organizations/${other.id}`:
+          return Response.json(other);
+        case `/api/v1/organizations/${other.id}/seats`:
+          return Response.json(seats);
+        default:
+          throw new Error(`Unexpected request ${String(path)}`);
+      }
+    }) satisfies typeof globalThis.fetch;
+
+    open('/', withAccount(api, { preference: other.id, opened: [] }));
+    expect(await screen.findByRole('heading', { name: other.name })).toBeVisible();
+    cleanup();
+
+    open('/', withAccount(api));
+    expect(await screen.findByRole('heading', { name: 'Workspaces' })).toBeVisible();
+    expect(screen.getByRole('list', { name: 'Your workspaces' })).toHaveTextContent(other.name);
+  });
+
+  it('switches workspaces, remembers the one opened, and keeps it in account settings', async () => {
+    const other = {
+      ...organization,
+      id: '4bf488c9-806e-493f-adee-b8eec3f32cd0',
+      name: 'Other workspace',
+    };
+    const account = { preference: null, opened: [] as string[] };
+    const fetch = withAccount(async (path) => {
+      switch (path) {
+        case '/api/v1/organizations':
+          return Response.json([organization, other]);
+        case `/api/v1/organizations/${organization.id}`:
+          return Response.json(organization);
+        case `/api/v1/organizations/${other.id}`:
+          return Response.json(other);
+        case `/api/v1/organizations/${organization.id}/seats`:
+          return Response.json(seats);
+        case `/api/v1/organizations/${other.id}/seats`:
+          return Response.json({ ...seats, occupied: 2, available: 3 });
+        default:
+          throw new Error(`Unexpected request ${String(path)}`);
+      }
+    }, account);
+    const user = open(`/organizations/${organization.id}`, fetch);
+    const switcher = await screen.findByRole('button', { name: /Switch workspace/ });
+    expect(switcher).toHaveTextContent(organization.name);
+    expect(screen.queryByRole('link', { name: 'Workspaces' })).not.toBeInTheDocument();
+    await user.click(switcher);
+    expect(await screen.findByRole('menuitem', { name: 'New workspace' })).toBeVisible();
+    expect(screen.getByRole('menuitem', { name: 'All workspaces' })).toBeVisible();
+    await user.click(screen.getByRole('menuitem', { name: new RegExp(other.name) }));
+    expect(await screen.findByRole('heading', { name: other.name })).toBeVisible();
+    expect(screen.getByRole('button', { name: /Switch workspace/ })).toHaveTextContent(other.name);
+    expect(screen.getByRole('link', { name: 'Workspace settings' })).toHaveAttribute(
+      'href',
+      `/organizations/${other.id}/settings`,
+    );
+    expect(screen.getByRole('region', { name: 'Workspace seats' })).toHaveTextContent(
+      /Available\s*3/,
+    );
+    await vi.waitFor(() => expect(account.opened.at(-1)).toBe(other.id));
+
+    await user.click(screen.getByRole('button', { name: 'Account menu for owner@example.com' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Account settings' }));
+    await screen.findByRole('heading', { name: 'Profile' });
+    expect(screen.getByRole('button', { name: /Switch workspace/ })).toHaveTextContent(other.name);
+    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute(
+      'href',
+      `/organizations/${other.id}`,
+    );
+  });
+
+  it('requests the active directory page, retries server failures, and keeps search and filters on the server', async () => {
+    const base = `/api/v1/organizations/${organization.id}`;
+    const reads: URL[] = [];
+    let unavailable = true;
+    const fetch = withAccount(async (path) => {
+      const url = new URL(String(path), 'http://localhost');
+      if (url.pathname === `${base}/members/page`) {
+        reads.push(url);
+        if (unavailable) {
+          unavailable = false;
+          return failure(503, 'unavailable', 'The team directory is temporarily unavailable.');
+        }
+        const q = url.searchParams.get('q');
+        const page = Number(url.searchParams.get('page'));
+        if (q) return Response.json({ items: [], page: 1, pageSize: 20, total: 0 });
+        return Response.json({
+          items: [
+            {
+              ...session.user,
+              name: page === 2 ? 'Page Two Owner' : 'Workspace Owner',
+              role: 'owner',
+              joinedAt: null,
+            },
+          ],
+          page,
+          pageSize: 20,
+          total: url.searchParams.get('role') ? 1 : 500,
+        });
+      }
+      if (url.pathname === `${base}/invitations/page`) {
+        reads.push(url);
+        return Response.json({ items: [], page: 1, pageSize: 20, total: 0 });
+      }
+
+      switch (url.pathname) {
+        case '/api/v1/organizations':
+          return Response.json([organization]);
+        case base:
+          return Response.json(organization);
+        case `${base}/seats`:
+          return Response.json(seats);
+        default:
+          throw new Error(`Unexpected request ${url.pathname}`);
+      }
+    });
+    const user = open(`/organizations/${organization.id}/settings/team`, fetch);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The team directory is temporarily unavailable.',
+    );
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByText('Page 1 of 25');
+    expect(reads.every(({ pathname }) => pathname === `${base}/members/page`)).toBe(true);
+    screen.getByRole('button', { name: 'Next page' }).focus();
+    await user.keyboard('{Enter}');
+    await screen.findByRole('rowheader', { name: 'Page Two Owner' });
+    expect(reads.at(-1)?.searchParams.get('page')).toBe('2');
+    screen.getByRole('button', { name: 'Name' }).focus();
+    await user.keyboard('{Enter}');
+    await screen.findByRole('rowheader', { name: 'Workspace Owner' });
+    expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute(
+      'aria-sort',
+      'descending',
+    );
+    expect(reads.at(-1)?.searchParams.get('page')).toBe('1');
+    await user.selectOptions(screen.getByLabelText('Filter by role'), 'owner');
+    await screen.findByText('Page 1 of 1');
+    await user.type(screen.getByRole('searchbox'), 'unlisted');
+    await screen.findByText('No matching members');
+    expect(reads.at(-1)?.searchParams.get('q')).toBe('unlisted');
+    expect(reads.at(-1)?.searchParams.get('role')).toBe('owner');
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await screen.findByText('Page 1 of 25');
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+    await user.click(screen.getByRole('link', { name: 'Invitations' }));
+    await screen.findByText('No pending invitations');
+    expect(reads.at(-1)?.pathname).toBe(`${base}/invitations/page`);
+    expect(reads.at(-1)?.searchParams.get('status')).toBe('pending');
+    expect(screen.getByRole('link', { name: 'Invitations' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
+  it('opens the invite dialog straight from Home', async () => {
+    const base = `/api/v1/organizations/${organization.id}`;
+    const fetch = withAccount(async (path) => {
+      const url = new URL(String(path), 'http://localhost');
+      if (url.pathname === `${base}/members/page`) {
+        return Response.json({ items: [], page: 1, pageSize: 20, total: 0 });
+      }
+      switch (url.pathname) {
+        case '/api/v1/organizations':
+          return Response.json([organization]);
+        case base:
+          return Response.json(organization);
+        case `${base}/seats`:
+          return Response.json(seats);
+        default:
+          throw new Error(`Unexpected request ${url.pathname}`);
+      }
+    });
+    const user = open(`/organizations/${organization.id}`, fetch);
+    await user.click(await screen.findByRole('link', { name: 'Invite member' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Invite member' });
+    expect(within(dialog).getByLabelText('Email address')).toHaveFocus();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Team' })).toBeVisible();
+  });
+
+  it('opens General from workspace settings and sends older Team links to Team', async () => {
+    const base = `/api/v1/organizations/${organization.id}`;
+    const fetch = withAccount(async (path) => {
+      const url = new URL(String(path), 'http://localhost');
+      switch (url.pathname) {
+        case '/api/v1/organizations':
+          return Response.json([organization]);
+        case base:
+          return Response.json(organization);
+        case `${base}/seats`:
+          return Response.json(seats);
+        case `${base}/invitations/page`:
+          return Response.json({ items: [], page: 1, pageSize: 20, total: 0 });
+        default:
+          throw new Error(`Unexpected request ${url.pathname}`);
+      }
+    });
+    open(`/organizations/${organization.id}/settings`, fetch);
+    expect(await screen.findByRole('heading', { name: 'General' })).toBeVisible();
+    cleanup();
+
+    open(`/organizations/${organization.id}/settings?tab=invitations`, fetch);
+    expect(await screen.findByText('No pending invitations')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Invitations' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
+  it('lets owners rename a workspace from General and shows members the name read-only', async () => {
+    const base = `/api/v1/organizations/${organization.id}`;
+    const current = { ...organization };
+    const fetch = withAccount(async (path, options) => {
+      switch (path) {
+        case '/api/v1/organizations':
+          return Response.json([current]);
+        case base:
+          if (options?.method === 'PATCH') {
+            Object.assign(current, JSON.parse(String(options.body)));
+          }
+          return Response.json(current);
+        case `${base}/seats`:
+          return Response.json(seats);
+        default:
+          throw new Error(`Unexpected request ${String(path)}`);
+      }
+    });
+    const user = open(`/organizations/${organization.id}/settings/general`, fetch);
+    await screen.findByRole('heading', { name: 'General' });
+    await user.click(screen.getByRole('button', { name: 'Rename' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rename workspace' });
+    const field = within(dialog).getByRole('textbox', { name: 'Workspace name' });
+    await user.clear(field);
+    await user.type(field, 'Riverbend Studio Lagos');
+    await user.click(within(dialog).getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByText('Workspace renamed.')).toBeVisible();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith(
+      base,
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({ name: 'Riverbend Studio Lagos' }),
+      }),
+    );
+    expect(await screen.findByRole('button', { name: /Switch workspace/ })).toHaveTextContent(
+      'Riverbend Studio Lagos',
+    );
+    cleanup();
+
+    current.role = 'member';
+    open(`/organizations/${organization.id}/settings/general`, fetch);
+    await screen.findByRole('heading', { name: 'General' });
+    expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument();
+    expect(screen.getByText('Owners rename this workspace and manage its team.')).toBeVisible();
+  });
+
+  it('explains roles with the permissions the server enforces', async () => {
+    const fetch = withAccount(async (path) => {
+      switch (path) {
+        case '/api/v1/organizations':
+          return Response.json([{ ...organization, role: 'member' }]);
+        case `/api/v1/organizations/${organization.id}`:
+          return Response.json({ ...organization, role: 'member' });
+        default:
+          throw new Error(`Unexpected request ${String(path)}`);
+      }
+    });
+    open(`/organizations/${organization.id}/settings/roles`, fetch);
+    await screen.findByRole('heading', { name: 'Roles and permissions' });
+    expect(screen.getByText(/Your role here is Member/)).toBeVisible();
+    const removeRow = screen.getByRole('row', { name: /Remove members/ });
+    expect(
+      within(removeRow)
+        .getAllByText(/allowed/i)
+        .map((cell) => cell.textContent),
+    ).toEqual(['Allowed', 'Not allowed']);
+  });
+
+  it('edits the name in place and changes the password in a dialog without leaving errors behind', async () => {
+    const account = { ...profile };
+    let passwordAttempts = 0;
+    const fetch = withAccount(async (path, options) => {
+      switch (path) {
+        case '/api/v1/organizations':
+          return Response.json([organization]);
+        case '/api/v1/account/profile':
+          Object.assign(account, JSON.parse(String(options?.body)));
+          Object.assign(profile, account);
+          return Response.json(account);
+        case '/api/v1/account/password':
+          passwordAttempts += 1;
+          return passwordAttempts === 1
+            ? failure(422, 'validation_failed', 'The current password is incorrect.')
+            : Response.json({ ok: true });
+        default:
+          throw new Error(`Unexpected request ${String(path)}`);
+      }
+    });
+    const user = open('/account/settings', fetch);
+    await screen.findByRole('heading', { name: 'Profile' });
+    expect(screen.getByText('Verified on', { exact: false })).toBeVisible();
+    expect(screen.queryByLabelText('First name')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add name' }));
+    await user.type(screen.getByLabelText('First name'), 'Ava');
+    await user.type(screen.getByLabelText('Last name'), 'Example');
+    await user.click(screen.getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByText('Name saved.')).toBeVisible();
+    expect(screen.queryByLabelText('First name')).not.toBeInTheDocument();
+    expect(account).toMatchObject({ firstName: 'Ava', lastName: 'Example' });
+    expect(
+      await screen.findByRole('button', { name: 'Account menu for Ava Example' }),
+    ).toBeVisible();
+
+    const settings = screen.getByRole('navigation', { name: 'Account settings' });
+    await user.click(within(settings).getByRole('link', { name: 'Security' }));
+    await screen.findByRole('heading', { name: 'Security' });
+    expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Change password' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change password' });
+    const nextPassword = 'synthetic replacement password';
+    await user.type(within(dialog).getByLabelText('Current password'), 'synthetic wrong password');
+    await user.type(within(dialog).getByLabelText('New password'), nextPassword);
+    await user.type(within(dialog).getByLabelText('Confirm password'), nextPassword);
+    await user.click(within(dialog).getByRole('button', { name: 'Change password' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'The current password is incorrect.',
+    );
+    const current = within(dialog).getByLabelText('Current password');
+    await user.clear(current);
+    await user.type(current, 'synthetic current password');
+    await user.click(within(dialog).getByRole('button', { name: 'Change password' }));
+    expect(await screen.findByText('Password changed.')).toBeVisible();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('The current password is incorrect.')).not.toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/v1/account/password',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          currentPassword: 'synthetic current password',
+          newPassword: nextPassword,
+        }),
+      }),
+    );
+    Object.assign(profile, { firstName: '', lastName: '' });
+  });
+
+  it('sends the earlier password page to Security', async () => {
+    const fetch = withAccount(async (path) => {
+      if (path === '/api/v1/organizations') return Response.json([organization]);
+      throw new Error(`Unexpected request ${String(path)}`);
+    });
+    open('/account/settings/password', fetch);
+    expect(await screen.findByRole('heading', { name: 'Security' })).toBeVisible();
+  });
+
+  it('keeps the navigation around an unavailable workspace so the user can recover', async () => {
+    const missing = '0b6f5d1e-3c41-4f8e-9a57-2f0c8d4b6a13';
+    const fetch = withAccount(async (path) => {
+      switch (path) {
+        case '/api/v1/organizations':
+          return Response.json([organization]);
+        case `/api/v1/organizations/${missing}`:
+        case `/api/v1/organizations/${missing}/seats`:
+          return failure(404, 'not_found', 'Organization not found.');
+        default:
+          throw new Error(`Unexpected request ${String(path)}`);
+      }
+    });
+    open(`/organizations/${missing}`, fetch);
+
+    expect(await screen.findByRole('heading', { name: 'Page unavailable' })).toBeVisible();
+    expect(screen.getByRole('button', { name: /^Account menu for/ })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Go to my workspace' })).toHaveAttribute('href', '/');
   });
 
   it('shows an unavailable page for a legacy URL without invoking the backend', async () => {

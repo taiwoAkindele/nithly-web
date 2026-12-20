@@ -1,6 +1,7 @@
 import { redirect } from 'react-router';
 import type { z } from 'zod';
 import {
+  accountProfile,
   acknowledged,
   apiBase,
   apiError,
@@ -8,12 +9,15 @@ import {
   completedRegistration,
   createdInvitation,
   invitationPreview,
-  invitations,
-  members,
+  invitationPage,
+  invitationResponsePreview,
+  memberPage,
   organization,
   organizations,
   seatUsage,
   session,
+  workspacePreference,
+  type renameOrganization,
   type passwordSignIn,
   type requestPasswordReset,
   type confirmPasswordReset,
@@ -21,6 +25,12 @@ import {
   type requestRegistrationLink,
   type createOrganization,
   type inviteMember,
+  type invitationProof,
+  type joinInvitedOrganization,
+  type updateAccountProfile,
+  type InvitationPageQuery,
+  type MemberPageQuery,
+  type changeAccountPassword,
 } from './contracts';
 
 export class ApiFailure extends Error {
@@ -83,6 +93,13 @@ const request = async <Schema extends z.ZodType>(
   return parsed.data;
 };
 
+const directoryParams = (query: MemberPageQuery | InvitationPageQuery) =>
+  new URLSearchParams(
+    Object.entries(query).flatMap(([key, value]) =>
+      value === undefined ? [] : [[key, String(value)]],
+    ),
+  ).toString();
+
 export const marketingApi = {
   signIn: (body: z.infer<typeof passwordSignIn>, signal: AbortSignal) =>
     request('/auth/password/sign-in', acknowledged, signal, body),
@@ -95,20 +112,43 @@ export const marketingApi = {
   confirmPasswordReset: (body: z.infer<typeof confirmPasswordReset>, signal: AbortSignal) =>
     request('/auth/password/reset/confirm', completedPasswordReset, signal, body),
   session: (signal: AbortSignal) => request('/session', session, signal),
+  accountProfile: (signal: AbortSignal) => request('/account/profile', accountProfile, signal),
+  updateAccountProfile: (body: z.infer<typeof updateAccountProfile>, signal: AbortSignal) =>
+    request('/account/profile', accountProfile, signal, body, 'PATCH'),
+  changeAccountPassword: (body: z.infer<typeof changeAccountPassword>, signal: AbortSignal) =>
+    request('/account/password', acknowledged, signal, body),
   signOut: (signal: AbortSignal) => request('/session/logout', acknowledged, signal, {}),
   listOrganizations: (signal: AbortSignal) => request('/organizations', organizations, signal),
   createOrganization: (body: z.infer<typeof createOrganization>, signal: AbortSignal) =>
     request('/organizations', organization, signal, body),
   organization: (id: string, signal: AbortSignal) =>
     request(`/organizations/${id}`, organization, signal),
-  members: (id: string, signal: AbortSignal) =>
-    request(`/organizations/${id}/members`, members, signal),
+  renameOrganization: (id: string, body: z.infer<typeof renameOrganization>, signal: AbortSignal) =>
+    request(`/organizations/${id}`, organization, signal, body, 'PATCH'),
+  workspacePreference: (signal: AbortSignal) =>
+    request('/account/workspace-preference', workspacePreference, signal),
+  setWorkspacePreference: (organizationId: string, signal: AbortSignal) =>
+    request(
+      '/account/workspace-preference',
+      workspacePreference,
+      signal,
+      { organizationId },
+      'PUT',
+    ),
+  membersPage: (id: string, query: MemberPageQuery, signal: AbortSignal) =>
+    request(`/organizations/${id}/members/page?${directoryParams(query)}`, memberPage, signal),
   seats: (id: string, signal: AbortSignal) =>
     request(`/organizations/${id}/seats`, seatUsage, signal),
-  invitations: (id: string, signal: AbortSignal) =>
-    request(`/organizations/${id}/invitations`, invitations, signal),
+  invitationsPage: (id: string, query: InvitationPageQuery, signal: AbortSignal) =>
+    request(
+      `/organizations/${id}/invitations/page?${directoryParams(query)}`,
+      invitationPage,
+      signal,
+    ),
   invite: (id: string, body: z.infer<typeof inviteMember>, signal: AbortSignal) =>
     request(`/organizations/${id}/invitations`, createdInvitation, signal, body),
+  resendInvitation: (id: string, inviteId: string, signal: AbortSignal) =>
+    request(`/organizations/${id}/invitations/${inviteId}/resend`, createdInvitation, signal, {}),
   cancelInvitation: (id: string, inviteId: string, signal: AbortSignal) =>
     request(
       `/organizations/${id}/invitations/${inviteId}`,
@@ -123,6 +163,18 @@ export const marketingApi = {
     request(`/invitations/${id}`, invitationPreview, signal),
   acceptInvitation: (id: string, signal: AbortSignal) =>
     request(`/invitations/${id}/accept`, organization, signal, {}),
+  previewInvitationResponse: (
+    id: string,
+    body: z.infer<typeof invitationProof>,
+    signal: AbortSignal,
+  ) => request(`/invitations/${id}/preview`, invitationResponsePreview, signal, body),
+  rejectInvitation: (id: string, body: z.infer<typeof invitationProof>, signal: AbortSignal) =>
+    request(`/invitations/${id}/reject`, acknowledged, signal, body),
+  joinInvitedOrganization: (
+    id: string,
+    body: z.infer<typeof joinInvitedOrganization>,
+    signal: AbortSignal,
+  ) => request(`/invitations/${id}/join`, organization, signal, body),
 };
 
 export const requireAuthentication = async <T>(operation: Promise<T>): Promise<T> => {
