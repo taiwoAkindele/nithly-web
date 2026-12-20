@@ -1,13 +1,8 @@
 import { createBrowserRouter, RouterProvider } from 'react-router';
-import { AppProviders } from '@/app-providers';
-import { routes } from '@/routes';
+import { marketingRoutes } from '@/marketing/routes';
 
-const router = createBrowserRouter(routes);
+const router = createBrowserRouter(marketingRoutes);
 
 export const App = () => {
-  return (
-    <AppProviders>
-      <RouterProvider router={router} />
-    </AppProviders>
-  );
+  return <RouterProvider router={router} />;
 };
