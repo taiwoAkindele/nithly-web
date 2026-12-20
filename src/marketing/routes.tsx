@@ -28,15 +28,30 @@ export const marketingRoutes: RouteObject[] = [
           {
             path: 'sign-up',
             lazy: async () => {
-              const { SignUpPage, registerPassword } = await import('./password-code');
-              return { Component: SignUpPage, action: registerPassword };
+              const { SignUpPage, requestSignUp } = await import('./sign-up');
+              return { Component: SignUpPage, action: requestSignUp };
+            },
+          },
+          {
+            path: 'sign-up/complete',
+            lazy: async () => {
+              const { CompleteSignUpPage, finishSignUp } = await import('./sign-up');
+              return { Component: CompleteSignUpPage, action: finishSignUp };
             },
           },
           {
             path: 'forgot-password',
             lazy: async () => {
-              const { ForgotPasswordPage, resetPassword } = await import('./password-code');
-              return { Component: ForgotPasswordPage, action: resetPassword };
+              const { ForgotPasswordPage, requestResetLink } = await import('./password-reset');
+              return { Component: ForgotPasswordPage, action: requestResetLink };
+            },
+          },
+          {
+            path: 'forgot-password/complete',
+            lazy: async () => {
+              const { CompletePasswordResetPage, confirmResetLink } =
+                await import('./password-reset');
+              return { Component: CompletePasswordResetPage, action: confirmResetLink };
             },
           },
           {

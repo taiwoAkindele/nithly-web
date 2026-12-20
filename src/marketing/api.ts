@@ -4,6 +4,8 @@ import {
   acknowledged,
   apiBase,
   apiError,
+  completedPasswordReset,
+  completedRegistration,
   createdInvitation,
   invitationPreview,
   invitations,
@@ -13,8 +15,10 @@ import {
   seatUsage,
   session,
   type passwordSignIn,
-  type requestPasswordCode,
-  type confirmPasswordCode,
+  type requestPasswordReset,
+  type confirmPasswordReset,
+  type confirmRegistrationLink,
+  type requestRegistrationLink,
   type createOrganization,
   type inviteMember,
 } from './contracts';
@@ -82,16 +86,14 @@ const request = async <Schema extends z.ZodType>(
 export const marketingApi = {
   signIn: (body: z.infer<typeof passwordSignIn>, signal: AbortSignal) =>
     request('/auth/password/sign-in', acknowledged, signal, body),
-  requestPasswordCode: (
-    purpose: 'registration' | 'reset',
-    body: z.infer<typeof requestPasswordCode>,
-    signal: AbortSignal,
-  ) => request(`/auth/password/${purpose}`, acknowledged, signal, body),
-  confirmPasswordCode: (
-    purpose: 'registration' | 'reset',
-    body: z.infer<typeof confirmPasswordCode>,
-    signal: AbortSignal,
-  ) => request(`/auth/password/${purpose}/confirm`, acknowledged, signal, body),
+  requestRegistrationLink: (body: z.infer<typeof requestRegistrationLink>, signal: AbortSignal) =>
+    request('/auth/password/registration', acknowledged, signal, body),
+  confirmRegistrationLink: (body: z.infer<typeof confirmRegistrationLink>, signal: AbortSignal) =>
+    request('/auth/password/registration/confirm', completedRegistration, signal, body),
+  requestPasswordReset: (body: z.infer<typeof requestPasswordReset>, signal: AbortSignal) =>
+    request('/auth/password/reset', acknowledged, signal, body),
+  confirmPasswordReset: (body: z.infer<typeof confirmPasswordReset>, signal: AbortSignal) =>
+    request('/auth/password/reset/confirm', completedPasswordReset, signal, body),
   session: (signal: AbortSignal) => request('/session', session, signal),
   signOut: (signal: AbortSignal) => request('/session/logout', acknowledged, signal, {}),
   listOrganizations: (signal: AbortSignal) => request('/organizations', organizations, signal),

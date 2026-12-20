@@ -26,16 +26,32 @@ export const apiError = z.strictObject({
 });
 
 const accountEmail = email.trim().toLowerCase();
+export const minNewPasswordLength = 15;
+export const maxPasswordLength = 128;
+const newPassword = z.string().min(minNewPasswordLength).max(maxPasswordLength);
+
 export const passwordSignIn = z.strictObject({
   email: accountEmail,
-  password: z.string().min(1).max(128),
+  password: z.string().min(1).max(maxPasswordLength),
 });
-export const requestPasswordCode = z.strictObject({ email: accountEmail });
-export const confirmPasswordCode = z.strictObject({
+export const requestRegistrationLink = z.strictObject({
   email: accountEmail,
-  code: z.string().regex(/^\d{10}$/),
-  password: z.string().min(15).max(128),
+  inviteId: id.optional(),
 });
+export const confirmRegistrationLink = z.strictObject({
+  token: z.base64url().length(43),
+  password: newPassword,
+});
+export const completedRegistration = z.strictObject({
+  ok: z.literal(true),
+  inviteId: id.optional(),
+});
+export const requestPasswordReset = z.strictObject({
+  email: accountEmail,
+  inviteId: id.optional(),
+});
+export const confirmPasswordReset = confirmRegistrationLink;
+export const completedPasswordReset = completedRegistration;
 export const session = z.strictObject({
   user: z.strictObject({ id, email }),
   expiresAt: z.iso.datetime(),
