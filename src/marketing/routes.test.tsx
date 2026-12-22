@@ -443,7 +443,7 @@ describe('marketing foundation', () => {
     );
     expect(submissions[1]).toEqual(submissions[0]);
 
-    await user.click(screen.getByRole('button', { name: 'Account menu for owner@example.com' }));
+    await user.click(screen.getByRole('button', { name: 'owner@example.com. Account menu' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
     expect(await screen.findByRole('heading', { name: 'Sign in to Nithly' })).toBeVisible();
   });
@@ -515,7 +515,7 @@ describe('marketing foundation', () => {
     );
     await vi.waitFor(() => expect(account.opened.at(-1)).toBe(other.id));
 
-    await user.click(screen.getByRole('button', { name: 'Account menu for owner@example.com' }));
+    await user.click(screen.getByRole('button', { name: 'owner@example.com. Account menu' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Settings' }));
     await screen.findByRole('heading', { name: 'General' });
     const settingsTabs = screen.getByRole('navigation', { name: 'Settings' });
@@ -540,7 +540,7 @@ describe('marketing foundation', () => {
       `/organizations/${other.id}/team`,
     );
 
-    await user.click(screen.getByRole('button', { name: 'Account menu for owner@example.com' }));
+    await user.click(screen.getByRole('button', { name: 'owner@example.com. Account menu' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Profile' }));
     await screen.findByRole('heading', { name: 'Profile' });
     expect(screen.queryByRole('navigation', { name: 'Settings' })).not.toBeInTheDocument();
@@ -803,11 +803,9 @@ describe('marketing foundation', () => {
     expect(await screen.findByText('Name saved.')).toBeVisible();
     expect(screen.queryByLabelText('First name')).not.toBeInTheDocument();
     expect(account).toMatchObject({ firstName: 'Ava', lastName: 'Example' });
-    expect(
-      await screen.findByRole('button', { name: 'Account menu for Ava Example' }),
-    ).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Ava Example. Account menu' })).toBeVisible();
 
-    await user.click(screen.getByRole('button', { name: 'Account menu for Ava Example' }));
+    await user.click(screen.getByRole('button', { name: 'Ava Example. Account menu' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Settings' }));
     await screen.findByRole('heading', { name: 'Security' });
     expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument();
@@ -866,7 +864,7 @@ describe('marketing foundation', () => {
     open(`/organizations/${missing}`, fetch);
 
     expect(await screen.findByRole('heading', { name: 'Page unavailable' })).toBeVisible();
-    expect(screen.getByRole('button', { name: /^Account menu for/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: /\. Account menu$/ })).toBeVisible();
     expect(screen.getByRole('link', { name: 'Go to my workspace' })).toHaveAttribute('href', '/');
   });
 

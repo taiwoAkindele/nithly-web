@@ -4,6 +4,9 @@ This repository is the dashboard for Nithly's marketing and customer acquisition
 
 | Document | What it covers |
 |---|---|
+| [PRD.md](PRD.md) | Product requirements: who it's for, scope, built and planned areas, acceptance criteria (draft for owner approval) |
+| [SAD.md](SAD.md) | System architecture: repositories, hosts, modules, data, key flows, deployment, testing (draft for owner approval) |
+| [SEC.md](SEC.md) | Security architecture and threat model; governs conflicts (draft for owner approval) |
 | [product-websites.md](product-websites.md) | The website journey: adding, verifying, archiving and releasing, with its states and wording |
 | [product-forms.md](product-forms.md) | The form journey: building, publishing, sharing, responses, personal data and privacy settings |
 | `nithly-server/docs/architecture.md` | Modules, data ownership, collections, transactions and concurrency |
@@ -17,4 +20,4 @@ The API contracts are `nithly-server/packages/contracts`, mirrored in `src/marke
 
 ## Legacy documents
 
-`docs/PRD.md`, `docs/SAD.md`, `docs/SEC.md`, `docs/IMPLEMENTATION-PLAN.md` and the `docs/STEP-*` files describe the earlier Digital Life Vault product. They are kept as the historical baseline and are **not** requirements for the marketing product. Approved marketing PRD, SAD and SEC documents don't exist yet; until they do, the approved plans and the documents above describe the marketing product.
+`docs/PRD.md`, `docs/SAD.md`, `docs/SEC.md`, `docs/IMPLEMENTATION-PLAN.md` and the `docs/STEP-*` files describe the earlier Digital Life Vault product. They are kept as the historical baseline and are **not** requirements for the marketing product. The marketing PRD, SAD and SEC above are drafts until the owner approves them.

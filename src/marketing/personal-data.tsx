@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   Link,
   useFetcher,
@@ -28,7 +28,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useToast } from '@/components/ui/toast';
 import { PageHeader } from '@/layouts/page-header';
 import { ApiFailure, formFailure, marketingApi, requireAuthentication } from './api';
 import {
@@ -40,7 +39,7 @@ import {
   type ResponseExport,
 } from './contracts';
 import { formatDateTime } from './dates';
-import { startDownload } from './download';
+import { useExportDownload } from './download';
 import { RequestError } from './layout';
 import { can } from './permissions';
 import { StatusBadge } from './status-badge';
@@ -304,23 +303,10 @@ export const PersonalDataPage = () => {
   const organization = useLoaderData<typeof loadPersonalData>();
   const lookup = useFetcher<PersonalDataResult>();
   const exporting = useFetcher<PersonalDataResult>();
-  const notify = useToast();
   const [email, setEmail] = useState('');
   const [dialog, setDialog] = useState<'withdraw' | 'delete' | null>(null);
   useFeedback(exporting);
-
-  const started = useRef<ResponseExport | undefined>(undefined);
-  const download = useEffectEvent((ticket: ResponseExport) => {
-    startDownload(ticket.url);
-    notify({ title: 'Your download has started.', variant: 'success' });
-  });
-  useEffect(() => {
-    const ticket = exporting.data?.download;
-    if (exporting.state === 'idle' && ticket && started.current !== ticket) {
-      started.current = ticket;
-      download(ticket);
-    }
-  }, [exporting.data, exporting.state]);
+  useExportDownload(exporting);
 
   if (!can(organization, 'submissions.read')) {
     return (

@@ -37,7 +37,10 @@ export const PageHeader = ({
           {badge}
         </div>
         {description && (
-          <p className="max-w-2xl wrap-anywhere text-muted-foreground">{description}</p>
+          // Links in running text are underlined, not told apart by colour alone (WCAG 1.4.1).
+          <p className="max-w-2xl wrap-anywhere text-muted-foreground [&_a]:underline [&_a]:underline-offset-4">
+            {description}
+          </p>
         )}
       </div>
       {action}

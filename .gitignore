@@ -14,3 +14,6 @@ coverage/
 Thumbs.db
 .idea/
 *.log
+
+# End-to-end test runs: seed, sessions, results and reports
+e2e/.state/

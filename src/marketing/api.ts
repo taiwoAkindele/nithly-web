@@ -6,6 +6,7 @@ import {
   acknowledged,
   apiBase,
   apiError,
+  exportDownload,
   completedPasswordReset,
   completedRegistration,
   formDetail,
@@ -134,6 +135,41 @@ const request = async <Schema extends z.ZodType>(
   return parsed.data;
 };
 
+/** The file name the server gave, from Content-Disposition, or a safe default. */
+const fileNameOf = (header: string | null) =>
+  /filename="([^"\\/]+)"/.exec(header ?? '')?.[1] ?? 'nithly-export';
+
+/** Fetches a single-use download. The code travels in the body, never in an address. */
+const downloadExport = async (ticket: string, signal: AbortSignal) => {
+  let response: Response;
+  try {
+    response = await fetch(`${apiBase}/exports/download`, {
+      signal,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      redirect: 'error',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(exportDownload.parse({ ticket })),
+    });
+  } catch (error) {
+    if (signal.aborted) {
+      throw error;
+    }
+    throw new ApiFailure(503, 'Nithly could not reach the server. Try again.');
+  }
+  if (!response.ok) {
+    const parsed = apiError.safeParse(await response.json().catch(() => undefined));
+    throw parsed.success
+      ? new ApiFailure(response.status, parsed.data.message, parsed.data.requestId)
+      : new ApiFailure(response.status, 'The download didn’t start. Try again.');
+  }
+  return {
+    blob: await response.blob(),
+    fileName: fileNameOf(response.headers.get('Content-Disposition')),
+  };
+};
+
 const directoryParams = (
   query:
     MemberPageQuery | InvitationPageQuery | WebsitePageQuery | FormPageQuery | ResponsePageQuery,
@@ -145,6 +181,7 @@ const directoryParams = (
   ).toString();
 
 export const marketingApi = {
+  downloadExport,
   signIn: (body: z.infer<typeof passwordSignIn>, signal: AbortSignal) =>
     request('/auth/password/sign-in', acknowledged, signal, body),
   requestRegistrationLink: (body: z.infer<typeof requestRegistrationLink>, signal: AbortSignal) =>

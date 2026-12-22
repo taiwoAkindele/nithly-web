@@ -48,5 +48,17 @@ The dev server forwards `/api` to the backend so the browser stays on one origin
 | `pnpm preview`   | Serve the production build          |
 | `pnpm typecheck` | Type-check                          |
 | `pnpm test`      | Unit tests (Vitest)                 |
+| `pnpm test:e2e`  | Browser tests (Playwright), below   |
 | `pnpm lint`      | ESLint, including the SEC/SAD rules |
 | `pnpm format`    | Prettier                            |
+
+## Browser tests
+
+`pnpm test:e2e` runs the end-to-end tests in `e2e/` with Playwright (Chromium) and axe:
+
+- **Journeys** at desktop size: sign-in, building and publishing a form (with a save conflict and the unsaved-changes prompt), Preview, Share, the hosted form with and without JavaScript, the embed on the verified site and refused elsewhere, responses (search, spam review, correction, restriction, CSV export, deletion), the team email, personal data, privacy settings and what members see.
+- **Accessibility and layout** of every core page at desktop, tablet and phone sizes, in light and dark mode: WCAG 2.2 AA checks by axe and no sideways scrolling.
+
+It needs Docker and `../nithly-server` beside this repository. It starts an **isolated** stack from that repository's compose file (profile `e2e`): its own MongoDB in memory, its own Mailpit (port 8026), its own API on port 3100 with synthetic secrets and no `.env`, so it never touches the development database or a real email provider. The dashboard runs on port 5180, beside a development server on 5173. The stack is seeded with synthetic people and a workspace, and removed when the run ends; set `E2E_KEEP_STACK=1` to keep it between runs while working on tests. Reports and traces go to `e2e/.state/`, which is never committed.
+
+The first run downloads Chromium once: `pnpm exec playwright install chromium`.

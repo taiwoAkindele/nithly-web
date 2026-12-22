@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Ellipsis, Inbox } from 'lucide-react';
 import {
   Link,
@@ -28,7 +28,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
-import { useToast } from '@/components/ui/toast';
 import type {
   FormDetail,
   Permission,
@@ -41,8 +40,8 @@ import type {
 } from './contracts';
 import { id, responseSearch } from './contracts';
 import { dateTimeText, formatDateTime } from './dates';
-import { startDownload } from './download';
-import { CorrectAnswerDialog, ResponseActions } from './response-actions';
+import { useExportDownload } from './download';
+import { CorrectAnswerDialog, deleteResponseKey, ResponseActions } from './response-actions';
 import { statusBadge } from './form-notifications';
 import { RequestError } from './layout';
 import { can } from './permissions';
@@ -170,14 +169,12 @@ const ResponseDetailView = ({
   canDelete,
   busy,
   onReview,
-  onDeleted,
 }: {
   detail: ResponseDetail;
   canManage: boolean;
   canDelete: boolean;
   busy: boolean;
   onReview: (verdict: 'spam' | 'not-spam') => void;
-  onDeleted: () => void;
 }) => {
   const [correcting, setCorrecting] = useState<ResponseAnswer | null>(null);
   // When the panel opened: enough to tell whether a restricted response is past its date.
@@ -213,12 +210,7 @@ const ResponseDetailView = ({
               {detail.status === 'spam' ? 'Mark as not spam' : 'Mark as spam'}
             </Button>
           )}
-          <ResponseActions
-            detail={detail}
-            canManage={canManage}
-            canDelete={canDelete}
-            onDeleted={onDeleted}
-          />
+          <ResponseActions detail={detail} canManage={canManage} canDelete={canDelete} />
         </div>
       </div>
       {detail.restricted && (
@@ -392,21 +384,8 @@ const ExportDialog = ({
   total: number;
 }) => {
   const exporting = useFetcher<ResponsesResult>();
-  const notify = useToast();
   const pending = exporting.state !== 'idle';
-  const started = useRef<ResponseExport | undefined>(undefined);
-  const download = useEffectEvent((ticket: ResponseExport) => {
-    startDownload(ticket.url);
-    notify({ title: 'Your download has started.', variant: 'success' });
-    onOpenChange(false);
-  });
-  useEffect(() => {
-    const ticket = exporting.data?.download;
-    if (exporting.state === 'idle' && ticket && started.current !== ticket) {
-      started.current = ticket;
-      download(ticket);
-    }
-  }, [exporting.data, exporting.state]);
+  useExportDownload(exporting, { onDone: () => onOpenChange(false) });
   const period = periods.find(({ value }) => value === query.period)?.label ?? '';
   const what = `${query.environment === 'production' ? 'Production' : 'Test'} · ${
     query.status === 'accepted' ? 'Accepted' : 'Spam'
@@ -471,6 +450,8 @@ export const FormResponses = ({
   const [exportOpen, setExportOpen] = useState(false);
   useFeedback(reviewing);
   useFeedback(searching, { inlineErrors: true });
+  // Deleting the open response: confirm it and close its panel (the dialog itself unmounts).
+  const deleting = useFetcher<ResponsesResult>({ key: deleteResponseKey });
   const canManage = can(organization, 'submissions.manage');
   const canExport = can(organization, 'submissions.export');
   const busy = reviewing.state !== 'idle';
@@ -503,6 +484,7 @@ export const FormResponses = ({
     return { pathname: location.pathname, search: `?${params.toString()}` };
   };
   const closeDetail = () => update({ response: '' }, false);
+  useFeedback(deleting, { inlineErrors: true, onDone: closeDetail });
   const review = (submissionId: string, verdict: 'spam' | 'not-spam') =>
     void reviewing.submit(
       { intent: 'review', submissionId, verdict },
@@ -734,7 +716,6 @@ export const FormResponses = ({
               canDelete={can(organization, 'submissions.delete')}
               busy={busy}
               onReview={(verdict) => review(shown.id, verdict)}
-              onDeleted={closeDetail}
             />
           )}
           {!shown && (

@@ -1,0 +1,156 @@
+# Product Requirements Document (PRD): Nithly marketing platform
+
+Version 0.1 · 22 December 2026 · **Draft for owner approval**
+
+Companion documents: [System Architecture (SAD)](SAD.md) describes how the product is built; [Security Architecture and Threat Model (SEC)](SEC.md) sets the protection requirements and **governs any conflict** with this document. The legacy `docs/PRD.md` describes the earlier password manager and is not a requirement for this product.
+
+Every requirement below is marked **Built** (implemented and tested), **Planned** (agreed direction, not built) or **Decision needed** (open, for the owner).
+
+---
+
+## 1. Product direction
+
+Nithly is a web-first marketing and customer acquisition platform for businesses, first in Nigeria and across Africa. A business connects its websites, captures leads with forms, sees where its customers come from and which visits turn into leads, and follows up with them.
+
+**Who it's for:** small and medium businesses and their teams: owners, marketers and the people who answer enquiries. They are not necessarily technical; setup and daily use must make sense without a developer.
+
+**What it isn't:** Nithly is not a password manager, a CRM with sales pipelines, an email marketing suite or a landing-page builder, and doesn't claim parity with HubSpot or similar suites. Those may come later, each by separate approval.
+
+**Principles**
+1. Real working journeys before breadth: no placeholder screens or mock success.
+2. Forms work on their own: a valid response is accepted without the analytics script or tracking consent.
+3. The server decides: permissions, validation, counts and conversions are authoritative on the server, never claimed by a browser.
+4. Privacy by default: collect only what is needed, keep it only as long as set, keep personal data out of logs, addresses and emails, and never collect real data before the business's privacy setup and Nithly's approval.
+5. Accessible and light: WCAG 2.2 AA for core flows, usable on phones and slow connections.
+
+## 2. People and roles
+
+| Who | What they do | Status |
+| --- | --- | --- |
+| **Owner** | Everything in a workspace: team, websites, forms, responses, exports, personal data requests, privacy settings | Built |
+| **Member** | Sees the workspace, team, websites and forms (including embed code); nothing personal: no responses, exports or privacy settings | Built |
+| **Administrator** | Manages websites, forms and members below owner, without ownership | Planned |
+| **Respondent** | A member of the public who answers a form; never signs in | Built |
+| **Nithly support** | Approves workspaces for real responses and recovers domains, through audited scripts only | Built |
+
+Changing a person's role and transferring ownership: Planned. Roles are workspace-wide; per-website roles: Decision needed.
+
+## 3. The pilot outcome
+
+An authorised business user verifies a website, publishes a form, receives a valid response, views and exports the lead, sees the server-confirmed conversion and receives a team notification.
+
+| Step | Status |
+| --- | --- |
+| Sign in, create a workspace, invite the team | Built |
+| Add a website and verify its domain by DNS | Built |
+| Build, preview and publish a form; share it as a link or embed | Built |
+| Receive a valid response, once, without the analytics script | Built |
+| View, search and export responses; handle personal data requests | Built |
+| Server-confirmed conversion **recorded** for each accepted production response | Built |
+| Conversion **reporting** (counts and sources on screen) | Planned |
+| Team email about each new response | Built (sending switched on per deployment) |
+| Real data collection | Blocked until the legal decisions are made and support approves each workspace |
+
+## 4. Scope
+
+| Area | Status | Summary |
+| --- | --- | --- |
+| Identity and workspaces | Built | Password and OpenID Connect sign-in, sessions, workspaces, invitations, seats, owner/member permissions |
+| Websites | Built | Several websites per workspace, DNS TXT verification, production and development environments, archive and release |
+| Forms | Built | Builder, draft and immutable versions, preview and test responses, hosted page, iframe embed, lifecycle |
+| Intake | Built | Server validation, replay protection, spam signals, rate limits, consent evidence, conversions |
+| Responses and personal data | Built | List, search, detail, spam review, CSV export, correct, restrict, withdraw consent, delete, a person's copy |
+| Privacy and the production gate | Built | Workspace privacy details and retention, Nithly approval, automatic retention |
+| Team notifications | Built | One email per recipient per response, without answers |
+| Analytics | Planned | Consent-aware tracking script, page views, sessions, sources, UTM attribution |
+| Conversion reporting | Planned | Counts and sources of server-confirmed conversions, first and latest touch |
+| Contacts | Planned | Leads built from responses, deduplicated by email, with tags, activity and consent |
+| Campaigns | Planned | Campaign records and UTM link builder |
+| Automation | Planned | Acknowledgements to respondents where permitted, contact tagging |
+| Integrations | Planned | Scoped API keys, installation guidance |
+
+## 5. Requirements and acceptance criteria (built)
+
+### 5.1 Identity and workspaces
+- People sign in with a password (or a configured OpenID Connect provider); sessions last 12 hours and end on password change.
+- A person can belong to several workspaces and returns to the last one they used.
+- Owners invite by email; an invitation is accepted only by the intended verified person; seats are limited per workspace.
+- **Acceptance:** the access test calls every workspace route as owner, member and outsider and fails on any route not listed; cross-workspace access answers 404.
+
+### 5.2 Websites
+- A website has a name and a domain; ownership is proved by a TXT record (`_nithly-verification.<host>`) that expires after 7 days. A domain verified by one workspace can't be verified by another; support recovers it after review.
+- Each website has production and development environments. Production is eligible for real responses only while the website is active and its domain verified.
+- **Acceptance:** website journey and concurrency tests; DNS outcomes (found, missing, mismatch, failure) are shown in plain words.
+
+### 5.3 Forms
+- Questions: short and long text, email, phone, number, single and multiple choice; labels, help, placeholders, required or optional, length and range rules. Sensitive data (passwords, card numbers, ID numbers, health data) is discouraged in the editor.
+- A draft is saved with its revision; a stale save is refused and the person's edits stay on the page. Publishing creates an immutable version from exactly the previewed draft; responses keep the version they answered.
+- Every form states its purpose, lawful basis and privacy notice before publishing; marketing consent is optional, never pre-ticked and never required.
+- Shared as a hosted page (works without JavaScript) or an iframe embed allowed only on the website's verified domains.
+- A form's largest possible response must fit the intake size limit when it is published.
+- **Acceptance:** server integration tests, and browser journeys for building, conflicts, publishing, Preview, the hosted page with and without JavaScript, and the embed (allowed and refused).
+
+### 5.4 Intake
+- A response is accepted only after its answers, receipt, conversion, consent record and notification job are stored together; a resend of the same attempt gets the same outcome and never creates a second response, conversion or email.
+- Spam needs a strong signal (hidden field) or two weak ones (too fast, a burst); spam counts nothing and notifies no one. Rate limits apply per client and per form.
+- **Acceptance:** replay, concurrency and spam tests; the end-to-end journey test.
+
+### 5.5 Responses and personal data
+- Production and test responses are kept apart; filters by status and period; exact email search sent in the request body, never in the address; paging with totals up to 10,000 rows.
+- Spam review voids and restores conversions; corrections are checked against the question and recorded without the old value; restriction keeps a response but leaves it out of exports and emails and holds it past retention.
+- CSV export: single-use, for the member who asked, formulas neutralised, restricted responses left out, at most 10,000 rows.
+- Personal data: find by exact address across forms, a JSON copy, withdraw consent, delete everything after typing the address again (up to 500 records).
+- Deletion erases answers, consent records, history, receipts and team email records; the conversion stays counted with nothing personal.
+- **Acceptance:** server tests and browser journeys for search, review, correction, restriction, export, deletion and the personal data copy.
+
+### 5.6 Privacy and the production gate
+- Each workspace sets the business responsible for the data, a privacy contact, a privacy policy link (or one per form) and retention for accepted, spam and test responses (product defaults 365 / 30 / 30 days).
+- Real responses need the form live, the website verified, privacy complete, retention confirmed and Nithly's approval; otherwise the form shows as closed and the dashboard says what's left.
+- Expired responses are deleted hourly; restricted ones are held.
+- **Acceptance:** gate, privacy and retention tests; browser check of the Privacy page.
+
+### 5.7 Team notifications
+- Recipients are chosen per form among people who can read responses (the form's creator by default). Each gets one email naming the form and website with a link; never the answers. Permission is checked again before sending. Delivery outcomes are shown per form.
+- **Acceptance:** notification tests (idempotency, retries, permission changes), and the browser journey reading the email in a test mail catcher.
+
+## 6. Planned areas
+
+| Area | Key requirements (from the pivot proposal) |
+| --- | --- |
+| Analytics | Framework-independent, asynchronous script (initial budget 10 kB gzip); nothing collected before tracking consent, collection stopped and cleared on withdrawal; page views, sessions, landing page, referrer host, UTM fields, coarse device; no query strings, form values or raw page content; production ingest only for verified websites |
+| Conversion reporting | Counts from accepted server-side responses only; first and latest touch with explicit "unknown"; spam and test excluded; reporting time zone per workspace |
+| Contacts | Deduplicate only by normalised email within the workspace and environment; never by browser or device; keep provenance; never overwrite verified values or consent silently; join personal data requests and deletion |
+| Campaigns | Campaign records, validated UTM links, first/latest-touch reports |
+| Automation | Acknowledgement emails only where enabled and permitted; contact tagging; durable jobs with history |
+| Integrations | Scoped, revocable API keys stored as verifiers; server-to-server submission; installation guides |
+
+Detailed requirements for each are written when that area is planned for approval.
+
+## 7. Non-functional requirements
+
+| Requirement | Target | Status |
+| --- | --- | --- |
+| Accessibility | WCAG 2.2 AA for core flows and the hosted form | Automated checks pass on every core page at three sizes, light and dark; manual screen-reader pass pending |
+| Devices | Usable at phone, tablet and desktop widths; no sideways scrolling | Automated check passes |
+| Browsers | Current Chromium, Firefox, Safari, Edge | Chromium automated; others in the manual checklist |
+| Performance | Light pages, server-side paging, bounded queries; public form script and styles small | Hosted page assets about 2 kB gzip; dashboard budgets to be set |
+| Reliability | No lost or duplicated accepted responses; durable background jobs | Built and tested |
+| Language | English | Other languages: Decision needed |
+| Time | Stored in UTC; shown in the viewer's locale | Built; workspace reporting time zone: Planned |
+
+## 8. Out of scope
+
+Email marketing campaigns, landing-page builders, sales pipelines, AI features, heatmaps and session recordings, billing, general-purpose outbound webhooks, file uploads in forms, conditional and multi-page forms. Each needs separate approval.
+
+## 9. Before real customers use it
+
+Real data collection stays off until all of these are done; product development and testing with synthetic data continue meanwhile.
+
+1. The blocking legal and organisational decisions (`nithly-server/docs/legal-responsibilities.md`, decision pack at the workspace root).
+2. The manual browser checklist, and fixes for what it finds.
+3. A production deployment with the approved database, secrets, HTTPS host names, proxy settings and email.
+4. Support approves each pilot workspace with the collection runbook.
+
+## 10. Decisions needed
+
+Listed with options and recommendations in `Nithly-privacy-decision-pack.md` (workspace root). Product decisions beyond privacy: the Administrator role and its permissions, per-website roles, languages, and the first analytics scope.

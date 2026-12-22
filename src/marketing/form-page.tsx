@@ -457,18 +457,21 @@ const FormEditor = ({
     revision: form.draftRevision,
     json: JSON.stringify(form.draft),
   }));
+  const saving = useFetcher<typeof manageForm>();
   // When the saved draft moves on, take it, with the identifiers the server gave new questions:
-  // unless that would drop edits made since, which stay and are still unsaved.
+  // unless that would drop edits made since, which stay and are still unsaved. What this page sent
+  // counts as saved only if the save succeeded: refused because someone else saved first, the
+  // page keeps its edits and says so, instead of quietly taking theirs.
   if (base.revision !== form.draftRevision) {
     const local = JSON.stringify(draft);
-    if (local === base.json || local === sentDraft) setDraft(saved);
+    const sentWasSaved = local === sentDraft && saving.data?.notice !== undefined;
+    if (local === base.json || sentWasSaved) setDraft(saved);
     setBase({ revision: form.draftRevision, json: JSON.stringify(form.draft) });
   }
   const [openField, setOpenField] = useState<string | null>(null);
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(saved), [draft, saved]);
   const problems = useMemo(() => problemsFor(draft), [draft]);
 
-  const saving = useFetcher<typeof manageForm>();
   const publishing = useFetcher<typeof manageForm>();
   const lifecycle = useFetcher<typeof manageForm>();
   const testing = useFetcher<typeof manageForm>();

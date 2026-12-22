@@ -104,7 +104,7 @@ const WorkspaceSwitcher = ({
     <DropdownMenuTrigger asChild>
       <Button
         variant="ghost"
-        aria-label={active ? `Workspace: ${active.name}. Switch workspace` : 'Choose a workspace'}
+        // Named by its own text, the workspace's name first (WCAG 2.5.3); the initials are hidden.
         title={active?.name ?? 'Choose a workspace'}
         className={cn(
           'w-full justify-start gap-2 rounded-md border border-divider bg-surface p-1.5 text-sm',
@@ -119,14 +119,11 @@ const WorkspaceSwitcher = ({
             <LayoutGrid className="size-4 text-muted-foreground" />
           </span>
         )}
-        {!compact && (
-          <>
-            <span className="min-w-0 flex-1 truncate text-left">
-              {active?.name ?? 'Choose a workspace'}
-            </span>
-            <ChevronsUpDown className="size-4 text-muted-foreground" aria-hidden />
-          </>
-        )}
+        <span className={compact ? 'sr-only' : 'min-w-0 flex-1 truncate text-left'}>
+          {active?.name ?? 'Choose a workspace'}
+        </span>
+        {active && <span className="sr-only">. Switch workspace</span>}
+        {!compact && <ChevronsUpDown className="size-4 text-muted-foreground" aria-hidden />}
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="start" className="max-h-[min(24rem,60dvh)] w-64 overflow-y-auto">
@@ -253,7 +250,7 @@ const Sidebar = ({
             <Button
               variant="ghost"
               size="sm"
-              aria-label={`Account menu for ${person.name}`}
+              // Named by its own text, the person's name first (WCAG 2.5.3).
               title={person.name}
               className={cn(
                 'w-full justify-start gap-2 px-1.5 text-left',
@@ -261,12 +258,9 @@ const Sidebar = ({
               )}
             >
               <Initials kind="person" size="sm" text={person.initials} />
-              {!compact && (
-                <>
-                  <span className="min-w-0 flex-1 truncate">{person.name}</span>
-                  <ChevronsUpDown className="size-4 text-muted-foreground" aria-hidden />
-                </>
-              )}
+              <span className={compact ? 'sr-only' : 'min-w-0 flex-1 truncate'}>{person.name}</span>
+              <span className="sr-only">. Account menu</span>
+              {!compact && <ChevronsUpDown className="size-4 text-muted-foreground" aria-hidden />}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="top" className="w-64">

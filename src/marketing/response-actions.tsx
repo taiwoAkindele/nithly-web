@@ -237,6 +237,12 @@ export const CorrectAnswerDialog = ({
 };
 
 /** One confirmation for the response. Remounted each time it opens, so an old error never shows. */
+/**
+ * The delete request's key. The responses list watches it too: deleting the open response unmounts
+ * this dialog, and the list, which stays, confirms the deletion and closes the panel.
+ */
+export const deleteResponseKey = 'delete-response';
+
 const ConfirmResponseChange = ({
   intent,
   submissionId,
@@ -248,10 +254,12 @@ const ConfirmResponseChange = ({
   onClose: () => void;
   onDone: () => void;
 }) => {
-  const changing = useFetcher<ResponsesResult>();
-  const pending = changing.state !== 'idle';
-  useFeedback(changing, { inlineErrors: true, onDone });
   const withdraw = intent === 'withdraw';
+  const changing = useFetcher<ResponsesResult>(withdraw ? {} : { key: deleteResponseKey });
+  const pending = changing.state !== 'idle';
+  // A kept delete request may hold an earlier attempt's answer: show only this dialog's own.
+  const [sent, setSent] = useState(false);
+  useFeedback(withdraw ? changing : { state: 'idle' }, { inlineErrors: true, onDone });
   const label = withdraw ? 'Withdraw consent' : 'Delete response';
   const busyLabel = withdraw ? 'Withdrawing…' : 'Deleting…';
   return (
@@ -267,13 +275,16 @@ const ConfirmResponseChange = ({
               : 'Its answers, consent record and history are erased and can’t be brought back. Its conversion stays counted, with nothing personal behind it. Copies already exported or emailed aren’t affected.'}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {!pending && changing.data?.error && <RequestError {...changing.data.error} />}
+        {sent && !pending && changing.data?.error && <RequestError {...changing.data.error} />}
         <AlertDialogFooter>
           <AlertDialogCancel>Go back</AlertDialogCancel>
           <Button
             variant={withdraw ? 'primary' : 'destructive'}
             disabled={pending}
-            onClick={() => void changing.submit({ intent, submissionId }, submitJson)}
+            onClick={() => {
+              setSent(true);
+              void changing.submit({ intent, submissionId }, submitJson);
+            }}
           >
             {pending ? busyLabel : label}
           </Button>
@@ -291,12 +302,10 @@ export const ResponseActions = ({
   detail,
   canManage,
   canDelete,
-  onDeleted,
 }: {
   detail: ResponseDetail;
   canManage: boolean;
   canDelete: boolean;
-  onDeleted: () => void;
 }) => {
   const changing = useFetcher<ResponsesResult>();
   const [confirming, setConfirming] = useState<'withdraw' | 'delete' | null>(null);
@@ -348,10 +357,7 @@ export const ResponseActions = ({
           intent={confirming}
           submissionId={detail.id}
           onClose={() => setConfirming(null)}
-          onDone={() => {
-            setConfirming(null);
-            if (confirming === 'delete') onDeleted();
-          }}
+          onDone={() => setConfirming(null)}
         />
       )}
     </>

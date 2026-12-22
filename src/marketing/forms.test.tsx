@@ -125,6 +125,20 @@ const api = (workspace: typeof owner, handle: Handler) =>
     }
   });
 
+const downloadPath = '/api/v1/exports/download';
+const downloadCode = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ';
+const fileResponse = (name: string) =>
+  new Response('synthetic file', {
+    headers: { 'Content-Disposition': `attachment; filename="${name}"` },
+  });
+/** jsdom has no object URLs or real downloads: these record what the page asked for. */
+const catchDownloads = () => {
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  URL.createObjectURL = vi.fn(() => 'blob:synthetic');
+  URL.revokeObjectURL = vi.fn();
+  return click;
+};
+
 const open = (path: string, fetch: typeof globalThis.fetch) => {
   vi.stubGlobal('fetch', fetch);
   const router = createMemoryRouter(marketingRoutes, { initialEntries: [path] });
@@ -275,8 +289,15 @@ describe('form editor', () => {
   });
 
   it('keeps the edits and explains when someone else saved first', async () => {
+    // After the refusal the page reloads the form, which now holds the other person's draft.
+    let refused = false;
+    const theirs = detail({
+      draftRevision: 2,
+      draft: { ...detail().draft, title: 'Contact us (their edit)' },
+    });
     const fetch = api(owner, (path, init) => {
       if (path === `${apiForm}/draft` && init?.method === 'PUT') {
+        refused = true;
         return Response.json(
           {
             code: 'stale_form',
@@ -286,7 +307,7 @@ describe('form editor', () => {
           { status: 409 },
         );
       }
-      if (path === apiForm) return Response.json(detail());
+      if (path === apiForm) return Response.json(refused ? theirs : detail());
       return undefined;
     });
     const { user } = open(editorPath, fetch);
@@ -686,6 +707,9 @@ describe('form responses', () => {
     const exportPath = `${apiResponses}/exports`;
     let refuse = true;
     const fetch = responsesApi(owner, (path, init) => {
+      if (path === downloadPath && init?.method === 'POST') {
+        return fileResponse('contact-us-responses-2026-12-22.csv');
+      }
       if (path !== exportPath || init?.method !== 'POST') return undefined;
       if (refuse) {
         return Response.json(
@@ -694,12 +718,12 @@ describe('form responses', () => {
         );
       }
       return Response.json({
-        url: '/api/v1/exports/abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ',
+        ticket: downloadCode,
         rows: 1,
         expiresAt: '2099-01-01T00:00:00.000Z',
       });
     });
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const click = catchDownloads();
     const { user } = open(`${editorPath}?tab=responses`, fetch);
     await user.click(await screen.findByRole('button', { name: 'Export CSV' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Export responses' }));
@@ -714,9 +738,12 @@ describe('form responses', () => {
     await user.click(dialog.getByRole('button', { name: 'Download CSV' }));
     expect(await screen.findByText('Your download has started.')).toBeVisible();
     expect(click).toHaveBeenCalledTimes(1);
-    expect((click.mock.contexts[0] as HTMLAnchorElement).getAttribute('href')).toBe(
-      '/api/v1/exports/abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ',
-    );
+    const link = click.mock.contexts[0] as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('blob:synthetic');
+    expect(link.download).toBe('contact-us-responses-2026-12-22.csv');
+    // The code is posted, and no address ever carries it.
+    expect(sent(fetch, downloadPath)).toEqual([{ ticket: downloadCode }]);
+    expect(fetch.mock.calls.some(([input]) => String(input).includes(downloadCode))).toBe(false);
     const [body] = sent(fetch, exportPath);
     expect(body).toMatchObject({ environment: 'production', status: 'accepted' });
     click.mockRestore();
@@ -793,9 +820,21 @@ describe('form responses', () => {
 
   it('deletes a response only after confirming, then closes it', async () => {
     const responsePath = `${apiResponses}/${responseId}`;
-    const fetch = responsesApi(owner, (path, init) =>
-      path === responsePath && init?.method === 'DELETE' ? Response.json({ ok: true }) : undefined,
-    );
+    // As on the server: once deleted, the response is gone, so the reloaded panel finds nothing.
+    let deleted = false;
+    const fetch = responsesApi(owner, (path, init) => {
+      if (path === responsePath && init?.method === 'DELETE') {
+        deleted = true;
+        return Response.json({ ok: true });
+      }
+      if (path === responsePath && deleted) {
+        return Response.json(
+          { code: 'not_found', message: 'Response not found.', requestId },
+          { status: 404 },
+        );
+      }
+      return undefined;
+    });
     const { user, router } = open(`${editorPath}?tab=responses&response=${responseId}`, fetch);
     const panel = within(await screen.findByRole('dialog', { name: 'tolu@example.test' }));
     await user.click(panel.getByRole('button', { name: 'More actions for this response' }));
@@ -811,6 +850,34 @@ describe('form responses', () => {
       ([input, init]) => String(input) === responsePath && init?.method === 'DELETE',
     );
     expect(deletes).toHaveLength(1);
+  });
+
+  it('says why a download didn’t start, and saves nothing', async () => {
+    const exportPath = `${apiResponses}/exports`;
+    const fetch = responsesApi(owner, (path, init) => {
+      if (path === exportPath && init?.method === 'POST') {
+        return Response.json({
+          ticket: downloadCode,
+          rows: 1,
+          expiresAt: '2099-01-01T00:00:00.000Z',
+        });
+      }
+      if (path === downloadPath && init?.method === 'POST') {
+        return Response.json(
+          { code: 'not_found', message: 'This download has expired. Export again.', requestId },
+          { status: 404 },
+        );
+      }
+      return undefined;
+    });
+    const click = catchDownloads();
+    const { user } = open(`${editorPath}?tab=responses`, fetch);
+    await user.click(await screen.findByRole('button', { name: 'Export CSV' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Export responses' }));
+    await user.click(dialog.getByRole('button', { name: 'Download CSV' }));
+    expect(await screen.findByText('This download has expired. Export again.')).toBeVisible();
+    expect(click).not.toHaveBeenCalled();
+    click.mockRestore();
   });
 
   it('gives members no Responses tab; the server’s refusal falls back to Build', async () => {
@@ -868,14 +935,17 @@ describe('personal data requests', () => {
       }
       if (path === `${apiPersonal}/exports` && init?.method === 'POST') {
         return Response.json({
-          url: '/api/v1/exports/abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ',
+          ticket: downloadCode,
           rows: 2,
           expiresAt: '2099-01-01T00:00:00.000Z',
         });
       }
+      if (path === downloadPath && init?.method === 'POST') {
+        return fileResponse('personal-data-2026-12-22.json');
+      }
       return undefined;
     });
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const click = catchDownloads();
     const { user, router } = open(settingsPath, fetch);
     await user.type(
       await screen.findByRole('textbox', { name: 'Email address' }),
@@ -897,6 +967,10 @@ describe('personal data requests', () => {
     await user.click(screen.getByRole('button', { name: 'Download a copy' }));
     expect(await screen.findByText('Your download has started.')).toBeVisible();
     expect(click).toHaveBeenCalledTimes(1);
+    expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe(
+      'personal-data-2026-12-22.json',
+    );
+    expect(sent(fetch, downloadPath)).toEqual([{ ticket: downloadCode }]);
     expect(sent(fetch, `${apiPersonal}/search`)).toEqual([{ email: person }]);
     expect(sent(fetch, `${apiPersonal}/exports`)).toEqual([{ email: person }]);
     expect(router.state.location.search).toBe('');
