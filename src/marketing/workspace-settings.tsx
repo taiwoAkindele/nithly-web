@@ -211,6 +211,15 @@ const permissionLabels: Record<Permission, string> = {
   'websites.update': 'Rename websites and set their domains',
   'websites.verify': 'See DNS records and verify domains',
   'websites.lifecycle': 'Archive and restore websites, and release domains',
+  'forms.read': 'View forms and their embed code',
+  'forms.manage': 'Create, edit, publish and archive forms',
+  'submissions.read': 'View form responses',
+  'submissions.manage':
+    'Mark responses as spam, correct answers, restrict processing and record consent withdrawals',
+  'submissions.export': 'Export form responses',
+  'submissions.delete': 'Delete form responses',
+  'privacy.read': 'View privacy settings',
+  'privacy.manage': 'Change privacy settings',
 };
 
 const granted = (role: Role, permission: Permission) =>

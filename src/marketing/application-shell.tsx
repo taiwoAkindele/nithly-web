@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Check,
   ChevronsUpDown,
+  ClipboardList,
   Globe,
   House,
   LayoutGrid,
@@ -216,6 +217,16 @@ const Sidebar = ({
               ...(can(active, 'websites.read')
                 ? [{ path: `${workspacePath}/websites`, text: 'Websites', icon: Globe, end: false }]
                 : []),
+              ...(can(active, 'forms.read')
+                ? [
+                    {
+                      path: `${workspacePath}/forms`,
+                      text: 'Forms',
+                      icon: ClipboardList,
+                      end: false,
+                    },
+                  ]
+                : []),
               ...(can(active, 'members.read')
                 ? [{ path: `${workspacePath}/team`, text: 'Team', icon: Users, end: false }]
                 : []),
@@ -338,6 +349,7 @@ export const ApplicationShell = () => {
   const workspaceSection = () => {
     if (matchPath('/organizations/:orgId/settings/*', pathname)) return 'Settings';
     if (matchPath('/organizations/:orgId/websites/*', pathname)) return 'Websites';
+    if (matchPath('/organizations/:orgId/forms/*', pathname)) return 'Forms';
     if (matchPath('/organizations/:orgId/team', pathname)) return 'Team';
     return 'Home';
   };

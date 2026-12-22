@@ -9,6 +9,12 @@ const statuses = {
   archived: { label: 'Archived', variant: 'neutral' },
   eligible: { label: 'Eligible', variant: 'success' },
   not_eligible: { label: 'Not eligible', variant: 'neutral' },
+  draft: { label: 'Draft', variant: 'outline' },
+  live: { label: 'Live', variant: 'success' },
+  closed: { label: 'Closed', variant: 'neutral' },
+  accepted: { label: 'Accepted', variant: 'success' },
+  spam: { label: 'Spam', variant: 'neutral' },
+  restricted: { label: 'Restricted', variant: 'neutral' },
 } as const;
 
 export type Status = keyof typeof statuses;

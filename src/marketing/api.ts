@@ -1,5 +1,6 @@
 import { redirect } from 'react-router';
 import type { z } from 'zod';
+import type { savePrivacyDetails, savePrivacyRetention } from './contracts';
 import {
   accountProfile,
   acknowledged,
@@ -7,6 +8,20 @@ import {
   apiError,
   completedPasswordReset,
   completedRegistration,
+  formDetail,
+  formNotifications,
+  formPage,
+  consentWithdrawal,
+  personalData,
+  personalDataDeleted,
+  privacySettings,
+  responseDetail,
+  restrictionResult,
+  responseExport,
+  responsePage,
+  responseSearchResult,
+  reviewResult,
+  testSubmissionResult,
   createdInvitation,
   invitationPreview,
   invitationPage,
@@ -39,6 +54,17 @@ import {
   type renameWebsite,
   type setWebsiteDomain,
   type WebsitePageQuery,
+  type createForm,
+  type FormPageQuery,
+  type publishForm,
+  type renameForm,
+  type saveFormDraft,
+  type setFormNotifications,
+  type testSubmission,
+  type ResponseFilter,
+  type ResponsePageQuery,
+  type responseSearch,
+  type correctAnswer,
 } from './contracts';
 
 export class ApiFailure extends Error {
@@ -108,7 +134,10 @@ const request = async <Schema extends z.ZodType>(
   return parsed.data;
 };
 
-const directoryParams = (query: MemberPageQuery | InvitationPageQuery | WebsitePageQuery) =>
+const directoryParams = (
+  query:
+    MemberPageQuery | InvitationPageQuery | WebsitePageQuery | FormPageQuery | ResponsePageQuery,
+) =>
   new URLSearchParams(
     Object.entries(query).flatMap(([key, value]) =>
       value === undefined ? [] : [[key, String(value)]],
@@ -218,6 +247,174 @@ export const marketingApi = {
       signal,
       body,
     ),
+  formsPage: (id: string, query: FormPageQuery, signal: AbortSignal) =>
+    request(`/organizations/${id}/forms?${directoryParams(query)}`, formPage, signal),
+  createForm: (id: string, body: z.infer<typeof createForm>, signal: AbortSignal) =>
+    request(`/organizations/${id}/forms`, formDetail, signal, body),
+  form: (id: string, formId: string, signal: AbortSignal) =>
+    request(`/organizations/${id}/forms/${formId}`, formDetail, signal),
+  renameForm: (id: string, formId: string, body: z.infer<typeof renameForm>, signal: AbortSignal) =>
+    request(`/organizations/${id}/forms/${formId}`, formDetail, signal, body, 'PATCH'),
+  saveFormDraft: (
+    id: string,
+    formId: string,
+    body: z.infer<typeof saveFormDraft>,
+    signal: AbortSignal,
+  ) => request(`/organizations/${id}/forms/${formId}/draft`, formDetail, signal, body, 'PUT'),
+  publishForm: (
+    id: string,
+    formId: string,
+    body: z.infer<typeof publishForm>,
+    signal: AbortSignal,
+  ) => request(`/organizations/${id}/forms/${formId}/publish`, formDetail, signal, body),
+  changeFormStatus: (
+    id: string,
+    formId: string,
+    action: 'close' | 'reopen' | 'archive' | 'restore',
+    signal: AbortSignal,
+  ) => request(`/organizations/${id}/forms/${formId}/${action}`, formDetail, signal, {}),
+  formNotifications: (id: string, formId: string, signal: AbortSignal) =>
+    request(`/organizations/${id}/forms/${formId}/notifications`, formNotifications, signal),
+  setFormNotifications: (
+    id: string,
+    formId: string,
+    body: z.infer<typeof setFormNotifications>,
+    signal: AbortSignal,
+  ) =>
+    request(
+      `/organizations/${id}/forms/${formId}/notifications`,
+      formNotifications,
+      signal,
+      body,
+      'PUT',
+    ),
+  sendTestSubmission: (
+    id: string,
+    formId: string,
+    body: z.infer<typeof testSubmission>,
+    signal: AbortSignal,
+  ) =>
+    request(
+      `/organizations/${id}/forms/${formId}/test-submissions`,
+      testSubmissionResult,
+      signal,
+      body,
+    ),
+  responses: (id: string, formId: string, query: ResponsePageQuery, signal: AbortSignal) =>
+    request(
+      `/organizations/${id}/forms/${formId}/submissions?${directoryParams(query)}`,
+      responsePage,
+      signal,
+    ),
+  /** The address travels in the body, never in the URL. */
+  searchResponses: (
+    id: string,
+    formId: string,
+    body: z.input<typeof responseSearch>,
+    signal: AbortSignal,
+  ) =>
+    request(
+      `/organizations/${id}/forms/${formId}/submissions/search`,
+      responseSearchResult,
+      signal,
+      body,
+    ),
+  response: (id: string, formId: string, submissionId: string, signal: AbortSignal) =>
+    request(
+      `/organizations/${id}/forms/${formId}/submissions/${submissionId}`,
+      responseDetail,
+      signal,
+    ),
+  reviewResponse: (
+    id: string,
+    formId: string,
+    submissionId: string,
+    verdict: 'spam' | 'not-spam',
+    signal: AbortSignal,
+  ) =>
+    request(
+      `/organizations/${id}/forms/${formId}/submissions/${submissionId}/${verdict}`,
+      reviewResult,
+      signal,
+      {},
+    ),
+  createResponseExport: (id: string, formId: string, body: ResponseFilter, signal: AbortSignal) =>
+    request(
+      `/organizations/${id}/forms/${formId}/submissions/exports`,
+      responseExport,
+      signal,
+      body,
+    ),
+  correctResponse: (
+    id: string,
+    formId: string,
+    submissionId: string,
+    body: z.infer<typeof correctAnswer>,
+    signal: AbortSignal,
+  ) =>
+    request(
+      `/organizations/${id}/forms/${formId}/submissions/${submissionId}/answers`,
+      responseDetail,
+      signal,
+      body,
+      'PATCH',
+    ),
+  restrictResponse: (
+    id: string,
+    formId: string,
+    submissionId: string,
+    restricted: boolean,
+    signal: AbortSignal,
+  ) =>
+    request(
+      `/organizations/${id}/forms/${formId}/submissions/${submissionId}/${restricted ? 'restrict' : 'unrestrict'}`,
+      restrictionResult,
+      signal,
+      {},
+    ),
+  withdrawResponseConsent: (
+    id: string,
+    formId: string,
+    submissionId: string,
+    signal: AbortSignal,
+  ) =>
+    request(
+      `/organizations/${id}/forms/${formId}/submissions/${submissionId}/withdraw-consent`,
+      consentWithdrawal,
+      signal,
+      {},
+    ),
+  deleteResponse: (id: string, formId: string, submissionId: string, signal: AbortSignal) =>
+    request(
+      `/organizations/${id}/forms/${formId}/submissions/${submissionId}`,
+      acknowledged,
+      signal,
+      undefined,
+      'DELETE',
+    ),
+  privacy: (id: string, signal: AbortSignal) =>
+    request(`/organizations/${id}/privacy`, privacySettings, signal),
+  savePrivacyDetails: (id: string, body: z.infer<typeof savePrivacyDetails>, signal: AbortSignal) =>
+    request(`/organizations/${id}/privacy/details`, privacySettings, signal, body, 'PUT'),
+  savePrivacyRetention: (
+    id: string,
+    body: z.infer<typeof savePrivacyRetention>,
+    signal: AbortSignal,
+  ) => request(`/organizations/${id}/privacy/retention`, privacySettings, signal, body, 'PUT'),
+  /** Personal data requests: the address always travels in a body. */
+  findPersonalData: (id: string, email: string, signal: AbortSignal) =>
+    request(`/organizations/${id}/personal-data/search`, personalData, signal, { email }),
+  exportPersonalData: (id: string, email: string, signal: AbortSignal) =>
+    request(`/organizations/${id}/personal-data/exports`, responseExport, signal, { email }),
+  withdrawPersonalConsent: (id: string, email: string, signal: AbortSignal) =>
+    request(`/organizations/${id}/personal-data/withdraw-consent`, consentWithdrawal, signal, {
+      email,
+    }),
+  deletePersonalData: (id: string, email: string, confirm: string, signal: AbortSignal) =>
+    request(`/organizations/${id}/personal-data/delete`, personalDataDeleted, signal, {
+      email,
+      confirm,
+    }),
   invitation: (id: string, signal: AbortSignal) =>
     request(`/invitations/${id}`, invitationPreview, signal),
   acceptInvitation: (id: string, signal: AbortSignal) =>

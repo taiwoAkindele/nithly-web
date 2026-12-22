@@ -5,10 +5,13 @@ This repository is the dashboard for Nithly's marketing and customer acquisition
 | Document | What it covers |
 |---|---|
 | [product-websites.md](product-websites.md) | The website journey: adding, verifying, archiving and releasing, with its states and wording |
+| [product-forms.md](product-forms.md) | The form journey: building, publishing, sharing, responses, personal data and privacy settings |
 | `nithly-server/docs/architecture.md` | Modules, data ownership, collections, transactions and concurrency |
 | `nithly-server/docs/authorization.md` | Permissions, roles and how they are enforced |
-| `nithly-server/docs/api/websites.md` | The websites API |
-| `nithly-server/docs/runbooks/domains.md` | Support procedures for domains and website limits |
+| `nithly-server/docs/api/` | The websites, forms, responses and personal data, privacy and public forms APIs |
+| `nithly-server/docs/runbooks/` | Support procedures: domains, collection approval, personal data requests, retention, notifications |
+| `nithly-server/docs/privacy-operations.md` | What personal data is held, where and for how long, and how privacy operations extend to future modules |
+| `nithly-server/docs/legal-responsibilities.md` | The legal and organisational decisions still open before real collection |
 
 The API contracts are `nithly-server/packages/contracts`, mirrored in `src/marketing/contracts.ts` and checked by `src/marketing/contracts.parity.test.ts`.
 

@@ -7,6 +7,7 @@ const organizations = () => import('./organizations');
 const accountSettings = () => import('./account-settings');
 const workspaceSettings = () => import('./workspace-settings');
 const websites = () => import('./websites');
+const forms = () => import('./forms');
 
 /** Team left workspace settings; keep its earlier address, and its view, working. */
 const teamMoved = ({ params, request }: LoaderFunctionArgs) =>
@@ -128,6 +129,22 @@ export const marketingRoutes: RouteObject[] = [
                 },
               },
               {
+                path: 'organizations/:orgId/forms',
+                ErrorBoundary: PageError,
+                lazy: async () => {
+                  const { FormsPage, loadForms, manageForms } = await forms();
+                  return { Component: FormsPage, loader: loadForms, action: manageForms };
+                },
+              },
+              {
+                path: 'organizations/:orgId/forms/:formId',
+                ErrorBoundary: PageError,
+                lazy: async () => {
+                  const { FormPage, loadForm, manageForm } = await import('./form-page');
+                  return { Component: FormPage, loader: loadForm, action: manageForm };
+                },
+              },
+              {
                 path: 'organizations/:orgId/team',
                 ErrorBoundary: PageError,
                 lazy: async () => {
@@ -182,6 +199,25 @@ export const marketingRoutes: RouteObject[] = [
                     lazy: async () => {
                       const { WorkspaceRolesPage, loadWorkspaceRoles } = await workspaceSettings();
                       return { Component: WorkspaceRolesPage, loader: loadWorkspaceRoles };
+                    },
+                  },
+                  {
+                    path: 'privacy',
+                    lazy: async () => {
+                      const { PrivacyPage, loadPrivacy, savePrivacy } = await import('./privacy');
+                      return { Component: PrivacyPage, loader: loadPrivacy, action: savePrivacy };
+                    },
+                  },
+                  {
+                    path: 'personal-data',
+                    lazy: async () => {
+                      const { PersonalDataPage, loadPersonalData, handlePersonalData } =
+                        await import('./personal-data');
+                      return {
+                        Component: PersonalDataPage,
+                        loader: loadPersonalData,
+                        action: handlePersonalData,
+                      };
                     },
                   },
                 ],

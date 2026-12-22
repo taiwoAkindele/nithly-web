@@ -78,6 +78,8 @@ export const WorkspaceSettingsLayout = () => (
     links={[
       { to: 'general', label: 'General' },
       { to: 'roles', label: 'Roles and permissions' },
+      { to: 'privacy', label: 'Privacy' },
+      { to: 'personal-data', label: 'Personal data' },
     ]}
   />
 );
