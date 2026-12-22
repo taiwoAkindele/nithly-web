@@ -17,12 +17,14 @@ const Field = ({
   label,
   hint,
   error,
+  announceError,
   className,
   children,
 }: {
   label: React.ReactNode;
   hint?: React.ReactNode;
   error?: React.ReactNode;
+  announceError?: boolean;
   className?: string;
   children: (control: FieldControlProps) => React.ReactNode;
 }) => {
@@ -30,6 +32,12 @@ const Field = ({
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
+  const errorMessage = error && (
+    <p id={errorId} className="flex items-start gap-1.5 text-sm font-medium text-destructive">
+      <CircleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+      {error}
+    </p>
+  );
 
   return (
     <div className={cn('flex flex-col gap-2', className)}>
@@ -44,11 +52,12 @@ const Field = ({
           {hint}
         </p>
       )}
-      {error && (
-        <p id={errorId} className="flex items-start gap-1.5 text-sm font-medium text-destructive">
-          <CircleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {error}
-        </p>
+      {announceError ? (
+        <div aria-live="polite" className="empty:sr-only">
+          {errorMessage}
+        </div>
+      ) : (
+        errorMessage
       )}
     </div>
   );

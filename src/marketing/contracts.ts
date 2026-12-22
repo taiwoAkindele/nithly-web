@@ -1,11 +1,112 @@
 // Phase 1 browser contract from nithly-server/packages/contracts/src/index.ts.
 // Keep these schemas in sync until the contract package is distributed independently.
 import { z } from 'zod';
+import {
+  collectionHold,
+  collectionReadiness,
+  fieldId,
+  formDraft,
+  formDraftInput,
+  privacyDetails,
+  privacyRetention,
+} from './form-contracts';
+
+export * from './form-contracts';
 
 export const apiBase = '/api/v1';
 export const id = z.uuid();
 const email = z.email().max(254);
-const role = z.enum(['owner', 'member']);
+export const role = z.enum(['owner', 'member']);
+
+/**
+ * Every workspace capability has a name. Code checks permissions, never roles, so a new
+ * role (such as Administrator) is a change to `rolePermissions` alone.
+ */
+export const permissions = [
+  'workspace.read',
+  'workspace.update',
+  'members.read',
+  'members.invite',
+  'members.remove',
+  'invitations.read',
+  'invitations.manage',
+  'websites.read',
+  'websites.create',
+  'websites.update',
+  'websites.verify',
+  'websites.lifecycle',
+  'forms.read',
+  'forms.manage',
+  'submissions.read',
+  'submissions.manage',
+  'submissions.export',
+  'submissions.delete',
+  'privacy.read',
+  'privacy.manage',
+] as const;
+export const permission = z.enum(permissions);
+export type Role = z.infer<typeof role>;
+export type Permission = z.infer<typeof permission>;
+export const rolePermissions = {
+  owner: permissions,
+  // Members see form definitions but no personal data. Reading, exporting and deleting
+  // responses, and privacy settings, stay with owners until the role model grows.
+  member: ['workspace.read', 'members.read', 'websites.read', 'forms.read'],
+} as const satisfies Record<Role, readonly Permission[]>;
+
+const directoryQuery = z.strictObject({
+  q: z.string().trim().max(100).default(''),
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const memberPageQuery = directoryQuery.extend({
+  role: role.optional(),
+  sort: z.enum(['name', 'email', 'role', 'joinedAt']).default('name'),
+  direction: z.enum(['asc', 'desc']).default('asc'),
+});
+
+export const invitationStatus = z.enum(['pending', 'accepted', 'rejected', 'cancelled', 'expired']);
+export const invitationPageQuery = directoryQuery.extend({
+  status: z.union([invitationStatus, z.literal('all')]).default('pending'),
+  sort: z.enum(['email', 'sentAt', 'expiresAt']).default('sentAt'),
+  direction: z.enum(['asc', 'desc']).default('desc'),
+});
+
+const pageOf = <Row extends z.ZodType>(row: Row) =>
+  z.strictObject({
+    items: z.array(row),
+    total: z.number().int().nonnegative(),
+    page: z.number().int().positive(),
+    pageSize: z.number().int().min(1).max(100),
+  });
+
+export const memberDirectoryRow = z.strictObject({
+  id,
+  email,
+  role,
+  name: z.string().min(1).nullable(),
+  joinedAt: z.iso.datetime().nullable(),
+});
+
+export const invitationDirectoryRow = z.strictObject({
+  id,
+  email,
+  role: z.literal('member'),
+  status: invitationStatus,
+  inviter: z.string().min(1).nullable(),
+  sentAt: z.iso.datetime().nullable(),
+  expiresAt: z.iso.datetime(),
+  delivery: z.enum(['sending', 'sent', 'failed']).nullable(),
+});
+
+export const memberPage = pageOf(memberDirectoryRow);
+export const invitationPage = pageOf(invitationDirectoryRow);
+
+export type MemberPageQuery = z.infer<typeof memberPageQuery>;
+export type InvitationPageQuery = z.infer<typeof invitationPageQuery>;
+export type MemberDirectoryRow = z.infer<typeof memberDirectoryRow>;
+export type InvitationDirectoryRow = z.infer<typeof invitationDirectoryRow>;
 
 export const apiError = z.strictObject({
   code: z.enum([
@@ -15,7 +116,28 @@ export const apiError = z.strictObject({
     'forbidden',
     'not_found',
     'conflict',
+    'website_limit',
+    'website_exists',
+    'operation_conflict',
+    'stale_website',
+    'website_archived',
+    'domain_verified',
+    'domain_missing',
+    'no_active_verification',
     'request_too_large',
+    'form_closed',
+    'form_archived',
+    'form_limit',
+    'stale_form',
+    'stale_privacy',
+    'stale_agreements',
+    'email_unverified',
+    'form_changed',
+    'attempt_expired',
+    'submission_conflict',
+    'export_too_large',
+    'response_restricted',
+    'too_many_records',
     'rate_limited',
     'unavailable',
     'internal',
@@ -26,26 +148,65 @@ export const apiError = z.strictObject({
 });
 
 const accountEmail = email.trim().toLowerCase();
+export const minNewPasswordLength = 15;
+export const maxPasswordLength = 128;
+const newPassword = z.string().min(minNewPasswordLength).max(maxPasswordLength);
+
 export const passwordSignIn = z.strictObject({
   email: accountEmail,
-  password: z.string().min(1).max(128),
+  password: z.string().min(1).max(maxPasswordLength),
 });
-export const requestPasswordCode = z.strictObject({ email: accountEmail });
-export const confirmPasswordCode = z.strictObject({
+export const requestRegistrationLink = z.strictObject({
   email: accountEmail,
-  code: z.string().regex(/^\d{10}$/),
-  password: z.string().min(15).max(128),
+  inviteId: id.optional(),
 });
+export const confirmRegistrationLink = z.strictObject({
+  token: z.base64url().length(43),
+  password: newPassword,
+});
+export const completedRegistration = z.strictObject({
+  ok: z.literal(true),
+  inviteId: id.optional(),
+});
+export const requestPasswordReset = z.strictObject({
+  email: accountEmail,
+  inviteId: id.optional(),
+});
+export const confirmPasswordReset = confirmRegistrationLink;
+export const completedPasswordReset = completedRegistration;
 export const session = z.strictObject({
   user: z.strictObject({ id, email }),
   expiresAt: z.iso.datetime(),
   invitationPending: z.boolean(),
 });
+export const updateAccountProfile = z.strictObject({
+  firstName: z.string().trim().max(80),
+  lastName: z.string().trim().max(80),
+});
+export const accountProfile = updateAccountProfile.extend({
+  id,
+  email,
+  emailVerifiedAt: z.iso.datetime().nullable(),
+  canChangePassword: z.boolean(),
+});
+export const changeAccountPassword = z.strictObject({
+  currentPassword: passwordSignIn.shape.password,
+  newPassword: confirmRegistrationLink.shape.password,
+});
 export const createOrganization = z.strictObject({
   name: z.string().trim().min(2).max(100),
   operationId: id,
 });
-export const organization = z.strictObject({ id, name: z.string(), role });
+export const renameOrganization = createOrganization.pick({ name: true });
+export const workspacePreference = z.strictObject({ organizationId: id.nullable() });
+export const setWorkspacePreference = z.strictObject({ organizationId: id });
+export const organization = z.strictObject({
+  id,
+  name: z.string(),
+  role,
+  /** What the signed-in user may do here. Show or hide actions with this, not with role. */
+  permissions: z.array(permission),
+});
 export const organizations = z.array(organization);
 export const members = z.array(z.strictObject({ id, email, role }));
 export const inviteMember = z.strictObject({ email: accountEmail });
@@ -56,6 +217,17 @@ export const invitationPreview = z.strictObject({
   organizationName: z.string(),
   expiresAt: z.iso.datetime(),
 });
+export const invitationProof = confirmRegistrationLink.pick({ token: true });
+export const invitationResponsePreview = invitationPreview.extend({
+  passwordMode: z.enum(['new', 'existing']),
+});
+export const joinInvitedOrganization = z.discriminatedUnion('mode', [
+  confirmRegistrationLink.extend({ mode: z.literal('new') }),
+  invitationProof.extend({
+    mode: z.literal('existing'),
+    password: passwordSignIn.shape.password,
+  }),
+]);
 export const seatUsage = z.strictObject({
   limit: z.number().int().positive(),
   occupied: z.number().int().nonnegative(),
@@ -63,3 +235,508 @@ export const seatUsage = z.strictObject({
   available: z.number().int().nonnegative(),
 });
 export const acknowledged = z.strictObject({ ok: z.literal(true) });
+
+/** A website: the business resource forms, analytics and campaigns will belong to. */
+export const websiteName = z.string().trim().min(2).max(80);
+/** A domain or pasted web address. The server reduces it with normalizeHostname. */
+export const domainInput = z.string().trim().min(1).max(2048);
+export const websiteStatus = z.enum(['active', 'archived']);
+export const liveDomainStatus = z.enum(['unverified', 'verified']);
+export const domainReleaseReason = z.enum(['owner_released', 'domain_changed', 'support_recovery']);
+export const verificationResult = z.enum([
+  'verified',
+  'not_found',
+  'mismatch',
+  'lookup_failed',
+  'expired',
+  'code_replaced',
+  'claimed_elsewhere',
+]);
+/** Why production is not eligible. Empty when it is. */
+export const productionBlocker = z.enum(['archived', 'no_domain', 'domain_unverified']);
+
+export const websiteDomain = z.strictObject({
+  id,
+  hostname: z.string(),
+  status: liveDomainStatus,
+  verifiedAt: z.iso.datetime().nullable(),
+  /** The current challenge while the domain is unverified; null once verified. */
+  verification: z
+    .strictObject({
+      expiresAt: z.iso.datetime(),
+      expired: z.boolean(),
+      lastCheckedAt: z.iso.datetime().nullable(),
+      lastResult: verificationResult.nullable(),
+      /** The DNS record to publish. Only for people who may verify, and only while unexpired. */
+      record: z.strictObject({ name: z.string(), value: z.string() }).nullable(),
+    })
+    .nullable(),
+});
+export const releasedDomain = z.strictObject({
+  id,
+  hostname: z.string(),
+  releasedAt: z.iso.datetime(),
+  reason: domainReleaseReason,
+});
+export const websiteReadiness = z.strictObject({
+  domainVerified: z.boolean(),
+  productionEligible: z.boolean(),
+  blockers: z.array(productionBlocker),
+});
+/** A public identifier, not a credential: knowing it grants nothing. */
+export const websiteEnvironment = z.strictObject({
+  id,
+  environment: z.enum(['production', 'development']),
+});
+export const websitePerson = z.strictObject({ id, name: z.string().min(1).nullable(), email });
+export const website = z.strictObject({
+  id,
+  name: z.string(),
+  status: websiteStatus,
+  /** Changes with every change to the website; edits send it back to detect a stale page. */
+  revision: z.number().int().nonnegative(),
+  createdAt: z.iso.datetime(),
+  /** Null when the creator's account no longer exists. */
+  createdBy: websitePerson.nullable(),
+  archivedAt: z.iso.datetime().nullable(),
+  /** Live domains. One at most in this release; empty after a release until a new one is set. */
+  domains: z.array(websiteDomain),
+  /** The most recent released domains, newest first. */
+  releasedDomains: z.array(releasedDomain).max(10),
+  readiness: websiteReadiness,
+  environments: z.array(websiteEnvironment).length(2),
+});
+export const websiteUsage = z.strictObject({
+  /** The workspace's effective limit: its own override, or the configured default. */
+  limit: z.number().int().positive(),
+  /** Active websites. Archived websites don't count. */
+  active: z.number().int().nonnegative(),
+  available: z.number().int().nonnegative(),
+});
+export const websiteRow = z.strictObject({
+  id,
+  name: z.string(),
+  status: websiteStatus,
+  hostname: z.string().nullable(),
+  domainStatus: liveDomainStatus.nullable(),
+  productionEligible: z.boolean(),
+  createdAt: z.iso.datetime(),
+});
+export const websitePageQuery = directoryQuery.extend({
+  status: websiteStatus.default('active'),
+  sort: z.enum(['name', 'createdAt']).default('createdAt'),
+  direction: z.enum(['asc', 'desc']).default('desc'),
+});
+export const websitePage = pageOf(websiteRow).extend({ usage: websiteUsage });
+export const createWebsite = z.strictObject({
+  name: websiteName,
+  domain: domainInput,
+  operationId: id,
+});
+const expectedRevision = z.number().int().nonnegative();
+export const renameWebsite = z.strictObject({ revision: expectedRevision, name: websiteName });
+export const setWebsiteDomain = z.strictObject({ revision: expectedRevision, domain: domainInput });
+export const releaseDomain = z.strictObject({ confirmHostname: z.string().trim().max(2048) });
+export const verificationCheck = z.strictObject({ result: verificationResult, website });
+
+export type Website = z.infer<typeof website>;
+export type WebsiteDomain = z.infer<typeof websiteDomain>;
+export type WebsiteRow = z.infer<typeof websiteRow>;
+export type WebsitePageQuery = z.infer<typeof websitePageQuery>;
+export type VerificationResult = z.infer<typeof verificationResult>;
+export type ProductionBlocker = z.infer<typeof productionBlocker>;
+
+/** A form belongs to one website. Archived forms are listed apart. */
+export const formName = z.string().trim().min(1).max(80);
+export const formStatus = z.enum(['draft', 'live', 'closed', 'archived']);
+export const formRow = z.strictObject({
+  id,
+  name: z.string(),
+  status: formStatus,
+  website: z.strictObject({ id, name: z.string() }),
+  /** The published version number, or null if never published. */
+  currentVersion: z.number().int().positive().nullable(),
+  updatedAt: z.iso.datetime(),
+});
+export const formPageQuery = directoryQuery.extend({
+  /** `active`: draft, live and closed forms. */
+  status: z.enum(['active', 'archived']).default('active'),
+  websiteId: id.optional(),
+  sort: z.enum(['name', 'updatedAt']).default('updatedAt'),
+  direction: z.enum(['asc', 'desc']).default('desc'),
+});
+export const formPage = pageOf(formRow);
+export const formProblem = z.strictObject({ fieldId: fieldId.nullable(), message: z.string() });
+export const formVersionSummary = z.strictObject({
+  id,
+  version: z.number().int().positive(),
+  publishedAt: z.iso.datetime(),
+  publishedBy: websitePerson.nullable(),
+  retiredAt: z.iso.datetime().nullable(),
+});
+export const formDetail = z.strictObject({
+  id,
+  name: z.string(),
+  status: formStatus,
+  /** Identifies the hosted page. Not a credential. */
+  publicId: z.string(),
+  /**
+   * Where the form is shared from: its hosted page, and the script that sizes an embedded form
+   * to fit. Null when this server has no public host configured.
+   */
+  links: z.strictObject({ page: z.url(), embedScript: z.url() }).nullable(),
+  /** Changes with every change to the form. Renames send it back. */
+  revision: z.number().int().nonnegative(),
+  /** Changes with every draft edit. Saves, publishing and tests send it back. */
+  draftRevision: z.number().int().nonnegative(),
+  website: z.strictObject({
+    id,
+    name: z.string(),
+    status: websiteStatus,
+    productionEligible: z.boolean(),
+  }),
+  /** The workspace's privacy readiness for this form, with its own policy link counted. */
+  collection: collectionReadiness,
+  draft: formDraft,
+  /** True when the draft differs from the published version, or nothing is published. */
+  draftChanged: z.boolean(),
+  currentVersion: z.number().int().positive().nullable(),
+  /** What must be fixed before the draft can be published. Empty when it can be. */
+  problems: z.array(formProblem),
+  /** The most recent versions, newest first. */
+  versions: z.array(formVersionSummary).max(20),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  archivedAt: z.iso.datetime().nullable(),
+});
+export const createForm = z.strictObject({ websiteId: id, name: formName, operationId: id });
+export const renameForm = z.strictObject({ revision: expectedRevision, name: formName });
+export const saveFormDraft = z.strictObject({
+  draftRevision: expectedRevision,
+  draft: formDraftInput,
+});
+export const publishForm = z.strictObject({ draftRevision: expectedRevision });
+const testAnswer = z.union([z.string().max(20_000), z.array(z.string().max(64)).max(50)]);
+export const testSubmission = z.strictObject({
+  attemptId: id,
+  draftRevision: expectedRevision,
+  answers: z.record(z.string().max(64), testAnswer),
+  marketingConsent: z.boolean(),
+});
+export const testSubmissionResult = z.strictObject({ submissionId: id, replayed: z.boolean() });
+/** A member's verdict on a response, and whether it changed anything. */
+export const reviewResult = z.strictObject({
+  submissionId: id,
+  status: z.enum(['accepted', 'spam']),
+  changed: z.boolean(),
+});
+/** How many members one form can notify. */
+export const notifyRecipientsLimit = 50;
+export const notificationStatus = z.enum(['pending', 'sent', 'failed', 'skipped', 'uncertain']);
+export const notificationPerson = z.strictObject({
+  id,
+  name: z.string().min(1).nullable(),
+  email,
+  /** Whether their role lets them read responses, which a recipient needs. */
+  canReceive: z.boolean(),
+});
+export const notificationDelivery = z.strictObject({
+  id: z.string(),
+  /** Null when the member's account no longer exists. */
+  recipient: websitePerson.nullable(),
+  status: notificationStatus,
+  /** About a test response. */
+  test: z.boolean(),
+  attempts: z.number().int().nonnegative(),
+  /** A short code such as `timeout`, `no_access` or `email_disabled`. */
+  reason: z.string().nullable(),
+  at: z.iso.datetime(),
+});
+export const formNotifications = z.strictObject({
+  /** The form's revision; a change sends it back. */
+  revision: z.number().int().nonnegative(),
+  /** False while this server is set not to send notification email. */
+  emailEnabled: z.boolean(),
+  recipients: z.array(id).max(notifyRecipientsLimit),
+  /** The workspace's members, to choose from. */
+  people: z.array(notificationPerson).max(1_000),
+  /** The most recent emails about this form, newest first. */
+  recent: z.array(notificationDelivery).max(10),
+});
+export const setFormNotifications = z.strictObject({
+  revision: expectedRevision,
+  userIds: z.array(id).max(notifyRecipientsLimit),
+});
+
+/** The longest period one list or export covers, and the most rows one export holds. */
+export const responseRangeDaysLimit = 366;
+export const responseExportRowLimit = 10_000;
+/** Responses past this many from the newest can't be paged to; narrow the period instead. */
+export const responseDepthLimit = 10_000;
+export const responseEnvironment = z.enum(['production', 'development']);
+export const responseStatus = z.enum(['accepted', 'spam']);
+export const responseSource = z.enum(['hosted', 'embed', 'test']);
+/**
+ * Which responses: one environment (tests live in development), one status, and a period of at
+ * most a year. With no period, the last 30 days.
+ */
+export const responseFilter = z.strictObject({
+  environment: responseEnvironment.default('production'),
+  status: responseStatus.default('accepted'),
+  from: z.iso.datetime().optional(),
+  to: z.iso.datetime().optional(),
+});
+export const responsePageQuery = responseFilter.extend({
+  page: z.coerce.number().int().min(1).max(500).default(1),
+  pageSize: z.coerce
+    .number()
+    .int()
+    .refine((size) => [20, 50, 100].includes(size))
+    .default(20),
+});
+/** An exact email, sent in a body so it never appears in an address or a log. */
+export const responseSearch = z.strictObject({
+  email: email.trim().toLowerCase(),
+  environment: responseEnvironment.default('production'),
+  status: responseStatus.default('accepted'),
+});
+export const responseConversion = z.enum(['counted', 'voided', 'none']);
+/** The latest emails about a response, in one word. */
+export const responseNotified = z.enum(['none', 'sent', 'pending', 'problem', 'not_sent']);
+export const responseRow = z.strictObject({
+  id,
+  receivedAt: z.iso.datetime(),
+  source: responseSource,
+  /** The published version answered; null for a test of the draft. */
+  version: z.number().int().positive().nullable(),
+  email: z.string().nullable(),
+  /** The first two other answers, shortened, to tell responses apart. */
+  preview: z.array(z.strictObject({ label: z.string(), value: z.string() })).max(2),
+  status: responseStatus,
+  conversion: responseConversion,
+  notified: responseNotified,
+  /** Processing restricted at the person's request. */
+  restricted: z.boolean(),
+});
+export const responsePage = pageOf(responseRow).extend({
+  range: z.strictObject({ from: z.iso.datetime(), to: z.iso.datetime() }),
+});
+export const responseSearchResult = z.strictObject({
+  items: z.array(responseRow).max(100),
+  /** All matches; only the newest 100 are listed. */
+  total: z.number().int().nonnegative(),
+});
+export const responseAnswer = z.strictObject({
+  fieldId: z.string(),
+  label: z.string(),
+  type: z.string(),
+  /** The answer as people read it: option labels, not identifiers. Empty when unanswered. */
+  values: z.array(z.string()),
+  /** The answer as stored, for a correction: option identifiers for a choice. */
+  raw: z.array(z.string()),
+  required: z.boolean(),
+  /** The choices a choice question offered, for a correction. Null for other questions. */
+  options: z.array(z.strictObject({ id: z.string(), label: z.string() })).nullable(),
+});
+export const responseEventType = z.enum([
+  'received',
+  'marked_spam',
+  'marked_not_spam',
+  'corrected',
+  'restricted',
+  'unrestricted',
+  'consent_withdrawn',
+]);
+export const responseDetail = z.strictObject({
+  id,
+  formId: id,
+  receivedAt: z.iso.datetime(),
+  environment: responseEnvironment,
+  source: responseSource,
+  version: z.number().int().positive().nullable(),
+  /** For a test of the draft: the draft revision it answered. */
+  draftRevision: z.number().int().nonnegative().nullable(),
+  status: responseStatus,
+  signals: z.array(z.enum(['honeypot', 'too_fast', 'burst'])),
+  reviewed: z.strictObject({ at: z.iso.datetime(), by: websitePerson.nullable() }).nullable(),
+  email: z.string().nullable(),
+  answers: z.array(responseAnswer).max(30),
+  conversion: z
+    .strictObject({
+      status: z.enum(['counted', 'voided']),
+      occurredAt: z.iso.datetime(),
+      history: z
+        .array(
+          z.strictObject({
+            status: z.enum(['counted', 'voided']),
+            at: z.iso.datetime(),
+            reason: z.enum(['marked_spam', 'marked_not_spam']),
+            actor: websitePerson.nullable(),
+          }),
+        )
+        .max(100),
+    })
+    .nullable(),
+  /** What the person chose, when the form asked for marketing consent. */
+  marketingConsent: z.enum(['given', 'not_given']).nullable(),
+  consent: z
+    .strictObject({
+      status: z.enum(['given', 'withdrawn']),
+      purpose: z.string(),
+      wording: z.string(),
+      history: z
+        .array(
+          z.strictObject({
+            status: z.enum(['given', 'withdrawn']),
+            at: z.iso.datetime(),
+            channel: z.enum(['form', 'dashboard', 'request']),
+          }),
+        )
+        .max(100),
+    })
+    .nullable(),
+  notifications: z.array(notificationDelivery).max(50),
+  events: z
+    .array(
+      z.strictObject({
+        type: responseEventType,
+        at: z.iso.datetime(),
+        actor: websitePerson.nullable(),
+      }),
+    )
+    .max(100),
+  /** When retention erases it. */
+  retainUntil: z.iso.datetime(),
+  restricted: z.strictObject({ at: z.iso.datetime(), by: websitePerson.nullable() }).nullable(),
+  /** Which answers were corrected, when and by whom; never the old value. */
+  corrections: z
+    .array(
+      z.strictObject({
+        fieldId: z.string(),
+        label: z.string(),
+        at: z.iso.datetime(),
+        by: websitePerson.nullable(),
+      }),
+    )
+    .max(100),
+});
+/** A member's correction of one answer, checked against the question as it was asked. */
+export const correctAnswer = z.strictObject({
+  fieldId: z.string().max(64),
+  value: z.union([z.string().max(20_000), z.array(z.string().max(64)).max(50)]),
+});
+export const restrictionResult = z.strictObject({ restricted: z.boolean(), changed: z.boolean() });
+export const consentWithdrawal = z.strictObject({ withdrawn: z.number().int().nonnegative() });
+/** The most records one personal data request covers; more must be handled with support. */
+export const personalDataLimit = 500;
+export const personalDataQuery = z.strictObject({ email: email.trim().toLowerCase() });
+export const personRecord = z.strictObject({
+  id,
+  form: z.strictObject({ id, name: z.string() }),
+  website: z.strictObject({ id, name: z.string() }).nullable(),
+  receivedAt: z.iso.datetime(),
+  environment: responseEnvironment,
+  status: responseStatus,
+  restricted: z.boolean(),
+  /** Marketing consent: what was chosen, or whether it was later withdrawn. */
+  consent: z.enum(['given', 'withdrawn', 'not_given']).nullable(),
+});
+export const personalData = z.strictObject({
+  email: z.string(),
+  /** Every record found; more than the limit can't be handled here. */
+  total: z.number().int().nonnegative(),
+  records: z.array(personRecord).max(personalDataLimit),
+});
+/** Deleting everything for one address: the address is typed again to confirm. */
+export const deletePersonalData = personalDataQuery.extend({
+  confirm: z.string().trim().toLowerCase().max(254),
+});
+export const personalDataDeleted = z.strictObject({ deleted: z.number().int().nonnegative() });
+export const responseExportRequest = responseFilter;
+/** A single-use download code: 32 random bytes, base64url. */
+export const exportTicket = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+/**
+ * A single-use download, valid for a minute, for the member who asked. The code is sent back in
+ * the body of `POST /exports/download`, never in an address, so no log or history keeps it.
+ */
+export const responseExport = z.strictObject({
+  ticket: exportTicket,
+  rows: z.number().int().nonnegative(),
+  expiresAt: z.iso.datetime(),
+});
+export const exportDownload = z.strictObject({ ticket: exportTicket });
+
+export type FormRow = z.infer<typeof formRow>;
+export type FormPageQuery = z.infer<typeof formPageQuery>;
+export type FormDetail = z.infer<typeof formDetail>;
+export type FormVersionSummary = z.infer<typeof formVersionSummary>;
+export type FormNotifications = z.infer<typeof formNotifications>;
+export type NotificationDelivery = z.infer<typeof notificationDelivery>;
+export type ReviewResult = z.infer<typeof reviewResult>;
+export type ResponseFilter = z.infer<typeof responseFilter>;
+export type ResponsePageQuery = z.infer<typeof responsePageQuery>;
+export type ResponseRow = z.infer<typeof responseRow>;
+export type ResponsePage = z.infer<typeof responsePage>;
+export type ResponseSearchResult = z.infer<typeof responseSearchResult>;
+export type ResponseDetail = z.infer<typeof responseDetail>;
+export type ResponseExport = z.infer<typeof responseExport>;
+export type ResponseAnswer = z.infer<typeof responseAnswer>;
+export type PersonalData = z.infer<typeof personalData>;
+export type PersonRecord = z.infer<typeof personRecord>;
+
+export const agreementVersion = z.string().trim().min(1).max(64);
+export const agreementDecision = z.enum(['accepted', 'rejected']);
+export const agreementRecord = z.strictObject({
+  termsVersion: agreementVersion,
+  dpaVersion: agreementVersion,
+  decision: agreementDecision,
+  at: z.iso.datetime(),
+  by: websitePerson.nullable(),
+});
+
+/** A workspace's privacy settings, as owners see and change them. */
+export const privacySettings = z.strictObject({
+  /** 0 until the first save. Saves send it back, so a stale page is refused. */
+  revision: z.number().int().nonnegative(),
+  details: privacyDetails.nullable(),
+  /** Null until an owner confirms it; until then the defaults apply. */
+  retention: privacyRetention.nullable(),
+  defaults: privacyRetention,
+  /** A support hold, if any: shown as a status, never with its reason or notes. */
+  hold: collectionHold.nullable(),
+  agreements: z.strictObject({
+    /** The versions Nithly has published, or null before any are. */
+    current: z
+      .strictObject({
+        termsVersion: agreementVersion,
+        termsUrl: z.url(),
+        dpaVersion: agreementVersion,
+        dpaUrl: z.url(),
+        summary: z.string().nullable(),
+      })
+      .nullable(),
+    /** The last versions accepted, which is what eligibility rests on. */
+    accepted: agreementRecord.nullable(),
+    /** The latest decision on any version, accepted or rejected. */
+    latest: agreementRecord.nullable(),
+    /** Newer versions are published and the workspace hasn't decided on them yet. */
+    updatePending: z.boolean(),
+  }),
+  readiness: collectionReadiness,
+  updatedAt: z.iso.datetime().nullable(),
+  updatedBy: websitePerson.nullable(),
+});
+export const savePrivacyDetails = privacyDetails.extend({
+  revision: z.number().int().nonnegative(),
+});
+/** An owner's decision on the published Terms and processing agreement. */
+export const saveAgreementDecision = z.strictObject({
+  termsVersion: agreementVersion,
+  dpaVersion: agreementVersion,
+  decision: agreementDecision,
+  revision: z.number().int().nonnegative(),
+});
+export const savePrivacyRetention = privacyRetention.extend({
+  revision: z.number().int().nonnegative(),
+});
+export type PrivacySettingsView = z.infer<typeof privacySettings>;

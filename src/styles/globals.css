@@ -7,6 +7,12 @@
 @import 'tw-animate-css';
 @import './tokens.css';
 
+/* Radix focuses the highlighted option even when the list opens by pointer, so the
+   ring would show on mouse use; the highlight tint marks the focused option instead. */
+[data-slot='select-item']:focus-visible {
+  outline: none;
+}
+
 /* `light:` utilities apply only in the light theme. */
 @custom-variant light (&:where([data-theme=light], [data-theme=light] *));
 

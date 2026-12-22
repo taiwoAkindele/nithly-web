@@ -1,4 +1,10 @@
-import { Link, Outlet, isRouteErrorResponse, useRouteError } from 'react-router';
+import {
+  Link,
+  Outlet,
+  isRouteErrorResponse,
+  useRouteError,
+  useRouteLoaderData,
+} from 'react-router';
 import { Logo } from '@/components/logo';
 import { SkipLink } from '@/components/skip-link';
 import { ThemeSwitch } from '@/components/theme-switch';
@@ -20,15 +26,14 @@ export const RequestError = ({
   </Alert>
 );
 
-export const MarketingLayout = () => {
+const PublicLayout = () => {
   const [theme, setTheme] = useTheme();
 
   return (
     <>
-      <SkipLink />
       <header className="border-b border-divider bg-surface">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <Link to="/organizations" aria-label="Nithly organizations">
+          <Link to="/" aria-label="Nithly home">
             <Logo />
           </Link>
           <ThemeSwitch theme={theme} setTheme={setTheme} />
@@ -37,6 +42,16 @@ export const MarketingLayout = () => {
       <main id="main" tabIndex={-1} className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
         <Outlet />
       </main>
+    </>
+  );
+};
+
+export const MarketingLayout = () => {
+  const application = useRouteLoaderData('authenticated');
+  return (
+    <>
+      <SkipLink />
+      {application ? <Outlet /> : <PublicLayout />}
     </>
   );
 };
@@ -58,9 +73,15 @@ export const PageError = () => {
         requestId={error instanceof ApiFailure ? error.requestId : undefined}
       />
       {unavailable ? (
-        <Button asChild>
-          <Link to="/organizations">Go to organizations</Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {/* / opens the last workspace the account can still reach. */}
+          <Button asChild>
+            <Link to="/">Go to my workspace</Link>
+          </Button>
+          <Button asChild variant="secondary">
+            <Link to="/organizations">All workspaces</Link>
+          </Button>
+        </div>
       ) : (
         <Button onClick={() => window.location.reload()}>Try again</Button>
       )}

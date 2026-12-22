@@ -4,9 +4,15 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'coverage/**'] },
+  { ignores: ['dist/**', 'coverage/**', 'e2e/.state/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    // Browser tests run in Node and drive the browser.
+    files: ['e2e/**/*.ts', 'playwright.config.ts'],
+    languageOptions: { globals: globals.node },
+    rules: { '@typescript-eslint/consistent-type-imports': 'error' },
+  },
   {
     files: ['src/**/*.{ts,tsx}'],
     languageOptions: { globals: globals.browser },

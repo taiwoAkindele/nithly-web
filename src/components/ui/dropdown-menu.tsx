@@ -37,7 +37,7 @@ const DropdownMenuItem = ({
       data-variant={variant}
       className={cn(
         // Radix moves focus between items; the highlighted item gets the hover tint.
-        "relative flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-3 text-[0.9375rem] outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-hover data-[variant=destructive]:text-destructive [&_svg]:size-[1.125rem] [&_svg]:shrink-0 [&_svg:not([class*='text-'])]:text-muted-foreground data-[variant=destructive]:[&_svg]:text-destructive",
+        "relative flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-3 text-[0.9375rem] text-foreground no-underline outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-hover data-[variant=destructive]:text-destructive [&_svg]:size-[1.125rem] [&_svg]:shrink-0 [&_svg:not([class*='text-'])]:text-muted-foreground data-[variant=destructive]:[&_svg]:text-destructive",
         className,
       )}
       {...props}

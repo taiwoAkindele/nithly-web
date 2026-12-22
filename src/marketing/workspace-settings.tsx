@@ -1,0 +1,282 @@
+import { useEffect, useRef, useState } from 'react';
+import { Check, Minus } from 'lucide-react';
+import {
+  Link,
+  replace,
+  useFetcher,
+  useLoaderData,
+  type ActionFunctionArgs,
+  type LoaderFunctionArgs,
+} from 'react-router';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { useToast } from '@/components/ui/toast';
+import { PageHeader } from '@/layouts/page-header';
+import { formFailure, marketingApi, requireAuthentication } from './api';
+import {
+  id,
+  permissions,
+  renameOrganization,
+  rolePermissions,
+  type Permission,
+  type Role,
+} from './contracts';
+import { RequestError } from './layout';
+import { roleLabel, type loadWorkspaceOverview } from './organizations';
+import { can } from './permissions';
+import { SettingsRow, SettingsSection } from './settings-layout';
+
+/**
+ * /organizations/:orgId/settings opens General. Older Team links carried their view in
+ * the query (?tab=invitations, filters), so a query sends the visit to Team instead.
+ */
+export const openWorkspaceSettings = ({ params, request }: LoaderFunctionArgs) => {
+  const organizationId = id.safeParse(params.orgId);
+  if (!organizationId.success) throw new Response(null, { status: 404 });
+  const { search } = new URL(request.url);
+  const base = `/organizations/${organizationId.data}/settings`;
+  // Older Team links carried their view here; Team now has its own address.
+  return replace(
+    search ? `/organizations/${organizationId.data}/team${search}` : `${base}/general`,
+  );
+};
+
+export const renameWorkspace = async ({ params, request }: ActionFunctionArgs) => {
+  const organizationId = id.safeParse(params.orgId);
+  if (!organizationId.success) throw new Response(null, { status: 404 });
+  const input = renameOrganization.safeParse({ name: (await request.formData()).get('name') });
+  if (!input.success) {
+    return { fieldError: 'Enter a workspace name between 2 and 100 characters.' };
+  }
+  try {
+    await requireAuthentication(
+      marketingApi.renameOrganization(organizationId.data, input.data, request.signal),
+    );
+    return { saved: true as const };
+  } catch (error) {
+    return { error: formFailure(error) };
+  }
+};
+
+const RenameWorkspaceForm = ({ name, onDone }: { name: string; onDone: () => void }) => {
+  const rename = useFetcher<typeof renameWorkspace>();
+  const notify = useToast();
+  const pending = rename.state !== 'idle';
+  const result = rename.data;
+  const handled = useRef(result);
+
+  useEffect(() => {
+    if (rename.state === 'idle' && result && 'saved' in result && handled.current !== result) {
+      handled.current = result;
+      notify({ title: 'Workspace renamed.', variant: 'success' });
+      onDone();
+    }
+  }, [rename.state, result, notify, onDone]);
+
+  return (
+    <rename.Form method="post" className="space-y-4">
+      {result && 'error' in result && <RequestError {...result.error} />}
+      <Field
+        label="Workspace name"
+        error={result && 'fieldError' in result ? result.fieldError : undefined}
+      >
+        {(control) => (
+          <Input
+            {...control}
+            name="name"
+            autoComplete="organization"
+            defaultValue={name}
+            required
+            minLength={2}
+            maxLength={100}
+            readOnly={pending}
+            autoFocus
+          />
+        )}
+      </Field>
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button variant="secondary">Cancel</Button>
+        </DialogClose>
+        <Button type="submit" disabled={pending}>
+          {pending ? 'Saving…' : 'Save name'}
+        </Button>
+      </DialogFooter>
+    </rename.Form>
+  );
+};
+
+export const WorkspaceGeneralPage = () => {
+  const { organization, seats } = useLoaderData<typeof loadWorkspaceOverview>();
+  const [renaming, setRenaming] = useState(false);
+  const canRename = can(organization, 'workspace.update');
+  const canManageTeam = can(organization, 'members.invite');
+
+  return (
+    <>
+      <PageHeader title="General" />
+      <SettingsSection
+        id="workspace-details"
+        title="Workspace"
+        description={`Details everyone in ${organization.name} can see.`}
+      >
+        <SettingsRow
+          label="Name"
+          action={
+            canRename && (
+              <Button size="sm" variant="secondary" onClick={() => setRenaming(true)}>
+                Rename
+              </Button>
+            )
+          }
+        >
+          <span className="wrap-anywhere font-medium">{organization.name}</span>
+        </SettingsRow>
+        <SettingsRow label="Your role">
+          {roleLabel(organization.role)}
+          <p className="text-muted-foreground">
+            {organization.role === 'owner'
+              ? 'You can rename this workspace and manage its team.'
+              : 'Owners rename this workspace and manage its team.'}
+          </p>
+        </SettingsRow>
+        <SettingsRow
+          label="Seats"
+          action={
+            <Button asChild size="sm" variant="secondary">
+              <Link to={`/organizations/${organization.id}/team`}>
+                {canManageTeam ? 'Manage team' : 'View team'}
+              </Link>
+            </Button>
+          }
+        >
+          {seats.available.toLocaleString()} of {seats.limit.toLocaleString()} available
+          <p className="text-muted-foreground">
+            {seats.occupied.toLocaleString()} occupied, {seats.reserved.toLocaleString()} reserved
+            by pending invitations.
+          </p>
+        </SettingsRow>
+      </SettingsSection>
+      <Dialog open={renaming} onOpenChange={setRenaming}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Rename workspace</DialogTitle>
+            <DialogDescription>
+              The new name appears for everyone in this workspace. Links and invitations keep
+              working.
+            </DialogDescription>
+          </DialogHeader>
+          <RenameWorkspaceForm name={organization.name} onDone={() => setRenaming(false)} />
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+};
+
+export const loadWorkspaceRoles = async ({ params, request }: LoaderFunctionArgs) => {
+  const organizationId = id.safeParse(params.orgId);
+  if (!organizationId.success) throw new Response(null, { status: 404 });
+  return requireAuthentication(marketingApi.organization(organizationId.data, request.signal));
+};
+
+/** What each permission lets a person do, in the words the Roles page shows. */
+const permissionLabels: Record<Permission, string> = {
+  'workspace.read': 'View the workspace and its seat usage',
+  'workspace.update': 'Rename the workspace',
+  'members.read': 'View the team',
+  'members.invite': 'Invite people and resend invitations',
+  'members.remove': 'Remove members',
+  'invitations.read': 'View invitations',
+  'invitations.manage': 'Cancel invitations',
+  'websites.read': 'View websites and their verification status',
+  'websites.create': 'Add websites',
+  'websites.update': 'Rename websites and set their domains',
+  'websites.verify': 'See DNS records and verify domains',
+  'websites.lifecycle': 'Archive and restore websites, and release domains',
+  'forms.read': 'View forms and their embed code',
+  'forms.manage': 'Create, edit, publish and archive forms',
+  'submissions.read': 'View form responses',
+  'submissions.manage':
+    'Mark responses as spam, correct answers, restrict processing and record consent withdrawals',
+  'submissions.export': 'Export form responses',
+  'submissions.delete': 'Delete form responses',
+  'privacy.read': 'View privacy settings',
+  'privacy.manage': 'Change privacy settings',
+};
+
+const granted = (role: Role, permission: Permission) =>
+  (rolePermissions[role] as readonly Permission[]).includes(permission);
+
+const Allowed = ({ allowed }: { allowed: boolean }) =>
+  allowed ? (
+    <>
+      <Check aria-hidden className="size-4 text-success" />
+      <span className="sr-only">Allowed</span>
+    </>
+  ) : (
+    <>
+      <Minus aria-hidden className="size-4 text-muted-foreground" />
+      <span className="sr-only">Not allowed</span>
+    </>
+  );
+
+export const WorkspaceRolesPage = () => {
+  const organization = useLoaderData<typeof loadWorkspaceRoles>();
+  return (
+    <>
+      <PageHeader
+        title="Roles and permissions"
+        description={`Each person has one role in ${organization.name}. Your role here is ${roleLabel(organization.role)}.`}
+      />
+      <div className="rounded-md border border-divider bg-surface">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Permission</TableHead>
+              <TableHead className="w-24 text-center">Owner</TableHead>
+              <TableHead className="w-24 text-center">Member</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {permissions.map((permission) => (
+              <TableRow key={permission}>
+                <TableCell className="whitespace-normal">{permissionLabels[permission]}</TableCell>
+                <TableCell>
+                  <span className="flex justify-center">
+                    <Allowed allowed={granted('owner', permission)} />
+                  </span>
+                </TableCell>
+                <TableCell>
+                  <span className="flex justify-center">
+                    <Allowed allowed={granted('member', permission)} />
+                  </span>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <p className="mt-4 text-sm text-muted-foreground">
+        Owners can’t be removed from a workspace. Roles can’t be changed yet.
+      </p>
+    </>
+  );
+};

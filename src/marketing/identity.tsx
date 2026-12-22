@@ -21,7 +21,7 @@ export const startSignIn = async ({ request }: ActionFunctionArgs) => {
   }
   try {
     await marketingApi.signIn(credentials.data, request.signal);
-    return replace(invitation ? invitationPath(invitation) : '/organizations');
+    return replace(invitation ? invitationPath(invitation) : '/');
   } catch (error) {
     return formFailure(error);
   }
@@ -89,20 +89,4 @@ export const signOut = async ({ request }: ActionFunctionArgs) => {
   } catch (error) {
     return formFailure(error);
   }
-};
-
-export const AccountActions = ({ email }: { email: string }) => {
-  const logout = useFetcher<typeof signOut>();
-
-  return (
-    <div className="mb-7 space-y-3">
-      <logout.Form method="post" action="/sign-out" className="flex flex-wrap items-center gap-3">
-        <p className="min-w-0 text-sm break-all text-muted-foreground">{email}</p>
-        <Button type="submit" variant="secondary" size="sm" disabled={logout.state !== 'idle'}>
-          {logout.state === 'idle' ? 'Sign out' : 'Signing out…'}
-        </Button>
-      </logout.Form>
-      {logout.data && <RequestError {...logout.data} />}
-    </div>
-  );
 };
