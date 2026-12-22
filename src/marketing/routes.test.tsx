@@ -876,3 +876,84 @@ describe('marketing foundation', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+describe('workspace home', () => {
+  const homeApi = (privacy: unknown) =>
+    withAccount(async (path) => {
+      switch (String(path).split('?')[0]) {
+        case '/api/v1/session':
+          return Response.json(session);
+        case '/api/v1/organizations':
+          return Response.json([organization]);
+        case `/api/v1/organizations/${organization.id}`:
+          return Response.json(organization);
+        case `/api/v1/organizations/${organization.id}/seats`:
+          return Response.json(seats);
+        case `/api/v1/organizations/${organization.id}/privacy`:
+          return Response.json(privacy);
+        case `/api/v1/organizations/${organization.id}/websites`:
+          return Response.json({
+            items: [],
+            total: 0,
+            page: 1,
+            pageSize: 20,
+            usage: { limit: 10, active: 0, available: 10 },
+          });
+        default:
+          throw new Error(`Unexpected request ${String(path)}`);
+      }
+    });
+  const accepted = {
+    termsVersion: 'terms-2026-06',
+    dpaVersion: 'dpa-2026-06',
+    decision: 'accepted',
+    at: '2026-06-01T09:00:00.000Z',
+    by: null,
+  };
+  const privacy = (updatePending: boolean) => ({
+    revision: 4,
+    details: {
+      controllerName: 'Riverbend Studio Ltd',
+      privacyEmail: 'privacy@example.com',
+      privacyPolicyUrl: 'https://riverbend.example.test/privacy',
+    },
+    retention: { acceptedDays: 365, spamDays: 30, testDays: 30 },
+    defaults: { acceptedDays: 365, spamDays: 30, testDays: 30 },
+    hold: null,
+    agreements: {
+      current: {
+        termsVersion: 'terms-2026-12',
+        termsUrl: 'https://synthetic.example.test/terms',
+        dpaVersion: 'dpa-2026-12',
+        dpaUrl: 'https://synthetic.example.test/dpa',
+        summary: null,
+      },
+      accepted,
+      latest: accepted,
+      updatePending,
+    },
+    readiness: { ready: true, blockers: [] },
+    updatedAt: null,
+    updatedBy: null,
+  });
+
+  it('tells owners when Nithly publishes new agreements, without stopping anything', async () => {
+    open(`/organizations/${organization.id}`, homeApi(privacy(true)));
+    expect(
+      await screen.findByRole('heading', { name: 'Nithly has updated its agreements' }),
+    ).toBeVisible();
+    expect(screen.getByText(/Real responses continue as before/)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Review the agreements' })).toHaveAttribute(
+      'href',
+      `/organizations/${organization.id}/settings/privacy`,
+    );
+  });
+
+  it('says nothing once the owners have decided', async () => {
+    open(`/organizations/${organization.id}`, homeApi(privacy(false)));
+    expect(await screen.findByRole('heading', { name: organization.name })).toBeVisible();
+    expect(
+      screen.queryByRole('heading', { name: 'Nithly has updated its agreements' }),
+    ).not.toBeInTheDocument();
+  });
+});

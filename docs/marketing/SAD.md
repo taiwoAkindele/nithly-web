@@ -50,7 +50,7 @@ Statements are marked **Built**, **Planned** or **Decision needed**.
 | Shared data | `core/` (users, workspaces, memberships; global) |
 | Platform services | `platform/access` (the one permission check), `audit`, `jobs`, `mail`, `public-host` |
 | Features | `modules/auth`, `account`, `organizations`, `websites`, `form-catalog`, `forms`, `submissions`, `hosted-forms`, `notifications`, `responses`, `personal-data`, `privacy`, `retention` |
-| Operator tools | `scripts/` (approve collection, recover a domain, clean up delivery records) |
+| Operator tools | `scripts/` (collection reviews and suspensions, agreement rejections report, the activation migration, domain recovery, delivery clean-up) |
 
 **Rules:** a repository is the only place that declares indexes on its collections; other modules use what its module exports; the module graph has no cycles (`form-catalog` and `core` exist to keep it so). Controllers require a session through `SessionGuard` and read the person through `@CurrentUser()`; permission checks are in services because they lock inside transactions. Request and response shapes are Zod contracts shared with the dashboard.
 
@@ -73,11 +73,12 @@ Timestamps are stored in UTC. Lists use indexed, workspace-scoped queries with b
 1. **Sign-in:** password (scrypt) or OpenID Connect with PKCE → a server session, stored as a digest, in a host-only HttpOnly cookie; 12 hours.
 2. **Domain verification:** issue a TXT code → the server looks up DNS outside any transaction → commits only if nothing changed meanwhile.
 3. **Publishing:** the draft at the previewed revision becomes an immutable version; the form points at it.
-4. **Intake** (public host): attempt token issued with the page → answers checked against that version → one transaction writes the form, website, verified domain, workspace and privacy settings (so a concurrent close, release or withdrawn approval conflicts), stores the response, receipt, conversion, consent record and notification job → only then success.
+4. **Intake** (public host): attempt token issued with the page → answers checked against that version → one transaction writes the form, website, verified domain, workspace and privacy settings (so a concurrent close, release or support hold conflicts), stores the response, receipt, conversion, consent record and notification job → only then success.
 5. **Team email:** a job per response sends one email per recipient with the provider's idempotency key, re-checking permission per recipient.
 6. **Export:** a single-use code (stored as a digest) → `POST /exports/download` with the code in the body → permission checked again → streamed CSV or JSON.
 7. **Deletion:** one transaction erases a response's answers, consent, history, receipts and delivery records, cancels waiting jobs and marks the conversion.
-8. **Retention:** an hourly job, one per hour across servers, erases expired responses in bounded batches, holding restricted ones.
+8. **Collection activation:** eligibility is one function shared by the server and the dashboard (`collectionBlockers`): a support hold first, then the agreements, then the privacy details. Workspaces activate themselves; support only places or lifts holds through an audited script that dry-runs first and keeps a decision history on the workspace. New agreement versions are configuration; they never remove eligibility.
+9. **Retention:** an hourly job, one per hour across servers, erases expired responses in bounded batches, holding restricted ones.
 
 ## 6. Cross-cutting design
 

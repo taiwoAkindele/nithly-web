@@ -451,7 +451,10 @@ describe('sharing a form', () => {
             detail({
               status: 'live',
               currentVersion: 1,
-              collection: { ready: false, blockers: ['retention_unconfirmed', 'not_approved'] },
+              collection: {
+                ready: false,
+                blockers: ['agreements_not_accepted', 'retention_unconfirmed'],
+              },
             }),
           )
         : undefined,
@@ -460,12 +463,30 @@ describe('sharing a form', () => {
     const warning = (await screen.findByText('Not taking responses yet')).closest('div');
     expect(warning).toHaveTextContent('Confirm how long responses are kept in Settings → Privacy.');
     expect(warning).toHaveTextContent(
-      'Nithly hasn’t turned on real responses for this workspace yet.',
+      'Accept Nithly’s Terms and data processing agreement in Settings → Privacy.',
     );
     expect(screen.getByRole('link', { name: 'Go to Privacy settings' })).toHaveAttribute(
       'href',
       `/organizations/${orgId}/settings/privacy`,
     );
+  });
+
+  it('shows a review as a status, with nothing for the owner to fix in Privacy', async () => {
+    const fetch = api(owner, (path) =>
+      path === apiForm
+        ? Response.json(
+            detail({
+              status: 'live',
+              currentVersion: 1,
+              collection: { ready: false, blockers: ['under_review'] },
+            }),
+          )
+        : undefined,
+    );
+    open(`${editorPath}?tab=share`, fetch);
+    const warning = (await screen.findByText('Not taking responses yet')).closest('div');
+    expect(warning).toHaveTextContent('Nithly is reviewing this workspace');
+    expect(screen.queryByRole('link', { name: 'Go to Privacy settings' })).not.toBeInTheDocument();
   });
 
   it('sends only people who can see privacy settings there', async () => {
@@ -1058,20 +1079,33 @@ describe('privacy settings', () => {
   const settingsPath = `/organizations/${orgId}/settings/privacy`;
   const apiPrivacy = `/api/v1/organizations/${orgId}/privacy`;
   const defaults = { acceptedDays: 365, spamDays: 30, testDays: 30 };
+  const current = {
+    termsVersion: 'terms-2026-12',
+    termsUrl: 'https://synthetic.example.test/terms',
+    dpaVersion: 'dpa-2026-12',
+    dpaUrl: 'https://synthetic.example.test/dpa',
+    summary: 'Clearer wording on data transfers.',
+  };
+  const completeDetails = {
+    controllerName: 'Riverbend Studio Ltd',
+    privacyEmail: 'privacy@example.com',
+    privacyPolicyUrl: 'https://riverbend.example.test/privacy',
+  };
   const empty = {
     revision: 0,
     details: null,
     retention: null,
     defaults,
-    approval: null,
+    hold: null,
+    agreements: { current, accepted: null, latest: null, updatePending: false },
     readiness: {
       ready: false,
       blockers: [
+        'agreements_not_accepted',
         'controller_missing',
         'contact_missing',
         'policy_missing',
         'retention_unconfirmed',
-        'not_approved',
       ],
     },
     updatedAt: null,
@@ -1128,6 +1162,137 @@ describe('privacy settings', () => {
         revision: 0,
       },
     ]);
+  });
+
+  it('accepts the agreements, after which real responses start by themselves', async () => {
+    const setUp = {
+      ...empty,
+      revision: 2,
+      details: completeDetails,
+      retention: defaults,
+      readiness: { ready: false, blockers: ['agreements_not_accepted'] },
+    };
+    const acceptedNow = {
+      termsVersion: current.termsVersion,
+      dpaVersion: current.dpaVersion,
+      decision: 'accepted',
+      at: '2026-12-22T09:00:00.000Z',
+      by: { id: session.user.id, name: 'Ada Obi', email: session.user.email },
+    };
+    let accepted = false;
+    const fetch = api(owner, (path, init) => {
+      if (path === apiPrivacy) {
+        return Response.json(
+          accepted
+            ? {
+                ...setUp,
+                revision: 3,
+                agreements: { ...setUp.agreements, accepted: acceptedNow, latest: acceptedNow },
+                readiness: { ready: true, blockers: [] },
+              }
+            : setUp,
+        );
+      }
+      if (path === `${apiPrivacy}/agreements` && init?.method === 'PUT') {
+        accepted = true;
+        return Response.json({ ...setUp, revision: 3 });
+      }
+      return undefined;
+    });
+    const { user } = open(settingsPath, fetch);
+    const warning = (await screen.findByText('Not taking real responses yet')).closest('div');
+    expect(warning).toHaveTextContent('Accept Nithly’s Terms and data processing agreement.');
+    expect(warning).toHaveTextContent('Real responses start by themselves once these are done.');
+    await user.click(screen.getByRole('button', { name: 'Review and accept' }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Terms and data processing agreement' }),
+    );
+    expect(
+      dialog.getByRole('link', { name: /Terms of Service, version terms-2026-12/ }),
+    ).toHaveAttribute('href', current.termsUrl);
+    const accept = dialog.getByRole('button', { name: 'Accept' });
+    expect(accept).toBeDisabled();
+    expect(dialog.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
+    await user.click(
+      dialog.getByRole('checkbox', { name: /accept them on behalf of Riverbend Studio Ltd/ }),
+    );
+    await user.click(accept);
+    expect(await screen.findByText('Agreements accepted.')).toBeVisible();
+    expect(sent(fetch, `${apiPrivacy}/agreements`, 'PUT')).toEqual([
+      {
+        revision: 2,
+        termsVersion: current.termsVersion,
+        dpaVersion: current.dpaVersion,
+        decision: 'accepted',
+      },
+    ]);
+    expect(await screen.findByText('Collecting real responses')).toBeVisible();
+    expect(screen.getByText(/This isn’t a legal review/)).toBeVisible();
+  });
+
+  it('announces new versions without stopping collection, and records a rejection', async () => {
+    const earlier = {
+      termsVersion: 'terms-2026-06',
+      dpaVersion: 'dpa-2026-06',
+      decision: 'accepted',
+      at: '2026-06-01T09:00:00.000Z',
+      by: null,
+    };
+    const ready = {
+      ...empty,
+      revision: 4,
+      details: completeDetails,
+      retention: defaults,
+      agreements: { current, accepted: earlier, latest: earlier, updatePending: true },
+      readiness: { ready: true, blockers: [] },
+    };
+    const fetch = api(owner, (path, init) => {
+      if (path === apiPrivacy) return Response.json(ready);
+      if (path === `${apiPrivacy}/agreements` && init?.method === 'PUT') {
+        return Response.json({ ...ready, revision: 5 });
+      }
+      return undefined;
+    });
+    const { user } = open(settingsPath, fetch);
+    expect(await screen.findByText('Collecting real responses')).toBeVisible();
+    const notice = screen.getByText('Nithly has updated its agreements').closest('div');
+    expect(notice).toHaveTextContent('Clearer wording on data transfers.');
+    expect(notice).toHaveTextContent('Real responses continue under the versions you accepted.');
+    await user.click(screen.getByRole('button', { name: 'Review the agreements' }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Terms and data processing agreement' }),
+    );
+    await user.click(dialog.getByRole('button', { name: 'Reject' }));
+    expect(
+      await screen.findByText(
+        'Your rejection is recorded. Real responses continue under the versions you accepted before.',
+      ),
+    ).toBeVisible();
+    expect(sent(fetch, `${apiPrivacy}/agreements`, 'PUT')).toEqual([
+      {
+        revision: 4,
+        termsVersion: current.termsVersion,
+        dpaVersion: current.dpaVersion,
+        decision: 'rejected',
+      },
+    ]);
+  });
+
+  it('shows a suspension as a status, never with its reason', async () => {
+    const fetch = api(owner, (path) =>
+      path === apiPrivacy
+        ? Response.json({
+            ...empty,
+            hold: 'suspended',
+            readiness: { ready: false, blockers: ['suspended', 'agreements_not_accepted'] },
+          })
+        : undefined,
+    );
+    open(settingsPath, fetch);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Real responses are suspended');
+    expect(alert).toHaveTextContent('Contact Nithly support to find out more.');
+    expect(alert).not.toHaveTextContent('Accept Nithly’s Terms');
   });
 
   it('tells members that owners manage privacy, without asking for the settings', async () => {

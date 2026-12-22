@@ -8,6 +8,7 @@ import {
 import { z } from 'zod';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogClose,
@@ -19,6 +20,7 @@ import {
 } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/layouts/page-header';
 import { ApiFailure, formFailure, marketingApi, requireAuthentication } from './api';
 import { collectionReasons } from './collection';
@@ -50,6 +52,13 @@ export const loadPrivacy = async ({ params, request }: LoaderFunctionArgs) => {
 const privacyIntent = z.discriminatedUnion('intent', [
   z.strictObject({ intent: z.literal('details'), revision: z.number(), values: z.unknown() }),
   z.strictObject({ intent: z.literal('retention'), revision: z.number(), values: z.unknown() }),
+  z.strictObject({
+    intent: z.literal('agreements'),
+    revision: z.number(),
+    termsVersion: z.string(),
+    dpaVersion: z.string(),
+    decision: z.enum(['accepted', 'rejected']),
+  }),
 ]);
 
 export type PrivacyResult = {
@@ -89,8 +98,24 @@ export const savePrivacy = async ({
   if (!body.success) {
     return { error: { message: 'That action is unavailable.', requestId: undefined } };
   }
-  const { intent, revision, values } = body.data;
   try {
+    if (body.data.intent === 'agreements') {
+      const { revision, termsVersion, dpaVersion, decision } = body.data;
+      const saved = await requireAuthentication(
+        marketingApi.decideAgreements(
+          orgId,
+          { revision, termsVersion, dpaVersion, decision },
+          request.signal,
+        ),
+      );
+      if (decision === 'accepted') return { notice: 'Agreements accepted.' };
+      return {
+        notice: saved.agreements.accepted
+          ? 'Your rejection is recorded. Real responses continue under the versions you accepted before.'
+          : 'Your rejection is recorded.',
+      };
+    }
+    const { intent, revision, values } = body.data;
     if (intent === 'details') {
       const input = privacyDetails.safeParse(values);
       if (!input.success) return { fields: fieldMessages(input.error, detailMessages) };
@@ -325,13 +350,157 @@ const RetentionDialog = ({
   );
 };
 
+/** Whether the workspace takes real responses, and if not, why and what to do. */
+const CollectionStatus = ({
+  privacy,
+  reasons,
+}: {
+  privacy: PrivacySettingsView;
+  reasons: string[];
+}) => {
+  if (privacy.readiness.ready) {
+    return (
+      <Alert variant="success" title="Collecting real responses">
+        Your setup meets Nithly’s platform requirements, so published forms on verified websites
+        take real responses. This isn’t a legal review: your business stays responsible for its
+        notices, lawful basis and compliance.
+      </Alert>
+    );
+  }
+  const [first] = reasons;
+  if (privacy.hold === 'suspended' || privacy.hold === 'rejected') {
+    return (
+      <Alert
+        variant="danger"
+        title={
+          privacy.hold === 'suspended' ? 'Real responses are suspended' : 'Real responses stay off'
+        }
+      >
+        {first} Test responses from Preview keep working.
+      </Alert>
+    );
+  }
+  if (privacy.hold === 'review') {
+    return (
+      <Alert variant="warning" title="Under review">
+        {first} Test responses from Preview keep working.
+      </Alert>
+    );
+  }
+  return (
+    <Alert variant="warning" title="Not taking real responses yet">
+      <ul className="list-disc space-y-1 pl-5">
+        {reasons.map((reason) => (
+          <li key={reason}>{reason}</li>
+        ))}
+      </ul>
+      <p className="mt-2">
+        Real responses start by themselves once these are done. Test responses from Preview keep
+        working meanwhile.
+      </p>
+    </Alert>
+  );
+};
+
+/** Accept or reject the published agreements, on behalf of the business. */
+const AgreementsDialog = ({
+  privacy,
+  current,
+  businessName,
+  onOpenChange,
+}: {
+  privacy: PrivacySettingsView;
+  current: NonNullable<PrivacySettingsView['agreements']['current']>;
+  businessName: string;
+  onOpenChange: (open: boolean) => void;
+}) => {
+  const deciding = useFetcher<PrivacyResult>();
+  const pending = deciding.state !== 'idle';
+  const result = pending ? undefined : deciding.data;
+  const [agreed, setAgreed] = useState(false);
+  useFeedback(deciding, { inlineErrors: true, onDone: () => onOpenChange(false) });
+  const decide = (decision: 'accepted' | 'rejected') =>
+    void deciding.submit(
+      {
+        intent: 'agreements',
+        revision: privacy.revision,
+        termsVersion: current.termsVersion,
+        dpaVersion: current.dpaVersion,
+        decision,
+      },
+      submitJson,
+    );
+  const update = privacy.agreements.accepted !== null;
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Terms and data processing agreement</DialogTitle>
+          <DialogDescription>
+            {update
+              ? 'Nithly has published new versions. Your earlier acceptance stays in effect either way.'
+              : 'Accepting them is the last step before real responses.'}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          {result?.error && <RequestError {...result.error} />}
+          {current.summary && update && (
+            <div>
+              <p className="text-sm font-medium">What changed</p>
+              <p className="text-sm text-muted-foreground">{current.summary}</p>
+            </div>
+          )}
+          <ul className="space-y-1 text-sm">
+            <li>
+              <a href={current.termsUrl} target="_blank" rel="noopener noreferrer">
+                Terms of Service, version {current.termsVersion}
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            </li>
+            <li>
+              <a href={current.dpaUrl} target="_blank" rel="noopener noreferrer">
+                Data processing agreement, version {current.dpaVersion}
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            </li>
+          </ul>
+          <div className="flex items-start gap-3">
+            <Checkbox
+              id="agreements-accept"
+              checked={agreed}
+              disabled={pending}
+              onCheckedChange={(checked) => setAgreed(checked === true)}
+            />
+            <Label htmlFor="agreements-accept" className="font-normal">
+              I’ve read them, and I accept them on behalf of {businessName}.
+            </Label>
+          </div>
+        </div>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="secondary">Cancel</Button>
+          </DialogClose>
+          {update && (
+            <Button variant="secondary" disabled={pending} onClick={() => decide('rejected')}>
+              Reject
+            </Button>
+          )}
+          <Button disabled={pending || !agreed} onClick={() => decide('accepted')}>
+            {pending ? 'Saving…' : 'Accept'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
 const days = (count: number) => `${count.toLocaleString()} ${count === 1 ? 'day' : 'days'}`;
 
 const NotSet = () => <span className="text-muted-foreground">Not set</span>;
 
 export const PrivacyPage = () => {
   const { organization, privacy } = useLoaderData<typeof loadPrivacy>();
-  const [editing, setEditing] = useState<'details' | 'retention' | null>(null);
+  const [editing, setEditing] = useState<'details' | 'retention' | 'agreements' | null>(null);
 
   if (!privacy) {
     return (
@@ -352,7 +521,7 @@ export const PrivacyPage = () => {
         {label}
       </Button>
     );
-  const { details, retention, readiness } = privacy;
+  const { details, retention, readiness, agreements } = privacy;
   const shownRetention = retention ?? privacy.defaults;
   const reasons = collectionReasons(readiness.blockers, 'workspace');
 
@@ -363,19 +532,19 @@ export const PrivacyPage = () => {
         description={`Who is responsible for the information ${organization.name}’s forms collect, and how long it is kept.`}
       />
       <div className="space-y-10">
-        {readiness.ready ? (
-          <Alert variant="success" title="Ready for real responses">
-            Your privacy setup is complete and Nithly has approved this workspace. Published forms
-            on verified websites take real responses.
-          </Alert>
-        ) : (
-          <Alert variant="warning" title="Not taking real responses yet">
-            <ul className="list-disc space-y-1 pl-5">
-              {reasons.map((reason) => (
-                <li key={reason}>{reason}</li>
-              ))}
-            </ul>
-            <p className="mt-2">Test responses from Preview keep working meanwhile.</p>
+        <CollectionStatus privacy={privacy} reasons={reasons} />
+        {agreements.current && agreements.updatePending && (
+          <Alert variant="info" title="Nithly has updated its agreements">
+            {agreements.current.summary && <p>{agreements.current.summary}</p>}
+            <p className="mt-2">
+              Real responses continue under the versions you accepted. Review the new versions and
+              accept or reject them.
+            </p>
+            {canManage && (
+              <Button size="sm" className="mt-3" onClick={() => setEditing('agreements')}>
+                Review the agreements
+              </Button>
+            )}
           </Alert>
         )}
         <SettingsSection
@@ -432,17 +601,48 @@ export const PrivacyPage = () => {
             </SettingsRow>
           ))}
         </SettingsSection>
-        <SettingsSection id="privacy-approval" title="Real responses">
-          <SettingsRow label="Nithly approval">
-            {privacy.approval ? (
-              <>Approved {formatDateTime(privacy.approval.approvedAt)}</>
-            ) : (
+        <SettingsSection
+          id="privacy-agreements"
+          title="Agreements"
+          description="Nithly’s Terms of Service and data processing agreement, accepted on behalf of the business."
+        >
+          <SettingsRow
+            label="Terms and processing agreement"
+            action={
+              canManage &&
+              agreements.current &&
+              !agreements.updatePending && (
+                <Button size="sm" variant="secondary" onClick={() => setEditing('agreements')}>
+                  {agreements.accepted ? 'Review' : 'Review and accept'}
+                </Button>
+              )
+            }
+          >
+            {agreements.accepted ? (
               <>
-                Not yet approved
+                Accepted {formatDateTime(agreements.accepted.at)}
                 <p className="text-muted-foreground">
-                  Nithly turns on real responses after reviewing your privacy setup.
+                  Terms {agreements.accepted.termsVersion} · Processing agreement{' '}
+                  {agreements.accepted.dpaVersion}
+                  {agreements.accepted.by &&
+                    ` · by ${agreements.accepted.by.name ?? agreements.accepted.by.email}`}
                 </p>
               </>
+            ) : (
+              <>
+                <NotSet />
+                <p className="text-muted-foreground">
+                  {agreements.current
+                    ? 'Needed before real responses.'
+                    : 'Nithly hasn’t published them yet.'}
+                </p>
+              </>
+            )}
+            {agreements.latest?.decision === 'rejected' && (
+              <p className="text-muted-foreground">
+                You rejected version {agreements.latest.termsVersion} on{' '}
+                {formatDateTime(agreements.latest.at)}.
+              </p>
             )}
           </SettingsRow>
           {privacy.updatedAt && (
@@ -460,6 +660,14 @@ export const PrivacyPage = () => {
       </div>
       {editing === 'details' && (
         <DetailsDialog privacy={privacy} open onOpenChange={() => setEditing(null)} />
+      )}
+      {editing === 'agreements' && agreements.current && (
+        <AgreementsDialog
+          privacy={privacy}
+          current={agreements.current}
+          businessName={details?.controllerName ?? organization.name}
+          onOpenChange={() => setEditing(null)}
+        />
       )}
       {editing === 'retention' && (
         <RetentionDialog privacy={privacy} open onOpenChange={() => setEditing(null)} />

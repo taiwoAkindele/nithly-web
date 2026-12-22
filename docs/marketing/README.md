@@ -12,7 +12,7 @@ This repository is the dashboard for Nithly's marketing and customer acquisition
 | `nithly-server/docs/architecture.md` | Modules, data ownership, collections, transactions and concurrency |
 | `nithly-server/docs/authorization.md` | Permissions, roles and how they are enforced |
 | `nithly-server/docs/api/` | The websites, forms, responses and personal data, privacy and public forms APIs |
-| `nithly-server/docs/runbooks/` | Support procedures: domains, collection approval, personal data requests, retention, notifications |
+| `nithly-server/docs/runbooks/` | Support procedures: domains, collection reviews and suspensions, personal data requests, retention, notifications |
 | `nithly-server/docs/privacy-operations.md` | What personal data is held, where and for how long, and how privacy operations extend to future modules |
 | `nithly-server/docs/legal-responsibilities.md` | The legal and organisational decisions still open before real collection |
 

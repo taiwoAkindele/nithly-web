@@ -1,6 +1,6 @@
 import { redirect } from 'react-router';
 import type { z } from 'zod';
-import type { savePrivacyDetails, savePrivacyRetention } from './contracts';
+import type { saveAgreementDecision, savePrivacyDetails, savePrivacyRetention } from './contracts';
 import {
   accountProfile,
   acknowledged,
@@ -438,6 +438,11 @@ export const marketingApi = {
     body: z.infer<typeof savePrivacyRetention>,
     signal: AbortSignal,
   ) => request(`/organizations/${id}/privacy/retention`, privacySettings, signal, body, 'PUT'),
+  decideAgreements: (
+    id: string,
+    body: z.infer<typeof saveAgreementDecision>,
+    signal: AbortSignal,
+  ) => request(`/organizations/${id}/privacy/agreements`, privacySettings, signal, body, 'PUT'),
   /** Personal data requests: the address always travels in a body. */
   findPersonalData: (id: string, email: string, signal: AbortSignal) =>
     request(`/organizations/${id}/personal-data/search`, personalData, signal, { email }),

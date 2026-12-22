@@ -192,8 +192,30 @@ export const loadWorkspaceOverview = async ({ params, request }: LoaderFunctionA
 };
 
 /** Home also reads the oldest active websites, to suggest the next website step. */
+/**
+ * Whether Nithly has published agreements this workspace hasn't decided on yet, for the people who
+ * decide. Optional: Home still opens if the privacy settings can't be read.
+ */
+const readAgreementUpdate = async (
+  organization: { id: string; permissions: readonly Parameters<typeof can>[1][] },
+  signal: AbortSignal,
+) => {
+  if (!can(organization, 'privacy.manage')) return false;
+  const privacy = await requireAuthentication(marketingApi.privacy(organization.id, signal)).catch(
+    (error: unknown) => {
+      if (signal.aborted) throw error;
+      return null;
+    },
+  );
+  return privacy?.agreements.updatePending ?? false;
+};
+
 export const loadWorkspaceHome = async (args: LoaderFunctionArgs) => {
-  const overview = await loadWorkspaceOverview(args);
+  const loaded = await loadWorkspaceOverview(args);
+  const overview = {
+    ...loaded,
+    agreementUpdate: await readAgreementUpdate(loaded.organization, args.request.signal),
+  };
   const { organization } = overview;
   if (!can(organization, 'websites.read')) {
     return { ...overview, websites: null };
@@ -233,7 +255,8 @@ const websiteStep = (
 
 /** Workspace home: where the user is, who is in the team, and what to do next. */
 export const WorkspaceHome = () => {
-  const { organization, seats, websites } = useLoaderData<typeof loadWorkspaceHome>();
+  const { organization, seats, websites, agreementUpdate } =
+    useLoaderData<typeof loadWorkspaceHome>();
   const step = websiteStep(organization, websites);
   const websitesPath = `/organizations/${organization.id}/websites`;
   const owner = organization.role === 'owner';
@@ -252,6 +275,27 @@ export const WorkspaceHome = () => {
         }
       />
       <div className="space-y-10">
+        {agreementUpdate && (
+          <section
+            aria-labelledby="agreements-next"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-divider bg-surface p-5"
+          >
+            <div className="min-w-0">
+              <h2 id="agreements-next" className="text-lg font-semibold">
+                Nithly has updated its agreements
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Real responses continue as before. Review the new Terms and data processing
+                agreement, then accept or reject them.
+              </p>
+            </div>
+            <Button asChild size="sm">
+              <Link to={`/organizations/${organization.id}/settings/privacy`}>
+                Review the agreements
+              </Link>
+            </Button>
+          </section>
+        )}
         {step && (
           <section
             aria-labelledby="website-next"

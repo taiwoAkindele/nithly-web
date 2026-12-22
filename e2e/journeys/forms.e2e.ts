@@ -285,10 +285,16 @@ test('personal data: found by address, copied, and the address never in the page
   expect(page.url()).not.toContain('tolu');
 });
 
-test('privacy settings show the workspace ready for real responses', async ({ page }) => {
+test('privacy settings show the workspace collecting, with its agreements accepted', async ({
+  page,
+}) => {
   await page.goto(`/organizations/${seed.orgId}/settings/privacy`);
-  await expect(page.getByText('Ready for real responses').first()).toBeVisible();
+  await expect(page.getByText('Collecting real responses').first()).toBeVisible();
+  await expect(page.getByText(/This isn’t a legal review/).first()).toBeVisible();
   await expect(page.getByText('Riverbend Studio Ltd').first()).toBeVisible();
+  await expect(page.getByText(/Terms e2e-1 · Processing agreement e2e-1/)).toBeVisible();
+  // Nothing new published since the acceptance: no update notice.
+  await expect(page.getByText('Nithly has updated its agreements')).toHaveCount(0);
 });
 
 test.describe('as a member', () => {

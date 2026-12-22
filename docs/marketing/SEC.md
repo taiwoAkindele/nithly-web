@@ -26,7 +26,7 @@ Each control is marked **Built** (implemented, with the test that proves it), **
 | Signed-in team member | Their own permissions in their workspaces only | Dashboard host, session cookie, permission check per request |
 | Respondent / any internet client | Nothing: all input untrusted | Public host, no cookies, server-side validation and limits |
 | A business's website (framing the form) | Only to frame its own forms | CSP `frame-ancestors` from verified domains |
-| Nithly support | Approving workspaces and domain recovery | Operator scripts, audited, against an explicit database |
+| Nithly support | Reviewing, rejecting, suspending and restoring a workspace's collection; domain recovery | Operator scripts, audited, with reasons, against an explicit database |
 | Email provider | Delivering minimal notifications | Receives recipient address, form and website names, a link |
 
 ## 3. Threats and controls
@@ -44,7 +44,7 @@ Each control is marked **Built** (implemented, with the test that proves it), **
 | T9 | Script injection through form content or answers | Nothing typed by a business or respondent is rendered as markup; strict CSP on public pages (`default-src 'none'`, scripts from self) | Built. Hosted form escaping tests; axe and journey runs |
 | T10 | Spam and abusive volume on public intake | Body limit sized to the largest valid response; rate limits per client and per form; honeypot and timing signals; spam stored briefly, counted nowhere | Built. Submission and boundary tests. A managed challenge (such as a CAPTCHA) if abuse appears: Planned |
 | T11 | Duplicate or forged responses and conversions | Signed attempt tokens (24 hours); replay receipts; one transaction for response, receipt, conversion, consent and job; conversions only from accepted server-side outcomes | Built. Replay and concurrency tests; journey test |
-| T12 | Real data collected before the business is ready | Server-enforced gate: verified website, complete privacy details, confirmed retention and Nithly's approval, checked inside the intake transaction | Built. Gate tests including approval withdrawn mid-submission |
+| T12 | Real data collected before the business is ready, or after it's flagged | One eligibility rule (`collectionBlockers`) enforced inside the intake transaction, on the hosted page and in the dashboard: no support hold, Nithly's agreements accepted by an owner with a verified email, privacy details and retention complete, on a verified website. Holds win over requirements; support approval never satisfies a requirement; nothing a workspace saves lifts a hold | Built. Eligibility and precedence tests; a hold placed mid-submission; the same refusal on the form post, embed post and JSON intake |
 | T13 | Spreadsheet formula injection in exports | Every cell quoted; cells starting with `=`, `+`, `-`, `@` (after any spaces), tab or carriage return prefixed with `'` | Built. CSV tests; browser journey checks a corrected `=` answer |
 | T14 | Export links leaked through logs, history or referrers | Single-use codes, 60 seconds, bound to the member, stored as digests, sent in a POST body, never in an address | Built. Export tests; browser check that no address carries a code |
 | T15 | Personal data in logs, errors, addresses, job data, audit details or emails | Logs carry request IDs and short codes only; errors never echo input; addresses only in request bodies; jobs, audit and deliveries hold identifiers and counts; team emails carry no answers | Built. End-to-end journey leak sweep across all of these; browser check of the email in the test mail catcher |
@@ -55,6 +55,8 @@ Each control is marked **Built** (implemented, with the test that proves it), **
 | T20 | A process pointed at the wrong database | Startup refuses a database name from another environment; the browser-test seed refuses anything but its own test database | Built. Foundation test |
 | T21 | Secrets in code or logs | Secrets only in the environment; synthetic values in tests; `.env` ignored by Git | Built. Production secret store: Decision needed |
 | T22 | Vulnerable or malicious dependencies | pnpm with a lockfile and supply-chain policy check; no new dependency without approval | Built. Automated dependency audits in CI: Planned |
+| T23 | Abuse by a workspace that activated itself (phishing, spam, prohibited data) | Reports and support judgement lead to a review or suspension that takes effect at once, audited with a reason code; the workspace sees only its status. No automatic risk detection exists yet | Built (manual flags). Automatic signals: Planned |
+| T24 | Activation mistaken for legal approval | The dashboard and documents say activation confirms Nithly's platform requirements only, not the business's compliance | Built |
 
 ## 4. Controls by area
 
