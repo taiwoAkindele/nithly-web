@@ -49,10 +49,14 @@ describe('vercel.json', () => {
       expect(has?.[0]?.type).toBe('host');
       const target = new URL(destination);
       expect(target.pathname).toBe('/api/:path*');
-      expect(target.hostname).toMatch(/^[a-z0-9-]+\.onrender\.com$/);
+      // The API's own custom domain or its Render address; never a dashboard host (a loop).
+      expect(target.hostname).toMatch(
+        /^(?:api\.(?:staging\.)?nithly\.com|[a-z0-9-]+\.onrender\.com)$/,
+      );
+      expect(hosts).not.toContain(target.hostname);
       // A staging dashboard must never reach the production API, nor the reverse.
       const staging = has?.[0]?.value.includes('.staging.') ?? false;
-      expect(target.hostname.includes('-staging')).toBe(staging);
+      expect(/[.-]staging[.-]/.test(target.hostname)).toBe(staging);
     }
   });
 

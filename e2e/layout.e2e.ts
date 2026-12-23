@@ -1,5 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible, expectNoSidewaysScroll } from './a11y';
+import {
+  expectAccessible,
+  expectHeadingFocused,
+  expectNoSidewaysScroll,
+  focusedElement,
+} from './a11y';
 import { expectNoCspViolations, headerPolicy, watchCsp } from './headers';
 import { formsOrigin, ownerState, readSeed } from './stack';
 
@@ -38,7 +43,34 @@ test('workspace pages', async ({ page }) => {
   ] as const) {
     await page.goto(path);
     await check(page, where);
+    await expectHeadingFocused(page, where);
   }
+});
+
+test('the skip link moves focus to the content without a ring; controls keep theirs', async ({
+  page,
+}) => {
+  await page.goto(`/organizations/${seed.orgId}/forms`);
+  // The heading takes focus once the page's data has loaded.
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('[data-slot="page-heading"]')).toBeFocused();
+  await expectHeadingFocused(page, 'forms');
+  // The skip link is the page's first stop. (After blur(), Chrome resumes Tab from the heading,
+  // so focus it directly; everything below is real key presses.)
+  const skip = page.getByRole('link', { name: 'Skip to content' });
+  await skip.focus();
+  await expect(skip).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  const main = await focusedElement(page);
+  expect(main?.slot, 'focus on the content').toBe('main');
+  expect(main?.focusVisible, 'keyboard focus on the content').toBe(true);
+  expect(main?.outline, 'ring on the content').toBe('none');
+
+  await page.keyboard.press('Tab');
+  const control = await focusedElement(page);
+  expect(control?.slot, 'the next control').not.toBe('main');
+  expect(control?.outline, 'ring on the next control').toBe('solid');
 });
 
 test('form editor tabs and a response', async ({ page }) => {

@@ -20,3 +20,25 @@ export const expectNoSidewaysScroll = async (page: Page, where: string) => {
   );
   expect.soft(overflow, `sideways scroll on ${where}`).toBeLessThanOrEqual(0);
 };
+
+/** The focused element: its focus slot, whether it matches :focus-visible, and its outline. */
+export const focusedElement = (page: Page) =>
+  page.evaluate(() => {
+    const element = document.activeElement;
+    if (!element || element === document.body) return null;
+    return {
+      slot: element.getAttribute('data-slot'),
+      focusVisible: element.matches(':focus-visible'),
+      outline: getComputedStyle(element).outlineStyle,
+    };
+  });
+
+/**
+ * The page's heading has focus, so screen readers announce the page, and shows no ring: it isn't
+ * a control (src/styles/tokens.css).
+ */
+export const expectHeadingFocused = async (page: Page, where: string) => {
+  const focused = await focusedElement(page);
+  expect.soft(focused?.slot, `heading focus on ${where}`).toBe('page-heading');
+  expect.soft(focused?.outline, `focus ring on the heading on ${where}`).toBe('none');
+};

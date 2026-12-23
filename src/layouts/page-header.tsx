@@ -30,7 +30,8 @@ export const PageHeader = ({
           <h1
             ref={headingRef}
             tabIndex={-1}
-            className="text-3xl font-semibold tracking-tight wrap-anywhere outline-none"
+            data-slot="page-heading"
+            className="text-3xl font-semibold tracking-tight wrap-anywhere"
           >
             {title}
           </h1>

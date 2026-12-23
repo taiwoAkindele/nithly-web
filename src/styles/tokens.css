@@ -44,7 +44,13 @@
   outline-offset: 2px;
 }
 
-/* Authentication headings receive focus to announce the screen. */
-[data-slot='auth-heading']:focus-visible {
+/*
+ * Focus targets that aren't controls: each page's heading takes focus when the page opens, so
+ * screen readers announce it, and <main> takes focus from the skip link. Neither is in the Tab
+ * order, so they show no ring; every control keeps the one above. (A utility such as
+ * outline-none can't do this: utilities sit in a cascade layer, which the rule above outranks.)
+ */
+[data-slot='page-heading']:focus-visible,
+[data-slot='main']:focus-visible {
   outline: none;
 }

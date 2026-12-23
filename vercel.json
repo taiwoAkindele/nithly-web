@@ -7,12 +7,12 @@
     {
       "source": "/api/:path*",
       "has": [{ "type": "host", "value": "app.staging.nithly.com" }],
-      "destination": "https://nithly-api-staging.onrender.com/api/:path*"
+      "destination": "https://api.staging.nithly.com/api/:path*"
     },
     {
       "source": "/api/:path*",
       "has": [{ "type": "host", "value": "app.nithly.com" }],
-      "destination": "https://nithly-api-production.onrender.com/api/:path*"
+      "destination": "https://api.nithly.com/api/:path*"
     },
     { "source": "/((?!api/|assets/).*)", "destination": "/index.html" }
   ],
