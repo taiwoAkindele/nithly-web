@@ -14,6 +14,11 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { RequestError } from '@/app/layout';
 import type { registerOrganization } from './organizations';
+import {
+  agreementsLoaded,
+  usePublishedWorkspaceAgreements,
+  WorkspaceAgreementField,
+} from './workspace-agreement-field';
 
 /**
  * Creates a workspace from anywhere in the app. The request goes to the workspace
@@ -30,6 +35,7 @@ export const NewWorkspaceDialog = ({
   const [operationId, setOperationId] = useState(() => crypto.randomUUID());
   const { pathname } = useLocation();
   const shownAt = useRef(pathname);
+  const agreements = usePublishedWorkspaceAgreements(open);
   const pending = registration.state !== 'idle';
   const error = registration.data;
 
@@ -72,11 +78,16 @@ export const NewWorkspaceDialog = ({
               />
             )}
           </Field>
+          <WorkspaceAgreementField
+            state={agreements}
+            error={error && 'agreementError' in error ? error.agreementError : undefined}
+            disabled={pending}
+          />
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="secondary">Cancel</Button>
             </DialogClose>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" disabled={pending || !agreementsLoaded(agreements)}>
               {pending ? 'Creating…' : 'Create workspace'}
             </Button>
           </DialogFooter>

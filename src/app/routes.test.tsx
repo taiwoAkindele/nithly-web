@@ -22,6 +22,27 @@ const seats = { limit: 5, occupied: 1, reserved: 0, available: 4 };
 const failure = (status: number, code: string, message: string) =>
   Response.json({ code, message, requestId: '3e5ac11c-cceb-4c0d-8f26-ec8905f2f17d' }, { status });
 
+/** Synthetic published agreements, as GET /agreements answers. */
+const published = {
+  account: {
+    termsVersion: 'terms-test',
+    termsUrl: 'https://legal.example.test/terms/',
+    privacyVersion: 'privacy-test',
+    privacyUrl: 'https://legal.example.test/privacy/',
+  },
+  workspace: {
+    termsVersion: 'terms-test',
+    termsUrl: 'https://legal.example.test/terms/',
+    dpaVersion: 'dpa-test',
+    dpaUrl: 'https://legal.example.test/dpa/',
+  },
+};
+const accountAgreements = { termsVersion: 'terms-test', privacyVersion: 'privacy-test' };
+const agreeToTerms = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(screen.getByRole('checkbox', { name: /Terms of Service/ }));
+  await user.click(screen.getByRole('checkbox', { name: /Privacy Policy/ }));
+};
+
 const profile = {
   id: session.user.id,
   email: session.user.email,
@@ -167,6 +188,8 @@ describe('marketing foundation', () => {
             expiresAt: session.expiresAt,
             passwordMode: 'new',
           });
+        case `${apiOrigin}/api/v1/agreements`:
+          return Response.json(published);
         case `${apiOrigin}/api/v1/invitations/${reference}/join`:
         case `${apiOrigin}/api/v1/organizations/${organization.id}`:
           return Response.json({ ...organization, ...asMember });
@@ -186,16 +209,26 @@ describe('marketing foundation', () => {
     const accept = await screen.findByRole('button', { name: 'Accept invitation' });
     expect(screen.getByRole('button', { name: 'Reject invitation' })).toBeVisible();
     expect(screen.queryByLabelText('New password')).not.toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
     await user.click(accept);
     await user.type(screen.getByLabelText('New password'), password);
     await user.type(screen.getByLabelText('Confirm password'), password);
+    expect(screen.getByRole('link', { name: /Terms of Service/ })).toHaveAttribute(
+      'href',
+      published.account.termsUrl,
+    );
+    await agreeToTerms(user);
     await user.click(screen.getByRole('button', { name: 'Join workspace' }));
     expect(await screen.findByRole('heading', { name: organization.name })).toBeVisible();
     const join = fetch.mock.calls.find(
       ([path]) => path === `${apiOrigin}/api/v1/invitations/${reference}/join`,
     );
-    expect(JSON.parse(String(join?.[1]?.body))).toEqual({ token, mode: 'new', password });
+    expect(JSON.parse(String(join?.[1]?.body))).toEqual({
+      token,
+      mode: 'new',
+      password,
+      agreements: accountAgreements,
+    });
   });
 
   it('shows the current password field for an existing account and allows rejecting instead', async () => {
@@ -293,12 +326,17 @@ describe('marketing foundation', () => {
   it('uses the signup link token only when saving the password and keeps the invitation return', async () => {
     const token = 'a'.repeat(43);
     const reference = '4bf488c9-806e-493f-adee-b8eec3f32cd0';
-    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
-      Response.json({ ok: true, inviteId: reference }),
+    const confirmPath = `${apiOrigin}/api/v1/auth/password/registration/confirm`;
+    const fetch = vi.fn<typeof globalThis.fetch>(async (path) =>
+      path === `${apiOrigin}/api/v1/agreements`
+        ? Response.json(published)
+        : Response.json({ ok: true, inviteId: reference }),
     );
+    const confirmed = () => fetch.mock.calls.filter(([path]) => path === confirmPath);
     const user = open(`/sign-up/complete#token=${token}`, fetch);
     await screen.findByRole('heading', { name: 'Finish signing up' });
-    expect(fetch).not.toHaveBeenCalled();
+    await screen.findByLabelText('New password');
+    expect(confirmed()).toHaveLength(0);
     expect(screen.queryByLabelText('Email code')).not.toBeInTheDocument();
     const password = screen.getByLabelText('New password');
     const confirmation = screen.getByLabelText('Confirm password');
@@ -307,7 +345,7 @@ describe('marketing foundation', () => {
     expect(password).toHaveAccessibleDescription('Use at least 15 characters.');
     expect(password).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Create account' }));
-    expect(fetch).not.toHaveBeenCalled();
+    expect(confirmed()).toHaveLength(0);
     expect(password).toHaveFocus();
 
     await user.type(password, ' strong password');
@@ -321,6 +359,23 @@ describe('marketing foundation', () => {
     expect(confirmation).toHaveAccessibleDescription('The passwords must match.');
     await user.type(password, '{Backspace}');
     expect(confirmation).not.toHaveAttribute('aria-invalid');
+
+    // Both boxes are required: the first unticked one takes focus and says why.
+    const terms = screen.getByRole('checkbox', { name: /Terms of Service/ });
+    const privacy = screen.getByRole('checkbox', { name: /Privacy Policy/ });
+    expect(terms).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(confirmed()).toHaveLength(0);
+    expect(terms).toHaveFocus();
+    expect(terms).toHaveAccessibleDescription(
+      'Agree to the Terms of Service to create your account.',
+    );
+    expect(privacy).toHaveAccessibleDescription('Confirm you’ve read the Privacy Policy.');
+    await user.click(terms);
+    expect(terms).not.toHaveAttribute('aria-invalid');
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(privacy).toHaveFocus();
+    await user.click(privacy);
     await user.click(screen.getByRole('button', { name: 'Create account' }));
     expect(await screen.findByText('Your account is ready. Sign in to continue.')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute(
@@ -330,9 +385,30 @@ describe('marketing foundation', () => {
     expect(fetch).toHaveBeenCalledWith(
       `${apiOrigin}/api/v1/auth/password/registration/confirm`,
       expect.objectContaining({
-        body: JSON.stringify({ token, password: 'synthetic strong password' }),
+        body: JSON.stringify({
+          token,
+          password: 'synthetic strong password',
+          agreements: accountAgreements,
+        }),
       }),
     );
+  });
+
+  it('offers no sign-up form until Nithly publishes its Terms and Privacy Policy', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (path) => {
+      if (path === `${apiOrigin}/api/v1/agreements`) {
+        return Response.json({ account: null, workspace: null });
+      }
+      throw new Error(`Unexpected request ${String(path)}`);
+    });
+    open(`/sign-up/complete#token=${'a'.repeat(43)}`, fetch);
+    expect(
+      await screen.findByText(
+        'Sign-up opens once Nithly publishes its Terms of Service and Privacy Policy.',
+      ),
+    ).toBeVisible();
+    expect(screen.queryByLabelText('New password')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create account' })).not.toBeInTheDocument();
   });
 
   it('requests a reset link and replaces the form with email instructions', async () => {
@@ -413,6 +489,8 @@ describe('marketing foundation', () => {
           return Response.json(seats);
         case `${apiOrigin}/api/v1/session/logout`:
           return Response.json({ ok: true });
+        case `${apiOrigin}/api/v1/agreements`:
+          return Response.json(published);
         default:
           throw new Error(`Unexpected request ${String(path)}`);
       }
@@ -428,6 +506,20 @@ describe('marketing foundation', () => {
       organization.name,
     );
     const register = within(dialog).getByRole('button', { name: 'Create workspace' });
+    const acceptance = await within(dialog).findByRole('checkbox', {
+      name: /data processing agreement/,
+    });
+    expect(within(dialog).getByRole('link', { name: /data processing agreement/ })).toHaveAttribute(
+      'href',
+      published.workspace.dpaUrl,
+    );
+    // Not accepted: nothing is sent, and the box says why.
+    await user.click(register);
+    expect(
+      await within(dialog).findByText('Accept the agreements to create the workspace.'),
+    ).toBeVisible();
+    expect(submissions).toHaveLength(0);
+    await user.click(acceptance);
     await user.click(register);
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       'Try again after the server reconnects.',
@@ -443,9 +535,11 @@ describe('marketing foundation', () => {
       'owner@example.com',
     );
     expect(submissions).toHaveLength(2);
-    expect(submissions[0]).toEqual(
-      expect.objectContaining({ name: organization.name, operationId: expect.any(String) }),
-    );
+    expect(submissions[0]).toEqual({
+      name: organization.name,
+      operationId: expect.any(String),
+      agreements: { termsVersion: 'terms-test', dpaVersion: 'dpa-test' },
+    });
     expect(submissions[1]).toEqual(submissions[0]);
 
     await user.click(screen.getByRole('button', { name: 'owner@example.com. Account menu' }));

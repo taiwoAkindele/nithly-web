@@ -30,16 +30,31 @@ import { RequestError } from '@/app/layout';
 import { NewWorkspaceDialog } from './new-workspace-dialog';
 import { can } from '@/lib/permissions';
 import { SeatSummary } from './seat-summary';
+import {
+  agreementsLoaded,
+  readWorkspaceAgreements,
+  usePublishedWorkspaceAgreements,
+  WorkspaceAgreementField,
+} from './workspace-agreement-field';
 
 export const registerOrganization = async ({ request }: ActionFunctionArgs) => {
   const fields = await request.formData();
+  const agreements = readWorkspaceAgreements(fields);
   const input = createOrganization.safeParse({
     name: fields.get('name'),
     operationId: fields.get('operationId'),
+    agreements: agreements.agreements,
   });
 
-  if (!input.success) {
+  if (!input.success && input.error.issues.some(({ path }) => path[0] === 'name')) {
     return { fieldError: 'Enter a workspace name between 2 and 100 characters.' };
+  }
+  if ('agreementError' in agreements) {
+    return { agreementError: agreements.agreementError };
+  }
+  if (!input.success) {
+    // Only the agreement versions are left to fail: the page held something other than them.
+    return { agreementError: 'Reload the page to see Nithly’s current agreements.' };
   }
 
   try {
@@ -138,6 +153,7 @@ export const OnboardingPage = () => {
   const registration = useFetcher<typeof registerOrganization>();
   const logout = useFetcher<typeof signOut>();
   const [operationId, setOperationId] = useState(() => crypto.randomUUID());
+  const agreements = usePublishedWorkspaceAgreements(true);
   const pending = registration.state !== 'idle';
   const error = registration.data;
 
@@ -168,7 +184,16 @@ export const OnboardingPage = () => {
             />
           )}
         </Field>
-        <Button type="submit" disabled={pending} className="w-full">
+        <WorkspaceAgreementField
+          state={agreements}
+          error={error && 'agreementError' in error ? error.agreementError : undefined}
+          disabled={pending}
+        />
+        <Button
+          type="submit"
+          disabled={pending || !agreementsLoaded(agreements)}
+          className="w-full"
+        >
           {pending ? 'Creating…' : 'Create workspace'}
         </Button>
       </registration.Form>

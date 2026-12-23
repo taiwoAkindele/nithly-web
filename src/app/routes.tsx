@@ -60,9 +60,13 @@ export const marketingRoutes: RouteObject[] = [
           {
             path: 'sign-up/complete',
             lazy: async () => {
-              const { CompleteSignUpPage, finishSignUp } =
+              const { CompleteSignUpPage, finishSignUp, loadSignUpAgreements } =
                 await import('@/features/identity/sign-up');
-              return { Component: CompleteSignUpPage, action: finishSignUp };
+              return {
+                Component: CompleteSignUpPage,
+                loader: loadSignUpAgreements,
+                action: finishSignUp,
+              };
             },
           },
           {

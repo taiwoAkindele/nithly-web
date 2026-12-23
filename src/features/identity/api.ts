@@ -4,6 +4,7 @@ import {
   acknowledged,
   completedPasswordReset,
   completedRegistration,
+  publishedAgreements,
   session,
   type passwordSignIn,
   type requestPasswordReset,
@@ -25,5 +26,7 @@ export const identityApi = {
   confirmPasswordReset: (body: z.infer<typeof confirmPasswordReset>, signal: AbortSignal) =>
     request('/auth/password/reset/confirm', completedPasswordReset, signal, body),
   session: (signal: AbortSignal) => request('/session', session, signal),
+  /** The Terms, Privacy Policy and processing agreement Nithly has published: no session needed. */
+  publishedAgreements: (signal: AbortSignal) => request('/agreements', publishedAgreements, signal),
   signOut: (signal: AbortSignal) => request('/session/logout', acknowledged, signal, {}),
 };
