@@ -96,7 +96,7 @@ Timestamps are stored in UTC. Lists use indexed, workspace-scoped queries with b
 5. **Team email:** a job per response sends one email per recipient with the provider's idempotency key, re-checking permission per recipient.
 6. **Export:** a single-use code (stored as a digest) → `POST /exports/download` with the code in the body → permission checked again → streamed CSV or JSON.
 7. **Deletion:** one transaction runs every registered erasure participant: answers, consent, history and receipts (responses), and delivery records (notifications). It cancels waiting jobs and marks the conversion. A job already running finds the response gone and stops.
-8. **Collection activation:** eligibility is one function shared by the server and the dashboard (`collectionBlockers`): a support hold first, then the agreements, then the privacy details. Workspaces activate themselves; support only places or lifts holds through an audited script that dry-runs first and keeps a decision history on the workspace. New agreement versions are configuration; they never remove eligibility.
+8. **Collection activation:** eligibility is one function shared by the server and the dashboard (`collectionBlockers`): a support hold first, then the agreements, then retention. Workspaces activate themselves; support only places or lifts holds through an audited script that dry-runs first and keeps a decision history on the workspace. New agreement versions are configuration; they never remove eligibility.
 9. **Retention:** an hourly job, one per hour across servers, erases expired responses in bounded batches, holding restricted ones.
 
 ## 6. Cross-cutting design

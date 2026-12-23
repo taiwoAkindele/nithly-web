@@ -85,7 +85,7 @@ An authorised business user verifies a website, publishes a form, receives a val
 ### 5.3 Forms
 - Questions: short and long text, email, phone, number, single and multiple choice; labels, help, placeholders, required or optional, length and range rules. Sensitive data (passwords, card numbers, ID numbers, health data) is discouraged in the editor.
 - A draft is saved with its revision; a stale save is refused and the person's edits stay on the page. Publishing creates an immutable version from exactly the previewed draft; responses keep the version they answered.
-- Every form states its purpose, lawful basis and privacy notice before publishing; marketing consent is optional, never pre-ticked and never required.
+- Forms need no privacy text to publish: a form may link a privacy policy (its own, or the workspace's), and a business may explain its privacy on its own website instead (owner decision, 2026-12-23). Marketing consent is optional, never pre-ticked and never required.
 - Shared as a hosted page (works without JavaScript) or an iframe embed allowed only on the website's verified domains.
 - A form's largest possible response must fit the intake size limit when it is published.
 - **Acceptance:** server integration tests, and browser journeys for building, conflicts, publishing, Preview, the hosted page with and without JavaScript, and the embed (allowed and refused).
@@ -104,8 +104,8 @@ An authorised business user verifies a website, publishes a form, receives a val
 - **Acceptance:** server tests and browser journeys for search, review, correction, restriction, export, deletion and the personal data copy.
 
 ### 5.6 Privacy and collection activation
-- Each workspace sets the business responsible for the data, a privacy contact, a privacy policy link (or one per form) and retention for accepted, spam and test responses (product defaults 365 / 30 / 30 days).
-- A workspace activates real responses by itself, with no contact with Nithly, once its privacy details are complete, its retention confirmed and an owner with a verified email has accepted Nithly's Terms of Service and data processing agreement. The form must be live and the website verified. Otherwise the form shows as closed and the dashboard says what's left.
+- Each workspace may set a privacy policy link (or one per form), and sets retention for accepted, spam and test responses (product defaults 365 / 30 / 30 days). Nithly asks for no business name or privacy email (owner decision, 2026-12-23).
+- A workspace activates real responses by itself, with no contact with Nithly, once its retention is confirmed and an owner with a verified email has accepted Nithly's Terms of Service and data processing agreement. The form must be live and the website verified. Otherwise the form shows as closed and the dashboard says what's left.
 - Activation confirms Nithly's platform requirements only. It isn't legal certification or approval of the business's compliance; the business stays responsible for the accuracy of its information and its legal obligations.
 - New versions of the agreements never stop collection. Owners are told (on Home and the Privacy page, with links and a summary of changes) and accept or reject them; every decision is recorded with the versions, time and person; rejections are followed up by support. New workspaces accept the current versions first. No deadlines, grace periods or automatic suspensions.
 - Manual review is the exception: support can put a workspace under review, approve or reject the review, suspend or restore it, always with a reason (reported abuse or phishing, suspicious activity, policy violations, prohibited data, support's own flag). A hold always wins over the requirements, and support approval never satisfies a missing requirement. The workspace sees its status and next steps, never the reasons or notes. There is no automatic risk detection yet.

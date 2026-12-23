@@ -232,20 +232,6 @@ export const FormPreview = ({
           </Label>
         </div>
       )}
-      <div className="space-y-2 border-t border-divider pt-4 text-sm text-muted-foreground">
-        {draft.privacy.notice ? (
-          <p className="whitespace-pre-line">{draft.privacy.notice}</p>
-        ) : (
-          <p>The privacy notice appears here.</p>
-        )}
-        {policyUrl && (
-          <p>
-            <a href={policyUrl} target="_blank" rel="noreferrer noopener">
-              Privacy policy
-            </a>
-          </p>
-        )}
-      </div>
       <div className="flex flex-wrap items-center gap-3">
         <Button
           type="submit"
@@ -260,6 +246,14 @@ export const FormPreview = ({
           </p>
         )}
       </div>
+      {/* One small line under the button, as on the hosted page, when there's a policy to link. */}
+      {policyUrl && (
+        <p className="-mt-3 text-sm text-muted-foreground">
+          <a href={policyUrl} target="_blank" rel="noreferrer noopener">
+            Privacy policy
+          </a>
+        </p>
+      )}
     </form>
   );
 };

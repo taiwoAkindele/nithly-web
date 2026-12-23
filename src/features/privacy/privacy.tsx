@@ -30,7 +30,6 @@ import {
   id,
   privacyDetails,
   privacyRetention,
-  type PrivacyDetails,
   type PrivacyRetention,
   type PrivacySettingsView,
 } from '@/api/contracts/contracts';
@@ -79,8 +78,6 @@ const fieldMessages = (error: z.ZodError, messages: Record<string, string>) =>
   );
 
 const detailMessages = {
-  controllerName: 'Enter the business name, up to 200 characters.',
-  privacyEmail: 'Enter an email address, such as privacy@example.com.',
   privacyPolicyUrl: 'Enter a link that starts with https://.',
 };
 const retentionMessages = {
@@ -124,7 +121,7 @@ export const savePrivacy = async ({
       await requireAuthentication(
         privacyApi.savePrivacyDetails(orgId, { ...input.data, revision }, request.signal),
       );
-      return { notice: 'Privacy details saved.' };
+      return { notice: 'Privacy policy link saved.' };
     }
     const input = privacyRetention.safeParse(values);
     if (!input.success) return { fields: fieldMessages(input.error, retentionMessages) };
@@ -154,21 +151,16 @@ const DetailsDialog = ({
   const saving = useFetcher<PrivacyResult>();
   const pending = saving.state !== 'idle';
   const result = pending ? undefined : saving.data;
-  const [values, setValues] = useState<{ [Key in keyof PrivacyDetails]: string }>({
-    controllerName: privacy.details?.controllerName ?? '',
-    privacyEmail: privacy.details?.privacyEmail ?? '',
-    privacyPolicyUrl: privacy.details?.privacyPolicyUrl ?? '',
-  });
+  const [policyUrl, setPolicyUrl] = useState(privacy.details.privacyPolicyUrl ?? '');
   useFeedback(saving, { inlineErrors: true, onDone: () => onOpenChange(false) });
-  const set = (key: keyof PrivacyDetails) => (event: React.ChangeEvent<HTMLInputElement>) =>
-    setValues((current) => ({ ...current, [key]: event.target.value }));
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Edit privacy details</DialogTitle>
+          <DialogTitle>Edit privacy policy link</DialogTitle>
           <DialogDescription>
-            Every form shows these to the people who answer it, beside its privacy notice.
+            Forms show it under the Submit button, unless a form links its own. Leave it empty if
+            your website already explains how you handle information.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -179,11 +171,7 @@ const DetailsDialog = ({
               {
                 intent: 'details',
                 revision: privacy.revision,
-                values: {
-                  controllerName: values.controllerName.trim(),
-                  privacyEmail: values.privacyEmail.trim(),
-                  privacyPolicyUrl: values.privacyPolicyUrl.trim() || null,
-                },
+                values: { privacyPolicyUrl: policyUrl.trim() || null },
               },
               submitJson,
             );
@@ -191,44 +179,8 @@ const DetailsDialog = ({
         >
           {result?.error && <RequestError {...result.error} />}
           <Field
-            label="Business name"
-            hint="The business responsible for the information your forms collect."
-            error={result?.fields?.['controllerName']}
-          >
-            {(control) => (
-              <Input
-                {...control}
-                autoComplete="organization"
-                value={values.controllerName}
-                onChange={set('controllerName')}
-                maxLength={200}
-                required
-                readOnly={pending}
-                autoFocus
-              />
-            )}
-          </Field>
-          <Field
-            label="Privacy contact email"
-            hint="Where people can ask about their information."
-            error={result?.fields?.['privacyEmail']}
-          >
-            {(control) => (
-              <Input
-                {...control}
-                type="email"
-                autoComplete="email"
-                value={values.privacyEmail}
-                onChange={set('privacyEmail')}
-                maxLength={254}
-                required
-                readOnly={pending}
-              />
-            )}
-          </Field>
-          <Field
             label="Privacy policy link (optional)"
-            hint="Leave empty if every form links its own policy."
+            hint="A page on your website starting with https://."
             error={result?.fields?.['privacyPolicyUrl']}
           >
             {(control) => (
@@ -237,10 +189,11 @@ const DetailsDialog = ({
                 type="url"
                 inputMode="url"
                 placeholder="https://"
-                value={values.privacyPolicyUrl}
-                onChange={set('privacyPolicyUrl')}
+                value={policyUrl}
+                onChange={(event) => setPolicyUrl(event.target.value)}
                 maxLength={2048}
                 readOnly={pending}
+                autoFocus
               />
             )}
           </Field>
@@ -249,7 +202,7 @@ const DetailsDialog = ({
               <Button variant="secondary">Cancel</Button>
             </DialogClose>
             <Button type="submit" disabled={pending}>
-              {pending ? 'Saving…' : 'Save details'}
+              {pending ? 'Saving…' : 'Save link'}
             </Button>
           </DialogFooter>
         </form>
@@ -531,7 +484,7 @@ export const PrivacyPage = () => {
     <>
       <PageHeader
         title="Privacy"
-        description={`Who is responsible for the information ${organization.name}’s forms collect, and how long it is kept.`}
+        description={`The privacy policy ${organization.name}’s forms link, and how long responses are kept.`}
       />
       <div className="space-y-10">
         <CollectionStatus privacy={privacy} reasons={reasons} />
@@ -551,21 +504,11 @@ export const PrivacyPage = () => {
         )}
         <SettingsSection
           id="privacy-details"
-          title="Privacy details"
-          description="Shown on every form, beside its privacy notice."
+          title="Privacy policy"
+          description="Optional. Forms show the link under the Submit button."
         >
-          <SettingsRow label="Business name" action={editButton('details')}>
-            {details ? (
-              <span className="wrap-anywhere font-medium">{details.controllerName}</span>
-            ) : (
-              <NotSet />
-            )}
-          </SettingsRow>
-          <SettingsRow label="Privacy contact">
-            {details ? <span className="wrap-anywhere">{details.privacyEmail}</span> : <NotSet />}
-          </SettingsRow>
-          <SettingsRow label="Privacy policy">
-            {details?.privacyPolicyUrl ? (
+          <SettingsRow label="Privacy policy link" action={editButton('details')}>
+            {details.privacyPolicyUrl ? (
               <a
                 href={details.privacyPolicyUrl}
                 target="_blank"
@@ -578,7 +521,9 @@ export const PrivacyPage = () => {
             ) : (
               <>
                 <NotSet />
-                <p className="text-muted-foreground">Forms can link their own policy instead.</p>
+                <p className="text-muted-foreground">
+                  Forms show no link, unless a form has its own.
+                </p>
               </>
             )}
           </SettingsRow>
@@ -667,7 +612,7 @@ export const PrivacyPage = () => {
         <AgreementsDialog
           privacy={privacy}
           current={agreements.current}
-          businessName={details?.controllerName ?? organization.name}
+          businessName={organization.name}
           onOpenChange={() => setEditing(null)}
         />
       )}

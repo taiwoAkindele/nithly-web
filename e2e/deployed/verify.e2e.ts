@@ -111,11 +111,6 @@ test('an owner builds and publishes a form', async ({ page }) => {
       await page.getByRole('checkbox', { name: 'Required', exact: true }).last().check();
     }
   }
-  await openTab(page, 'Settings');
-  await page.getByLabel('Purpose').fill('To verify this deployment with synthetic data.');
-  await page.getByRole('combobox', { name: 'Lawful basis' }).click();
-  await page.getByRole('option', { name: 'Legitimate interests' }).click();
-  await page.getByLabel('Privacy notice').fill('Synthetic verification only.');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Draft saved.').first()).toBeVisible();
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
@@ -123,7 +118,7 @@ test('an owner builds and publishes a form', async ({ page }) => {
   await expect(page.getByText('Version 1 published.').first()).toBeVisible();
 
   await openTab(page, 'Share');
-  // Collecting needs the workspace's privacy details and agreements (support:provision-synthetic).
+  // Collecting needs the workspace's retention and agreements (support:provision-synthetic).
   await expect(page.getByText('Not taking responses yet')).toHaveCount(0);
   formLink = (
     (await page

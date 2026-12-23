@@ -1,4 +1,4 @@
-// A draft's privacy settings: purpose, lawful basis, notice, retention and consent.
+// A draft's privacy settings: an optional policy link, retention and consent.
 import { useState } from 'react';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -10,22 +10,13 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { formLimits, retentionDefaults, type LawfulBasis } from '@/api/contracts/contracts';
+import { formLimits, retentionDefaults } from '@/api/contracts/contracts';
 import { type Draft } from './form-draft';
 import { CheckField, panel, selectClass } from './builder-controls';
 
-export const lawfulBasisLabels: Record<LawfulBasis, string> = {
-  consent: 'Consent',
-  contract: 'Contract',
-  legal_obligation: 'Legal obligation',
-  vital_interests: 'Vital interests',
-  public_interest: 'Public interest or official authority',
-  legitimate_interests: 'Legitimate interests',
-};
-
 const retentionChoices = [30, 90, 180, 365, 730] as const;
 
-/** The privacy settings of a draft: why the data is collected and how long it is kept. */
+/** The privacy settings of a draft: the policy it links, how long responses are kept, consent. */
 export const PrivacyEditor = ({
   draft,
   onChange,
@@ -43,57 +34,9 @@ export const PrivacyEditor = ({
 
   return (
     <div className={panel}>
-      <Field label="Purpose" hint="Why you’re collecting this information, in plain words.">
-        {(control) => (
-          <Textarea
-            {...control}
-            value={privacy.purpose}
-            maxLength={formLimits.purpose}
-            disabled={disabled}
-            onChange={(event) => setPrivacy({ purpose: event.target.value })}
-          />
-        )}
-      </Field>
-      <Field
-        label="Lawful basis"
-        hint="Under the Nigeria Data Protection Act 2023. Ask your adviser if you’re unsure which applies."
-      >
-        {(control) => (
-          <Select
-            value={privacy.lawfulBasis ?? ''}
-            disabled={disabled}
-            onValueChange={(value) => setPrivacy({ lawfulBasis: value as LawfulBasis })}
-          >
-            <SelectTrigger {...control} className={selectClass}>
-              <SelectValue placeholder="Choose a lawful basis" />
-            </SelectTrigger>
-            <SelectContent>
-              {(Object.keys(lawfulBasisLabels) as LawfulBasis[]).map((basis) => (
-                <SelectItem key={basis} value={basis}>
-                  {lawfulBasisLabels[basis]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-      </Field>
-      <Field
-        label="Privacy notice"
-        hint="Shown under the questions: who collects this, why, and how to ask about it."
-      >
-        {(control) => (
-          <Textarea
-            {...control}
-            value={privacy.notice}
-            maxLength={formLimits.notice}
-            disabled={disabled}
-            onChange={(event) => setPrivacy({ notice: event.target.value })}
-          />
-        )}
-      </Field>
       <Field
         label="Privacy policy link"
-        hint="Optional. A page on your website starting with https://."
+        hint="Optional. A page on your website starting with https://. Shown under the Submit button instead of the workspace’s link; with neither, nothing is shown."
         error={policyValid ? undefined : 'Enter a link that starts with https://.'}
       >
         {(control) => (

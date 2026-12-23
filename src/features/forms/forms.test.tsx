@@ -51,9 +51,6 @@ const detail = (overrides: Partial<FormDetail> = {}): FormDetail => ({
     fields: [{ id: emailFieldId, type: 'email', label: 'Email', required: true }],
     emailFieldId,
     privacy: {
-      purpose: 'Reply to your enquiry',
-      lawfulBasis: 'consent',
-      notice: 'Riverbend Studio uses your answers to reply to you.',
       policyUrl: null,
       retentionDays: null,
       marketingConsent: null,
@@ -527,6 +524,10 @@ describe('form notifications', () => {
     });
     const { user } = open(`${editorPath}?tab=settings`, fetch);
     const section = within(await screen.findByRole('region', { name: 'Notifications' }));
+    // Privacy asks only for an optional policy link: no purpose, lawful basis or notice.
+    const privacy = within(screen.getByRole('region', { name: 'Privacy' }));
+    expect(privacy.getByRole('textbox', { name: 'Privacy policy link' })).toBeVisible();
+    expect(privacy.queryByText(/Purpose|Lawful basis|Privacy notice/)).not.toBeInTheDocument();
     expect(section.getByRole('checkbox', { name: 'Ada Obi' })).toBeChecked();
     expect(section.getByRole('checkbox', { name: 'member@example.com' })).toBeDisabled();
     expect(section.getByText('Their role can’t read responses.')).toBeVisible();
@@ -1087,27 +1088,17 @@ describe('privacy settings', () => {
     dpaUrl: 'https://synthetic.example.test/dpa',
     summary: 'Clearer wording on data transfers.',
   };
-  const completeDetails = {
-    controllerName: 'Riverbend Studio Ltd',
-    privacyEmail: 'privacy@example.com',
-    privacyPolicyUrl: 'https://riverbend.example.test/privacy',
-  };
+  const completeDetails = { privacyPolicyUrl: 'https://riverbend.example.test/privacy' };
   const empty = {
     revision: 0,
-    details: null,
+    details: { privacyPolicyUrl: null },
     retention: null,
     defaults,
     hold: null,
     agreements: { current, accepted: null, latest: null, updatePending: false },
     readiness: {
       ready: false,
-      blockers: [
-        'agreements_not_accepted',
-        'controller_missing',
-        'contact_missing',
-        'policy_missing',
-        'retention_unconfirmed',
-      ],
+      blockers: ['agreements_not_accepted', 'retention_unconfirmed'],
     },
     updatedAt: null,
     updatedBy: null,
@@ -1123,9 +1114,9 @@ describe('privacy settings', () => {
     });
     const { user } = open(settingsPath, fetch);
     const warning = (await screen.findByText('Not taking real responses yet')).closest('div');
-    expect(warning).toHaveTextContent(
-      'Add a privacy policy link, or give every form its own in its settings.',
-    );
+    expect(warning).toHaveTextContent('Confirm how long responses are kept.');
+    // A privacy policy is optional, so it's never listed as missing.
+    expect(warning).not.toHaveTextContent(/privacy policy/i);
     expect(screen.getAllByText('(default)')).toHaveLength(3);
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Confirm retention' }));
@@ -1135,9 +1126,9 @@ describe('privacy settings', () => {
     expect(sent(fetch, `${apiPrivacy}/retention`, 'PUT')).toEqual([{ ...defaults, revision: 0 }]);
   });
 
-  it('saves only a complete address, and leaves an empty policy link out', async () => {
+  it('asks only for an optional policy link, and saves an empty one as none', async () => {
     const fetch = api(owner, (path, init) => {
-      if (path === apiPrivacy) return Response.json(empty);
+      if (path === apiPrivacy) return Response.json({ ...empty, details: completeDetails });
       if (path === `${apiPrivacy}/details` && init?.method === 'PUT') {
         return Response.json({ ...empty, revision: 1 });
       }
@@ -1145,23 +1136,16 @@ describe('privacy settings', () => {
     });
     const { user } = open(settingsPath, fetch);
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
-    const dialog = within(await screen.findByRole('dialog', { name: 'Edit privacy details' }));
-    await user.type(dialog.getByRole('textbox', { name: 'Business name' }), 'Riverbend Studio');
-    await user.type(dialog.getByRole('textbox', { name: 'Privacy contact email' }), 'privacy@');
-    await user.click(dialog.getByRole('button', { name: 'Save details' }));
-    // The browser's own check stops an incomplete address, as on the other forms.
-    expect(dialog.getByRole('textbox', { name: 'Privacy contact email' })).toBeInvalid();
-    expect(sent(fetch, `${apiPrivacy}/details`, 'PUT')).toEqual([]);
-    await user.type(dialog.getByRole('textbox', { name: 'Privacy contact email' }), 'example.com');
-    await user.click(dialog.getByRole('button', { name: 'Save details' }));
-    expect(await screen.findByText('Privacy details saved.')).toBeVisible();
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit privacy policy link' }));
+    // Nothing about the business is asked for.
+    expect(dialog.getAllByRole('textbox')).toHaveLength(1);
+    const link = dialog.getByRole('textbox', { name: 'Privacy policy link (optional)' });
+    expect(link).toHaveValue(completeDetails.privacyPolicyUrl);
+    await user.clear(link);
+    await user.click(dialog.getByRole('button', { name: 'Save link' }));
+    expect(await screen.findByText('Privacy policy link saved.')).toBeVisible();
     expect(sent(fetch, `${apiPrivacy}/details`, 'PUT')).toEqual([
-      {
-        controllerName: 'Riverbend Studio',
-        privacyEmail: 'privacy@example.com',
-        privacyPolicyUrl: null,
-        revision: 0,
-      },
+      { privacyPolicyUrl: null, revision: 0 },
     ]);
   });
 
@@ -1215,7 +1199,7 @@ describe('privacy settings', () => {
     expect(accept).toBeDisabled();
     expect(dialog.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
     await user.click(
-      dialog.getByRole('checkbox', { name: /accept them on behalf of Riverbend Studio Ltd/ }),
+      dialog.getByRole('checkbox', { name: /accept them on behalf of Riverbend Studio\./ }),
     );
     await user.click(accept);
     expect(await screen.findByText('Agreements accepted.')).toBeVisible();

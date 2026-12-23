@@ -1019,11 +1019,7 @@ describe('workspace home', () => {
   };
   const privacy = (updatePending: boolean) => ({
     revision: 4,
-    details: {
-      controllerName: 'Riverbend Studio Ltd',
-      privacyEmail: 'privacy@example.com',
-      privacyPolicyUrl: 'https://riverbend.example.test/privacy',
-    },
+    details: { privacyPolicyUrl: 'https://riverbend.example.test/privacy' },
     retention: { acceptedDays: 365, spamDays: 30, testDays: 30 },
     defaults: { acceptedDays: 365, spamDays: 30, testDays: 30 },
     hold: null,

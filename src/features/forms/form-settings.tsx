@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import type { FormDetail, FormDraftInput, FormNotifications } from '@/api/contracts/contracts';
 import { SettingsRow, SettingsSection } from '@/app/settings-layout';
 import { StatusBadge } from '@/components/status-badge';
-import { PrivacyEditor, lawfulBasisLabels } from './privacy-editor';
+import { PrivacyEditor } from './privacy-editor';
 import { FormNotificationsSection } from './form-notifications';
 import type { manageForm } from './form-route';
 import { formatDate } from './forms';
@@ -39,12 +39,7 @@ export const FormSettings = ({
     ) : (
       <SettingsSection id="form-privacy" title="Privacy">
         {[
-          ['Purpose', draft.privacy.purpose || 'Not set'],
-          [
-            'Lawful basis',
-            draft.privacy.lawfulBasis ? lawfulBasisLabels[draft.privacy.lawfulBasis] : 'Not set',
-          ],
-          ['Privacy notice', draft.privacy.notice || 'Not set'],
+          ['Privacy policy link', draft.privacy.policyUrl ?? 'Workspace link, if any'],
           [
             'Keep responses for',
             draft.privacy.retentionDays === null
@@ -54,7 +49,7 @@ export const FormSettings = ({
           ['Marketing consent', draft.privacy.marketingConsent ? 'Asked' : 'Not asked'],
         ].map(([label = '', value]) => (
           <SettingsRow key={label} label={label}>
-            <span className="whitespace-pre-line">{value}</span>
+            <span className="whitespace-pre-line wrap-anywhere">{value}</span>
           </SettingsRow>
         ))}
       </SettingsSection>

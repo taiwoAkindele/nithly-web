@@ -54,12 +54,8 @@ test('an owner builds a form, keeps it safe from conflicts and publishes it', as
     }
   }
 
-  // Privacy, with an optional marketing consent box.
+  // Privacy needs nothing written; this form adds an optional marketing consent box.
   await openTab(page, 'Settings');
-  await page.getByLabel('Purpose').fill('To reply to your enquiry.');
-  await page.getByRole('combobox', { name: 'Lawful basis' }).click();
-  await page.getByRole('option', { name: 'Legitimate interests' }).click();
-  await page.getByLabel('Privacy notice').fill('We use your details only to reply to you.');
   await page.getByLabel('Ask for marketing consent').check();
   await page.getByLabel('What it’s for').fill('Shop news');
   await page.getByLabel('Wording beside the box').fill('Send me occasional shop news.');
@@ -130,7 +126,11 @@ test('the hosted form works without JavaScript, and sets no cookies', async ({ b
   const page = await context.newPage();
   await page.goto(formLink);
   await expect(page.getByRole('heading', { name: 'Shop enquiries', level: 1 })).toBeVisible();
-  await expect(page.getByText('Riverbend Studio Ltd').first()).toBeVisible();
+  // The workspace's policy link, named after the workspace: the address is Nithly's.
+  await expect(page.getByRole('link', { name: /Riverbend Studio privacy policy/ })).toHaveAttribute(
+    'href',
+    'https://riverbend.e2e.test/privacy',
+  );
   await expect(page.getByLabel(/Send me occasional shop news/)).not.toBeChecked();
 
   // A missing answer is listed at the top and kept with what was typed.
@@ -291,7 +291,7 @@ test('privacy settings show the workspace collecting, with its agreements accept
   await page.goto(`/organizations/${seed.orgId}/settings/privacy`);
   await expect(page.getByText('Collecting real responses').first()).toBeVisible();
   await expect(page.getByText(/This isn’t a legal review/).first()).toBeVisible();
-  await expect(page.getByText('Riverbend Studio Ltd').first()).toBeVisible();
+  await expect(page.getByText('https://riverbend.e2e.test/privacy').first()).toBeVisible();
   await expect(page.getByText(/Terms e2e-1 · Processing agreement e2e-1/)).toBeVisible();
   // Nothing new published since the acceptance: no update notice.
   await expect(page.getByText('Nithly has updated its agreements')).toHaveCount(0);
