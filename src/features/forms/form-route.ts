@@ -1,0 +1,275 @@
+// The form page's route: what it loads, and the changes its forms and buttons send.
+import { type ActionFunctionArgs, type LoaderFunctionArgs } from 'react-router';
+import { ApiFailure, formFailure, requireAuthentication } from '@/api/transport';
+import { formsApi } from './api';
+import { responsesApi } from '@/features/responses/api';
+import { workspacesApi } from '@/features/workspaces/api';
+import { formDraftInput, formName, type ResponseFilter } from '@/api/contracts/contracts';
+import { type PreviewAnswers } from './form-preview';
+import {
+  openedResponse,
+  readResponsesQuery,
+  responseFilterFor,
+  type ResponsesResult,
+  type ResponsesView,
+} from '@/features/responses/form-responses';
+import { routeIds } from './forms';
+
+export const tabs = [
+  { key: 'build', label: 'Build' },
+  { key: 'preview', label: 'Preview' },
+  { key: 'share', label: 'Share' },
+  { key: 'responses', label: 'Responses' },
+  { key: 'settings', label: 'Settings' },
+] as const;
+type Tab = (typeof tabs)[number]['key'];
+export const tabOf = (search: string): Tab => {
+  const value = new URLSearchParams(search).get('tab');
+  return tabs.find(({ key }) => key === value)?.key ?? 'build';
+};
+
+/** Answers the Responses tab needs, or null for anyone who may not read responses. */
+const loadResponses = (orgId: string, formId: string, url: URL, signal: AbortSignal) => {
+  const query = readResponsesQuery(url.searchParams);
+  const list = responsesApi
+    .responses(
+      orgId,
+      formId,
+      { ...responseFilterFor(query), page: query.page, pageSize: query.pageSize },
+      signal,
+    )
+    .then((result): ResponsesView => ({ query, result, error: null }))
+    .catch((error: unknown): ResponsesView | null => {
+      if (signal.aborted || !(error instanceof ApiFailure)) throw error;
+      if (error.status === 403) return null;
+      if (error.status === 422 || error.status >= 500) {
+        return { query, result: null, error: error.message };
+      }
+      throw error;
+    });
+  const opened = openedResponse(url.searchParams);
+  const detail = opened
+    ? responsesApi.response(orgId, formId, opened, signal).catch((error: unknown) => {
+        if (error instanceof ApiFailure && [403, 404].includes(error.status)) return null;
+        throw error;
+      })
+    : Promise.resolve(null);
+  return Promise.all([list, detail]);
+};
+
+export const loadForm = async ({ params, request }: LoaderFunctionArgs) => {
+  const { orgId, formId } = routeIds(params);
+  if (!formId) throw new Response(null, { status: 404 });
+  const { signal } = request;
+  const url = new URL(request.url);
+  const [organization, form, notifications, [responses, detail]] = await requireAuthentication(
+    Promise.all([
+      workspacesApi.organization(orgId, signal),
+      formsApi.form(orgId, formId, signal),
+      formsApi.formNotifications(orgId, formId, signal),
+      tabOf(url.search) === 'responses'
+        ? loadResponses(orgId, formId, url, signal)
+        : Promise.resolve([null, null] as const),
+    ]),
+  );
+  return { organization, form, notifications, responses, detail };
+};
+
+export type FormResult = ResponsesResult & {
+  notice?: string;
+  error?: ReturnType<typeof formFailure>;
+  fields?: Record<string, string>;
+  /** Answer problems from a test response, by field. */
+  testErrors?: Record<string, string>;
+  tested?: { submissionId: string };
+};
+
+type Intent =
+  | { intent: 'save'; draftRevision: number; draft: string }
+  | { intent: 'publish'; draftRevision: number }
+  | { intent: 'rename'; revision: number; name: unknown }
+  | { intent: 'notifications'; revision: number; userIds: string[] }
+  | { intent: 'close' | 'reopen' | 'archive' | 'restore' }
+  | { intent: 'review'; submissionId: string; verdict: 'spam' | 'not-spam' }
+  | { intent: 'correct'; submissionId: string; fieldId: string; value: string | string[] }
+  | { intent: 'restrict'; submissionId: string; restricted: boolean }
+  | { intent: 'withdraw' | 'delete'; submissionId: string }
+  | ({ intent: 'export' } & ResponseFilter)
+  | {
+      intent: 'search';
+      email: string;
+      environment: ResponseFilter['environment'];
+      status: ResponseFilter['status'];
+    }
+  | {
+      intent: 'test';
+      attemptId: string;
+      draftRevision: number;
+      answers: PreviewAnswers;
+      marketingConsent: boolean;
+    };
+
+const notices = {
+  close: 'Form closed. It no longer takes responses.',
+  reopen: 'Form reopened.',
+  archive: 'Form archived.',
+  restore: 'Form restored.',
+} as const;
+
+const parseJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+
+const isIntent = (value: unknown): value is Intent =>
+  typeof value === 'object' && value !== null && 'intent' in value;
+
+export const manageForm = async ({ params, request }: ActionFunctionArgs): Promise<FormResult> => {
+  const { orgId, formId } = routeIds(params);
+  if (!formId) throw new Response(null, { status: 404 });
+  const body: unknown = await request.json();
+  const { signal } = request;
+  if (!isIntent(body)) {
+    return { error: { message: 'That action is unavailable.', requestId: undefined } };
+  }
+  try {
+    switch (body.intent) {
+      case 'save': {
+        const draft = formDraftInput.safeParse(parseJson(body.draft));
+        if (!draft.success) {
+          return { error: { message: 'Check the form and try again.', requestId: undefined } };
+        }
+        await requireAuthentication(
+          formsApi.saveFormDraft(
+            orgId,
+            formId,
+            { draftRevision: body.draftRevision, draft: draft.data },
+            signal,
+          ),
+        );
+        return { notice: 'Draft saved.' };
+      }
+      case 'publish': {
+        const form = await requireAuthentication(
+          formsApi.publishForm(orgId, formId, { draftRevision: body.draftRevision }, signal),
+        );
+        return { notice: `Version ${form.currentVersion ?? 1} published.` };
+      }
+      case 'rename': {
+        const name = formName.safeParse(body.name);
+        if (!name.success) return { fields: { name: 'Enter a form name of up to 80 characters.' } };
+        await requireAuthentication(
+          formsApi.renameForm(orgId, formId, { revision: body.revision, name: name.data }, signal),
+        );
+        return { notice: 'Form renamed.' };
+      }
+      case 'notifications': {
+        await requireAuthentication(
+          formsApi.setFormNotifications(
+            orgId,
+            formId,
+            { revision: body.revision, userIds: body.userIds },
+            signal,
+          ),
+        );
+        return { notice: 'Notifications saved.' };
+      }
+      case 'test': {
+        const result = await requireAuthentication(
+          formsApi.sendTestSubmission(
+            orgId,
+            formId,
+            {
+              attemptId: body.attemptId,
+              draftRevision: body.draftRevision,
+              answers: body.answers,
+              marketingConsent: body.marketingConsent,
+            },
+            signal,
+          ),
+        );
+        return { tested: { submissionId: result.submissionId } };
+      }
+      case 'review': {
+        const reviewed = await requireAuthentication(
+          responsesApi.reviewResponse(orgId, formId, body.submissionId, body.verdict, signal),
+        );
+        if (!reviewed.changed) return { notice: 'Nothing changed: it was already marked.' };
+        return { notice: body.verdict === 'spam' ? 'Marked as spam.' : 'Marked as not spam.' };
+      }
+      case 'correct': {
+        await requireAuthentication(
+          responsesApi.correctResponse(
+            orgId,
+            formId,
+            body.submissionId,
+            { fieldId: body.fieldId, value: body.value },
+            signal,
+          ),
+        );
+        return { notice: 'Answer corrected.' };
+      }
+      case 'restrict': {
+        const result = await requireAuthentication(
+          responsesApi.restrictResponse(orgId, formId, body.submissionId, body.restricted, signal),
+        );
+        return { notice: result.restricted ? 'Processing restricted.' : 'Restriction lifted.' };
+      }
+      case 'withdraw': {
+        const result = await requireAuthentication(
+          responsesApi.withdrawResponseConsent(orgId, formId, body.submissionId, signal),
+        );
+        return {
+          notice:
+            result.withdrawn > 0
+              ? 'Marketing consent withdrawn.'
+              : 'Nothing changed: consent was already withdrawn.',
+        };
+      }
+      case 'delete': {
+        await requireAuthentication(
+          responsesApi.deleteResponse(orgId, formId, body.submissionId, signal),
+        );
+        return { notice: 'Response deleted.' };
+      }
+      case 'export': {
+        const { environment, status, from, to } = body;
+        const download = await requireAuthentication(
+          responsesApi.createResponseExport(
+            orgId,
+            formId,
+            { environment, status, ...(from && { from }), ...(to && { to }) },
+            signal,
+          ),
+        );
+        return { download };
+      }
+      case 'search': {
+        const { email, environment, status } = body;
+        const result = await requireAuthentication(
+          responsesApi.searchResponses(orgId, formId, { email, environment, status }, signal),
+        );
+        return { search: { ...result, email } };
+      }
+      default:
+        await requireAuthentication(formsApi.changeFormStatus(orgId, formId, body.intent, signal));
+        return { notice: notices[body.intent] };
+    }
+  } catch (error) {
+    if (error instanceof ApiFailure && error.status === 422 && error.fields) {
+      if (body.intent === 'test') return { testErrors: error.fields };
+      if (
+        body.intent === 'rename' ||
+        body.intent === 'notifications' ||
+        body.intent === 'correct'
+      ) {
+        return { fields: error.fields };
+      }
+      return { error: { message: error.message, requestId: error.requestId } };
+    }
+    return { error: formFailure(error) };
+  }
+};

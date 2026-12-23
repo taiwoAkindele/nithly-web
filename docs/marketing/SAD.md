@@ -1,8 +1,8 @@
 # System Architecture Document (SAD): Nithly marketing platform
 
-Version 0.1 · 22 December 2026 · **Draft for owner approval**
+Version 0.2 · 22 December 2026 · **Draft for owner approval**. 0.2 adds the foundation remediation: configuration, migrations, scopes, contexts, events, erasure, contract ownership and the hosting contract.
 
-Companions: [PRD](PRD.md) (what and why), [SEC](SEC.md) (protection requirements; governs conflicts). Detailed, code-level references live with the server: `nithly-server/docs/architecture.md`, `authorization.md`, `privacy-operations.md`, `api/` and `runbooks/`. The legacy `docs/SAD.md` describes the earlier password manager.
+Companions: [PRD](PRD.md) (what and why), [SEC](SEC.md) (protection requirements; governs conflicts). Detailed, code-level references live with the server: `nithly-server/docs/architecture.md`, `authorization.md`, `privacy-operations.md`, `configuration.md`, `deployment.md`, `api/` and `runbooks/`. The engineering rules for both repositories are in `nithly-server/docs/engineering-standards.md`. The legacy `docs/SAD.md` describes the earlier password manager.
 
 Statements are marked **Built**, **Planned** or **Decision needed**.
 
@@ -27,17 +27,21 @@ Statements are marked **Built**, **Planned** or **Decision needed**.
 
 - **Two repositories** (Built): `nithly-web`, the dashboard (React 19, React Router, Vite, Tailwind, Radix, Zod); `nithly-server`, the API (NestJS 11 on Express 5, MongoDB 8 replica set, Zod contracts).
 - **One API process, two host names** (Built): the dashboard host (`APP_ORIGIN`) serves `/api/v1` with sessions; the public host (`PUBLIC_ORIGIN`) serves hosted forms, their assets, the embed script and intake, and never reads or sets a cookie. Each refuses the other's routes.
-- **Same-origin dashboard** (Built in development, assumed in production): the dashboard and `/api` share one origin; Vite proxies `/api` in development, a reverse proxy in production.
+- **Same-origin dashboard** (Built in development; required by the hosting contract): the dashboard and `/api` share one origin. Vite proxies `/api` in development, and the host's proxy does it in a deployment. The bundle uses the relative path `/api`, so one build serves every environment.
 - **Background jobs** run in the API process (Built), switchable off per process (`JOB_RUNNER`).
 
 ## 2. Frontend architecture (nithly-web)
 
-- **Feature modules** in `src/marketing/` (forms, responses, websites, team, settings), shared primitives in `src/components/ui/`, the application shell and page header in `src/layouts/` and `src/marketing/application-shell.tsx`.
+- **Feature modules** in `src/features/` (identity, account, workspaces, team, websites, forms, responses, privacy), each with its own `api.ts`.
+- **Shared code.** Routes and the application shell are in `src/app/`. Shared primitives are in `src/components/`, `hooks/`, `layouts/` and `lib/`, which never import features (lint-enforced).
+- **Permission-based UI** through `can(permission)`. The server decides.
 - **Routing and data:** React Router data routers. Pages load through route loaders and change data through route actions and fetchers; routes load lazily.
-- **Typed API client** (`src/marketing/api.ts`) validates every response against the contract schemas. The contracts are a copy of the server's `packages/contracts`; a parity test fails when they differ.
+- **Centralised transport** (`src/api/transport.ts`, the only place that calls `fetch`; lint-enforced) validates every response against the dashboard's own contract schemas (`src/api/contracts/`).
+- **Contract parity.** The server owns the contract and exports it as `contract/api-contract.json`. The dashboard keeps a copy and a parity test. There is no shared package or cross-repository build.
 - **State rules:** server data comes from loaders and is never cached in browser storage. Browser state holds only interaction state. The one storage exception is the theme preference. Email searches and personal data requests send addresses in request bodies, never in the page address.
 - **Feedback:** notices and errors use toasts with request IDs; dialogs show errors inline.
-- **Tests:** Vitest and Testing Library (132), and Playwright browser tests with axe (30; see §8).
+- **Header policy** (`deploy/security-headers.json`): a strict CSP and the other security headers, applied by every host that serves the dashboard, and by `vite preview` in tests.
+- **Tests:** Vitest and Testing Library, and Playwright browser tests with axe (see §8).
 
 ## 3. Backend architecture (nithly-server)
 
@@ -48,15 +52,30 @@ Statements are marked **Built**, **Planned** or **Decision needed**.
 | Startup and configuration | `main.ts`, `app.ts`, `config/` (validated environment) |
 | Infrastructure | `database/` (connection, transactions), `common/` (errors, validation, rate limits) |
 | Shared data | `core/` (users, workspaces, memberships; global) |
-| Platform services | `platform/access` (the one permission check), `audit`, `jobs`, `mail`, `public-host` |
+| Platform services | `platform/access` (the one permission check, tenant scopes), `audit`, `crypto`, `erasure` (response erasure participants), `jobs` (queue, runner, durable events), `logging`, `mail`, `public-host`, `tooling` (maintenance command runner) |
+| Migrations | `database/migrations.ts` (runner, lock, history), `migrations/` (ordered migrations) |
 | Features | `modules/auth`, `account`, `organizations`, `websites`, `form-catalog`, `forms`, `submissions`, `hosted-forms`, `notifications`, `responses`, `personal-data`, `privacy`, `retention` |
-| Operator tools | `scripts/` (collection reviews and suspensions, agreement rejections report, the activation migration, domain recovery, delivery clean-up) |
+| Operator tools | `scripts/` (migration status and apply, collection reviews and suspensions, agreement rejections report, the activation migration, domain recovery, delivery clean-up, synthetic fixtures for deployed checks) |
 
-**Rules:** a repository is the only place that declares indexes on its collections; other modules use what its module exports; the module graph has no cycles (`form-catalog` and `core` exist to keep it so). Controllers require a session through `SessionGuard` and read the person through `@CurrentUser()`; permission checks are in services because they lock inside transactions. Request and response shapes are Zod contracts shared with the dashboard.
+**Rules** (Built; each enforced by lint or a test):
+
+- Feature folders are grouped into six bounded contexts (identity, websites, forms, responses, notifications, privacy). Across contexts, a folder is used only through its `index.ts`.
+- Only repositories reach collections. Tenant collections are handed out only for a **scope** issued by the access check, or a reviewed system or cross-tenant reason.
+- Indexes are created by migrations.
+- The module graph has no cycles (`form-catalog` and `core` exist to keep it so). Controllers require a session through `SessionGuard` and read the person through `@CurrentUser()`; permission checks are in services because they lock inside transactions. Request and response shapes are Zod contracts shared with the dashboard.
 
 ## 4. Data
 
-One MongoDB database per environment (`nithly_marketing_dev`, `_test`, `_prod`; the server refuses a name from another environment). 27 collections, each owned by one repository; the full list, fields and indexes are in `nithly-server/docs/architecture.md`.
+One MongoDB database per deployment, under any name. The name is configuration and decides nothing else.
+
+There are 27 collections, each owned by one repository and declared in a collection manifest, with its tenancy, personal data and erasure behaviour. A migration history and lock are added to them. The full list, fields and indexes are in `nithly-server/docs/architecture.md`.
+
+**Migrations** (Built) run automatically at startup: validate configuration, connect, lock, apply pending, ready, serve and run jobs.
+
+- They are ordered and recorded once.
+- Concurrent starts take turns.
+- A failure stops startup and reruns next time.
+- Destructive migrations are separate and applied only by hand.
 
 | Domain | Collections | Kept |
 | --- | --- | --- |
@@ -76,7 +95,7 @@ Timestamps are stored in UTC. Lists use indexed, workspace-scoped queries with b
 4. **Intake** (public host): attempt token issued with the page → answers checked against that version → one transaction writes the form, website, verified domain, workspace and privacy settings (so a concurrent close, release or support hold conflicts), stores the response, receipt, conversion, consent record and notification job → only then success.
 5. **Team email:** a job per response sends one email per recipient with the provider's idempotency key, re-checking permission per recipient.
 6. **Export:** a single-use code (stored as a digest) → `POST /exports/download` with the code in the body → permission checked again → streamed CSV or JSON.
-7. **Deletion:** one transaction erases a response's answers, consent, history, receipts and delivery records, cancels waiting jobs and marks the conversion.
+7. **Deletion:** one transaction runs every registered erasure participant: answers, consent, history and receipts (responses), and delivery records (notifications). It cancels waiting jobs and marks the conversion. A job already running finds the response gone and stops.
 8. **Collection activation:** eligibility is one function shared by the server and the dashboard (`collectionBlockers`): a support hold first, then the agreements, then the privacy details. Workspaces activate themselves; support only places or lifts holds through an audited script that dry-runs first and keeps a decision history on the workspace. New agreement versions are configuration; they never remove eligibility.
 9. **Retention:** an hourly job, one per hour across servers, erases expired responses in bounded batches, holding restricted ones.
 
@@ -86,32 +105,48 @@ Timestamps are stored in UTC. Lists use indexed, workspace-scoped queries with b
 - **Idempotency:** creates take operation IDs; intake uses attempt tokens and receipts; jobs have unique keys; emails use provider idempotency keys.
 - **Errors:** one error shape (`code`, `message`, `requestId`, optional `fields`); no input echoed; request IDs in logs.
 - **Rate limits:** stored counters keyed by digests; per client, per email and per form where relevant.
-- **Configuration:** validated at startup; public host, form secret, job runner, email and audit retention are explicit settings.
+- **Configuration:** validated at startup into typed sections, the same rules for every deployment. `NODE_ENV` is never read, and nothing follows from a deployment's name. Local allowances follow from addresses (loopback, container network) only.
+- **Events:** work that follows an accepted outcome is a durable event on the job queue, one job per subscriber, committed with its cause.
+- **Logging:** JSON lines with a fixed set of fields (codes, identifiers, route templates, numbers), correlation IDs, health and readiness endpoints. No provider is required.
 
 ## 7. Deployment and environments
 
-Built and tested locally only; production deployment is **Decision needed**.
+The provider-neutral hosting contract is `nithly-server/docs/deployment.md`.
 
-| Concern | Current | For production (proposed) |
+**Built:**
+
+- **Artifacts.** There are two artifacts, built once and promoted unchanged: the server's production image (compiled output and production dependencies only, checked in CI) and the dashboard's static files. Each repository has its own CI.
+- **Hosts.** The contract sets the separate HTTPS host names and the same-origin `/api`. Declared proxies (`TRUST_PROXY`), the dashboard header policy and log rules are part of it too.
+- **Database users.** Database users are reviewed by their effective privileges at startup.
+- **Deployed verification.** A browser mode checks a running deployment with synthetic accounts, without database access ([deployed-testing.md](../deployed-testing.md)).
+
+**Decision needed:**
+
+- the hosting provider and regions;
+- the managed database, with encryption at rest, backups and a restore procedure;
+- the secret store;
+- turning on live email.
+
+| Concern | Development | A deployment |
 | --- | --- | --- |
-| Runtime | Docker image, last Dockerfile stage | Same image; one or more API instances behind a reverse proxy |
-| Host names | `localhost` / `forms.localhost` | Separate HTTPS host names for the dashboard and forms |
-| TLS and proxy | none | TLS at the proxy; `TRUST_PROXY` set to it; proxy logs exclude cookies and sign-in callback queries, and never record request bodies |
-| Database | Local replica set | Managed replica set with encryption at rest, backups and a restore procedure (retention: Decision needed) |
-| Secrets | `.env` (development) | A managed secret store |
-| Email | Mailpit (development and tests) | Resend with a verified sender; switched on by the owner |
-| Development | `docker compose up` with watch mode | — |
-| Browser tests | Isolated `e2e` compose profile | — |
+| Runtime | `docker compose up` with watch mode | The production image. API instances behind a proxy, with an optional worker (`JOB_RUNNER`) |
+| Host names | `localhost` / `forms.localhost` | Separate HTTPS host names |
+| TLS and proxy | none | TLS at the proxy. `TRUST_PROXY` names it. Proxy logs exclude cookies, query strings and bodies |
+| Database | Local replica set | Managed replica set (Decision needed) |
+| Secrets | `.env` | A secret store (Decision needed) |
+| Email | Mailpit | Resend with a verified sender, switched on by the owner |
+| Browser tests | Isolated `e2e` compose profile | Deployed verification mode |
 
 ## 8. Testing
 
 | Level | Tooling | Count | Scope |
 | --- | --- | --- | --- |
-| Unit and component | Vitest, Testing Library (web) | 132 | Pages, components, contracts parity |
-| Integration | Node test runner against a real replica set (server) | 87 | Every API, permissions per route, concurrency, idempotency, privacy, an end-to-end journey with a leak check |
-| Browser | Playwright (Chromium) with axe (web) | 30 | Journeys at desktop size; WCAG 2.2 AA and layout at three sizes in light and dark |
+| Unit and component | Vitest, Testing Library (web) | 138 | Pages, components, contract parity with the server's exported contract |
+| Integration | Node test runner against a real replica set (server) | 131 | Every API, permissions per route, cross-tenant access, scopes and boundaries, migrations, configuration, tooling, events, erasure, concurrency, idempotency, privacy, and an end-to-end journey with a leak check |
+| Browser | Playwright (Chromium) with axe (web) | 36 | Journeys at desktop size; WCAG 2.2 AA, layout and the header policy (no CSP violations) at three sizes in light and dark |
+| Deployed | Playwright, `E2E_TARGET=deployed` (web) | 10 | Headers and HSTS, host separation, publishing, no-JavaScript intake, framing, counting, CSV safety, accessibility, member limits and sign-out against a running deployment |
 
-Browser tests run against an isolated stack (own database in memory, own mail catcher, synthetic secrets, no `.env`) seeded with synthetic data by a script that refuses any other database.
+Each repository's CI runs lint, format, typecheck, tests and the build. The server's CI also runs the contract check and the production image check, and the web's CI runs the header check. Browser tests run against an isolated stack (own database in memory, own mail catcher, synthetic secrets, no `.env`) seeded with synthetic data by a script that refuses any other database.
 
 ## 9. Planned architecture
 

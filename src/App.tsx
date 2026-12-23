@@ -1,5 +1,5 @@
 import { createBrowserRouter, RouterProvider } from 'react-router';
-import { marketingRoutes } from '@/marketing/routes';
+import { marketingRoutes } from '@/app/routes';
 
 const router = createBrowserRouter(marketingRoutes);
 

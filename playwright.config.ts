@@ -1,10 +1,18 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices, type PlaywrightTestConfig } from '@playwright/test';
 
 /**
- * End-to-end browser tests against an isolated stack: the api-e2e, mongo-e2e and mailpit-e2e
- * services of nithly-server's compose file (profile e2e), started and seeded by global setup with
- * synthetic data only. The dashboard runs on its own Vite port with its proxy pointed there.
+ * Two modes.
+ *
+ * Local (the default): end-to-end browser tests against an isolated stack, the api-e2e, mongo-e2e
+ * and mailpit-e2e services of nithly-server's compose file (profile e2e), started and seeded by
+ * global setup with synthetic data only. The dashboard is built and served by vite preview on its
+ * own port, with its proxy pointed there.
+ *
+ * Deployed (E2E_TARGET=deployed): a deployed dashboard and forms host, reached only as a user
+ * would. Nothing is started, seeded or reset; the target is checked before anything signs in, and
+ * the run removes only its own records. See docs/deployed-testing.md.
  */
+const deployed = process.env['E2E_TARGET'] === 'deployed';
 const dashboard = 'http://localhost:5180';
 
 const sizes = {
@@ -13,14 +21,18 @@ const sizes = {
   phone: { ...devices['Pixel 7'] },
 } as const;
 
-export default defineConfig({
+const shared = {
   testDir: './e2e',
   outputDir: './e2e/.state/results',
-  // One seeded workspace shared by every test, so tests run one at a time.
+  // One workspace shared by every test, so tests run one at a time.
   workers: 1,
   fullyParallel: false,
   retries: 0,
   reporter: [['list'], ['html', { outputFolder: 'e2e/.state/report', open: 'never' }]],
+} satisfies PlaywrightTestConfig;
+
+const local: PlaywrightTestConfig = {
+  ...shared,
   globalSetup: './e2e/global-setup.ts',
   globalTeardown: './e2e/global-teardown.ts',
   use: {
@@ -35,7 +47,9 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: {
-    command: 'pnpm exec vite --port 5180 --strictPort --bypass-lock',
+    // The production build, served with the header policy (deploy/security-headers.json), so the
+    // tests see the Content Security Policy every host applies.
+    command: 'pnpm exec vite build && pnpm exec vite preview --port 5180 --strictPort',
     url: dashboard,
     reuseExistingServer: false,
     timeout: 120_000,
@@ -43,10 +57,10 @@ export default defineConfig({
     env: { API_PROXY_TARGET: 'http://localhost:3100' },
   },
   projects: [
-    { name: 'sign-in', testMatch: /auth\.setup\.ts/ },
+    { name: 'sign-in', testMatch: /[\\/]e2e[\\/]auth\.setup\.ts$/ },
     {
       name: 'journeys',
-      testMatch: /journeys\/.*\.e2e\.ts/,
+      testMatch: /[\\/]journeys[\\/].*\.e2e\.ts$/,
       dependencies: ['sign-in'],
       use: { ...sizes.desktop, colorScheme: 'light' },
     },
@@ -54,10 +68,32 @@ export default defineConfig({
     ...(['desktop', 'tablet', 'phone'] as const).flatMap((size) =>
       (['light', 'dark'] as const).map((colorScheme) => ({
         name: `layout-${size}-${colorScheme}`,
-        testMatch: /layout\.e2e\.ts/,
+        testMatch: /[\\/]e2e[\\/]layout\.e2e\.ts$/,
         dependencies: ['journeys'],
         use: { ...sizes[size], colorScheme },
       })),
     ),
   ],
-});
+};
+
+const remote: PlaywrightTestConfig = {
+  ...shared,
+  globalSetup: './e2e/deployed/global-setup.ts',
+  globalTeardown: './e2e/deployed/global-teardown.ts',
+  use: {
+    ...(process.env['E2E_BASE_URL'] && { baseURL: process.env['E2E_BASE_URL'] }),
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+  },
+  projects: [
+    { name: 'deployed-sign-in', testMatch: /[\\/]deployed[\\/]auth\.setup\.ts$/ },
+    {
+      name: 'deployed',
+      testMatch: /[\\/]deployed[\\/].*\.e2e\.ts$/,
+      dependencies: ['deployed-sign-in'],
+      use: { ...sizes.desktop, colorScheme: 'light' },
+    },
+  ],
+};
+
+export default defineConfig(deployed ? remote : local);
