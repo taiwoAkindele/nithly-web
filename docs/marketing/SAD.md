@@ -142,7 +142,7 @@ The provider-neutral hosting contract is `nithly-server/docs/deployment.md`.
 | Level | Tooling | Count | Scope |
 | --- | --- | --- | --- |
 | Unit and component | Vitest, Testing Library (web) | 138 | Pages, components, contract parity with the server's exported contract |
-| Integration | Node test runner against a real replica set (server) | 131 | Every API, permissions per route, cross-tenant access, scopes and boundaries, migrations, configuration, tooling, events, erasure, concurrency, idempotency, privacy, and an end-to-end journey with a leak check |
+| Integration | Node test runner against a real replica set (server) | 132 | Every API, permissions per route, cross-tenant access, scopes and boundaries, migrations, configuration, tooling, events, erasure, concurrency, idempotency, privacy, and an end-to-end journey with a leak check |
 | Browser | Playwright (Chromium) with axe (web) | 36 | Journeys at desktop size; WCAG 2.2 AA, layout and the header policy (no CSP violations) at three sizes in light and dark |
 | Deployed | Playwright, `E2E_TARGET=deployed` (web) | 10 | Headers and HSTS, host separation, publishing, no-JavaScript intake, framing, counting, CSV safety, accessibility, member limits and sign-out against a running deployment |
 
