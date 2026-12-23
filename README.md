@@ -1,12 +1,10 @@
 # nithly-web
 
-Web frontend for the Nithly Digital Life Vault. The frontend currently uses synthetic data. The backend API will be built and integrated after the frontend workflows.
-
-> **Pre-R0 scaffold.** No cryptography is implemented yet, and only synthetic data may be used until security sign-off (see [SEC §07](docs/SEC.md)).
+The dashboard for Nithly's marketing and customer acquisition platform. It talks to the API in the separate `nithly-server` repository.
 
 ## Marketing product
 
-This repository now holds the dashboard for Nithly's marketing and customer acquisition platform (`src/marketing`). Its current documents are listed in [docs/marketing/README.md](docs/marketing/README.md). The documents below describe the earlier Digital Life Vault and are kept as the historical baseline, not as marketing requirements.
+The current documents are listed in [docs/marketing/README.md](docs/marketing/README.md). The engineering rules for both repositories are in one place, `nithly-server/docs/engineering-standards.md`. The documents below describe the earlier Digital Life Vault. They are kept as the historical baseline, not as marketing requirements.
 
 ## Documents (legacy baseline)
 
@@ -17,16 +15,20 @@ This repository now holds the dashboard for Nithly's marketing and customer acqu
 
 ## Stack
 
-React 19, TypeScript, Vite, zod, Vitest, ESLint, Prettier. Package manager: pnpm.
+React 19, React Router, TypeScript, Vite, Tailwind CSS, Radix UI, Zod, Vitest, Playwright, ESLint, Prettier. Package manager: pnpm.
 
 ## Layout
 
-| Path                 | What it is                                                                      |
-| -------------------- | ------------------------------------------------------------------------------- |
-| `src/`               | The app                                                                         |
-| `src/crypto/`        | Client-side cryptography. Must not import React or app code (lint-enforced)     |
-| `src/api/contracts/` | Schemas for the backend API; to be replaced by the backend's own once published |
-| `docs/`              | Foundation documents                                                            |
+| Path                                                        | What it is                                                                                                                                          |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app/`                                                  | Routes, the application shell and layouts                                                                                                           |
+| `src/features/<feature>/`                                   | One folder per feature (identity, account, workspaces, team, websites, forms, responses, privacy): pages, components and that feature's `api.ts`    |
+| `src/api/`                                                  | `transport.ts` (the only place that calls `fetch`; lint-enforced), downloads, and `contracts/` (the dashboard's own copy of the API schemas)        |
+| `src/components/`, `src/hooks/`, `src/layouts/`, `src/lib/` | Shared UI primitives and helpers. They never import features or `src/app` (lint-enforced). `lib/permissions.ts` has `can()` for permission-based UI |
+| `contract/api-contract.json`                                | The server's exported contract, compared with `src/api/contracts` by the parity test                                                                |
+| `deploy/security-headers.json`                              | The header and cache policy every host serving the dashboard applies                                                                                |
+| `e2e/`                                                      | Browser tests: `journeys/`, `layout.e2e.ts`, and `deployed/` (the deployed verification mode)                                                       |
+| `docs/marketing/`                                           | The marketing PRD, SAD and SEC and the product journeys                                                                                             |
 
 ## Getting started
 
@@ -41,16 +43,17 @@ The dev server forwards `/api` to the backend so the browser stays on one origin
 
 ## Scripts
 
-| Command          | Does                                |
-| ---------------- | ----------------------------------- |
-| `pnpm dev`       | Start the dev server                |
-| `pnpm build`     | Type-check and build to `dist/`     |
-| `pnpm preview`   | Serve the production build          |
-| `pnpm typecheck` | Type-check                          |
-| `pnpm test`      | Unit tests (Vitest)                 |
-| `pnpm test:e2e`  | Browser tests (Playwright), below   |
-| `pnpm lint`      | ESLint, including the SEC/SAD rules |
-| `pnpm format`    | Prettier                            |
+| Command                    | Does                                                                     |
+| -------------------------- | ------------------------------------------------------------------------ |
+| `pnpm dev`                 | Start the dev server                                                     |
+| `pnpm build`               | Type-check and build to `dist/`                                          |
+| `pnpm preview`             | Serve the production build                                               |
+| `pnpm typecheck`           | Type-check                                                               |
+| `pnpm test`                | Unit tests (Vitest)                                                      |
+| `pnpm test:e2e`            | Browser tests (Playwright), below                                        |
+| `pnpm lint`                | ESLint, including the SEC/SAD rules                                      |
+| `pnpm headers:check <url>` | Compare a served dashboard's headers with `deploy/security-headers.json` |
+| `pnpm format`              | Prettier                                                                 |
 
 ## Browser tests
 
@@ -62,3 +65,26 @@ The dev server forwards `/api` to the backend so the browser stays on one origin
 It needs Docker and `../nithly-server` beside this repository. It starts an **isolated** stack from that repository's compose file (profile `e2e`): its own MongoDB in memory, its own Mailpit (port 8026), its own API on port 3100 with synthetic secrets and no `.env`, so it never touches the development database or a real email provider. The dashboard runs on port 5180, beside a development server on 5173. The stack is seeded with synthetic people and a workspace, and removed when the run ends; set `E2E_KEEP_STACK=1` to keep it between runs while working on tests. Reports and traces go to `e2e/.state/`, which is never committed.
 
 The first run downloads Chromium once: `pnpm exec playwright install chromium`.
+
+Every page in the layout suite is also checked against the header policy: no Content Security Policy violation is allowed.
+
+**Deployed mode.** `E2E_TARGET=deployed` runs a smaller suite against a running deployment, as a user would. It checks the target first, signs in only to synthetic accounts, never resets anything, and cleans up only its own records. See [docs/deployed-testing.md](docs/deployed-testing.md).
+
+## API contract
+
+The server owns the API contract and exports it as `nithly-server/contract/api-contract.json`. This repository keeps its own schemas in `src/api/contracts/` and a copy of that file in `contract/`. The parity test fails when they differ. After a server contract change:
+
+1. Copy the file into `contract/`.
+2. Update `src/api/contracts/` until `pnpm test` passes.
+
+The repositories share no package and build independently.
+
+## Deployment
+
+`pnpm build` produces static files in `dist/`, the same for every environment. The bundle calls the API on the relative path `/api`, so the host serving it must:
+
+- forward `/api/*` on the same origin to the API;
+- serve `index.html` for other paths;
+- apply `deploy/security-headers.json`.
+
+The full hosting contract is `nithly-server/docs/deployment.md`. CI (`.github/workflows/checks.yml`) runs lint, format, typecheck, unit tests, the build and the header check.

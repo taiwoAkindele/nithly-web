@@ -15,6 +15,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "headers:check": "node scripts/check-headers.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

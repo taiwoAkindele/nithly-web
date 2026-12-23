@@ -9,7 +9,7 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   {
     // Browser tests run in Node and drive the browser.
-    files: ['e2e/**/*.ts', 'playwright.config.ts'],
+    files: ['e2e/**/*.ts', 'playwright.config.ts', 'scripts/**/*.mjs'],
     languageOptions: { globals: globals.node },
     rules: { '@typescript-eslint/consistent-type-imports': 'error' },
   },
@@ -50,11 +50,47 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/marketing/contracts.ts'],
+    // The API is reached through the single transport (src/api/transport.ts) only.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/api/transport.ts', 'src/**/*.test.{ts,tsx}', 'src/test/**'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        { name: 'fetch', message: 'Reach the API through src/api/transport.ts.' },
+      ],
+    },
+  },
+  {
+    // Shared layers serve every feature, so they depend on none of them, nor on the app shell.
+    files: ['src/api/**', 'src/components/**', 'src/hooks/**', 'src/layouts/**', 'src/lib/**'],
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: [{ group: ['react', 'react-dom', 'react/*', 'react-dom/*'] }] },
+        {
+          patterns: [
+            {
+              group: ['@/features/**', '@/app/**'],
+              message: 'Shared code does not depend on features or the app shell.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/api/contracts/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['react', 'react-dom', 'react/*', 'react-dom/*'] },
+            {
+              group: ['@/features/**', '@/app/**'],
+              message: 'Shared code does not depend on features or the app shell.',
+            },
+          ],
+        },
       ],
     },
   },

@@ -1,0 +1,21 @@
+{
+  "description": "The dashboard's response headers, for whichever host serves dist/. Every response gets `headers`; Cache-Control depends on the path. `vite preview` applies this file, the browser tests check it, and the deployed suite compares live headers with it. See docs/deployment.md.",
+  "headers": {
+    "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; frame-ancestors 'none'",
+    "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin"
+  },
+  "cache": {
+    "immutablePrefix": "/assets/",
+    "immutable": "public, max-age=31536000, immutable",
+    "default": "no-cache"
+  },
+  "notes": {
+    "style-src-elem": "Dialogs lock page scrolling with a <style> element their library adds at run time (react-remove-scroll-bar); its content changes with the scrollbar width, so it can't be hashed, and a static host can't add a nonce. Inline style attributes and every script stay restricted to the dashboard's own files."
+  }
+}

@@ -1,0 +1,39 @@
+name: Dashboard checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Lint includes the layer rules (eslint.config.js).
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      # Includes the contract test: the browser schemas against contract/api-contract.json, the
+      # snapshot of the server's contract. No server checkout is needed.
+      - run: pnpm test
+      # Built once, with no environment values: the same files are promoted to every host.
+      - run: pnpm exec vite build
+      - name: The built dashboard is served with its header policy
+        run: |
+          pnpm exec vite preview --port 4173 --strictPort &
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail --output /dev/null http://localhost:4173/; then break; fi
+            sleep 1
+          done
+          pnpm headers:check http://localhost:4173
+      - name: Audit production dependencies
+        continue-on-error: true
+        run: pnpm audit --prod

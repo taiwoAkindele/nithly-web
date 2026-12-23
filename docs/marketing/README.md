@@ -16,7 +16,9 @@ This repository is the dashboard for Nithly's marketing and customer acquisition
 | `nithly-server/docs/privacy-operations.md` | What personal data is held, where and for how long, and how privacy operations extend to future modules |
 | `nithly-server/docs/legal-responsibilities.md` | The legal and organisational decisions still open before real collection |
 
-The API contracts are `nithly-server/packages/contracts`, mirrored in `src/marketing/contracts.ts` and checked by `src/marketing/contracts.parity.test.ts`.
+The API contract is owned by the server (`nithly-server/packages/contracts`, exported as `contract/api-contract.json`). This repository keeps its own schemas in `src/api/contracts/` and a copy of the exported file in `contract/`, which `src/api/contracts/contracts.parity.test.ts` compares.
+
+Engineering rules for both repositories: `nithly-server/docs/engineering-standards.md`. Configuration and hosting: `nithly-server/docs/configuration.md` and `deployment.md`. Deployed verification: [../deployed-testing.md](../deployed-testing.md).
 
 ## Legacy documents
 
