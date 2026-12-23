@@ -339,7 +339,9 @@ describe('website detail', () => {
     });
     const { user } = open(detailPath, fetch);
     await user.click(await screen.findByRole('button', { name: 'Check now' }));
-    expect(await screen.findByText('Domain verified')).toBeVisible();
+    // The readiness list also says "Domain verified"; the check's result shows in the domain section.
+    const domainSection = screen.getByRole('region', { name: 'Domain' });
+    expect(await within(domainSection).findByText('Domain verified')).toBeVisible();
     expect(await screen.findByRole('button', { name: 'Release domain' })).toBeVisible();
     expect(screen.queryByText(record.value)).not.toBeInTheDocument();
   });
