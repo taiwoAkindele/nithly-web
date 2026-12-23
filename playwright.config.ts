@@ -1,14 +1,15 @@
 import { defineConfig, devices, type PlaywrightTestConfig } from '@playwright/test';
+import { apiOrigin } from './e2e/stack';
 
 /**
  * Two modes.
  *
  * Local (the default): end-to-end browser tests against an isolated stack, the api-e2e, mongo-e2e
  * and mailpit-e2e services of nithly-server's compose file (profile e2e), started and seeded by
- * global setup with synthetic data only. The dashboard is built and served by vite preview on its
- * own port, with its proxy pointed there.
+ * global setup with synthetic data only. The dashboard is built for that stack's API and served
+ * by vite preview on its own port, so the browser calls the API on another origin, as deployed.
  *
- * Deployed (E2E_TARGET=deployed): a deployed dashboard and forms host, reached only as a user
+ * Deployed (E2E_TARGET=deployed): a deployed dashboard, API and forms host, reached only as a user
  * would. Nothing is started, seeded or reset; the target is checked before anything signs in, and
  * the run removes only its own records. See docs/deployed-testing.md.
  */
@@ -53,8 +54,8 @@ const local: PlaywrightTestConfig = {
     url: dashboard,
     reuseExistingServer: false,
     timeout: 120_000,
-    // The proxy sends the target's host name; the API serves the dashboard only on localhost.
-    env: { API_PROXY_TARGET: 'http://localhost:3100' },
+    // The stack's API answers the dashboard on this origin only (its API_ORIGIN).
+    env: { VITE_API_ORIGIN: apiOrigin },
   },
   projects: [
     { name: 'sign-in', testMatch: /[\\/]e2e[\\/]auth\.setup\.ts$/ },

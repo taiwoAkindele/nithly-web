@@ -1,6 +1,6 @@
 # System Architecture Document (SAD): Nithly marketing platform
 
-Version 0.2 · 22 December 2026 · **Draft for owner approval**. 0.2 adds the foundation remediation: configuration, migrations, scopes, contexts, events, erasure, contract ownership and the hosting contract.
+Version 0.3 · 23 December 2026 · **Draft for owner approval**. 0.2 adds the foundation remediation: configuration, migrations, scopes, contexts, events, erasure, contract ownership and the hosting contract. 0.3: the dashboard calls the API on its own origin (`VITE_API_ORIGIN`, `API_ORIGIN`) instead of through the dashboard host.
 
 Companions: [PRD](PRD.md) (what and why), [SEC](SEC.md) (protection requirements; governs conflicts). Detailed, code-level references live with the server: `nithly-server/docs/architecture.md`, `authorization.md`, `privacy-operations.md`, `configuration.md`, `deployment.md`, `api/` and `runbooks/`. The engineering rules for both repositories are in `nithly-server/docs/engineering-standards.md`. The legacy `docs/SAD.md` describes the earlier password manager.
 
@@ -14,9 +14,9 @@ Statements are marked **Built**, **Planned** or **Decision needed**.
  Business team (browser)                      Respondent (browser, any website)
         │ https://app…                                │ https://forms…  (or an iframe on the
         ▼                                             ▼   business's verified website)
- ┌──────────────────────┐  /api/v1 (same origin)  ┌───────────────────────────────┐
+ ┌──────────────────────┐  https://api…/api/v1    ┌───────────────────────────────┐
  │ nithly-web            │ ──────────────────────▶ │ nithly-server (one process)   │
- │ React dashboard (SPA) │                         │  dashboard host  │ public host │
+ │ React dashboard (SPA) │  CORS, session cookie   │  API host        │ public host │
  └──────────────────────┘                          │  /api/v1/...     │ /f/:id,     │
                                                    │  (sessions)      │ assets,     │
                                                    │                  │ intake      │
@@ -26,8 +26,8 @@ Statements are marked **Built**, **Planned** or **Decision needed**.
 ```
 
 - **Two repositories** (Built): `nithly-web`, the dashboard (React 19, React Router, Vite, Tailwind, Radix, Zod); `nithly-server`, the API (NestJS 11 on Express 5, MongoDB 8 replica set, Zod contracts).
-- **One API process, two host names** (Built): the dashboard host (`APP_ORIGIN`) serves `/api/v1` with sessions; the public host (`PUBLIC_ORIGIN`) serves hosted forms, their assets, the embed script and intake, and never reads or sets a cookie. Each refuses the other's routes.
-- **Same-origin dashboard** (Built in development; required by the hosting contract): the dashboard and `/api` share one origin. Vite proxies `/api` in development, and the host's proxy does it in a deployment. The bundle uses the relative path `/api`, so one build serves every environment.
+- **One API process, two host names** (Built): the API host (`API_ORIGIN`) serves the dashboard's `/api/v1` with sessions; the public host (`PUBLIC_ORIGIN`) serves hosted forms, their assets, the embed script and intake, and never reads or sets a cookie. Each refuses the other's routes.
+- **The dashboard calls the API directly** (Built): on the API's own origin, `VITE_API_ORIGIN`, which each environment sets and the build requires and validates. Nothing derives it from the dashboard's host name, and no API domain is in the source. The API answers with CORS for exactly the dashboard's origin (`APP_ORIGIN`), with credentials; writes still need that exact `Origin`. The dashboard and the API are on one site (`app.nithly.com`, `api.nithly.com`), so the `SameSite=Lax` session cookie, which the API's host sets, is sent. The dashboard's host serves files only. The build puts `connect-src 'self' <VITE_API_ORIGIN>` first in `index.html`, so the page can connect to nothing else. (The API can still share the dashboard's origin, behind a host that forwards `/api`, when `API_ORIGIN` is unset.)
 - **Background jobs** run in the API process (Built), switchable off per process (`JOB_RUNNER`).
 
 ## 2. Frontend architecture (nithly-web)
@@ -115,8 +115,8 @@ The provider-neutral hosting contract is `nithly-server/docs/deployment.md`.
 
 **Built:**
 
-- **Artifacts.** There are two artifacts, built once and promoted unchanged: the server's production image (compiled output and production dependencies only, checked in CI) and the dashboard's static files. Each repository has its own CI.
-- **Hosts.** The contract sets the separate HTTPS host names and the same-origin `/api`. Declared proxies (`TRUST_PROXY`), the dashboard header policy and log rules are part of it too.
+- **Artifacts.** There are two artifacts: the server's production image (compiled output and production dependencies only, checked in CI), built once and promoted unchanged, and the dashboard's static files, built for each environment because the API's origin is built in. Each repository has its own CI.
+- **Hosts.** The contract sets the separate HTTPS host names: dashboard, API and forms, the first two on one site. Declared proxies (`TRUST_PROXY`), the dashboard header policy and log rules are part of it too.
 - **Database users.** Database users are reviewed by their effective privileges at startup.
 - **Deployed verification.** A browser mode checks a running deployment with synthetic accounts, without database access ([deployed-testing.md](../deployed-testing.md)).
 

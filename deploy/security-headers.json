@@ -1,7 +1,7 @@
 {
   "description": "The dashboard's response headers, for whichever host serves dist/. Every response gets `headers`; Cache-Control depends on the path. `vite preview` applies this file, the browser tests check it, and the deployed suite compares live headers with it. See docs/deployment.md.",
   "headers": {
-    "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; frame-ancestors 'none'",
+    "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; frame-ancestors 'none'",
     "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -16,6 +16,7 @@
     "default": "no-cache"
   },
   "notes": {
-    "style-src-elem": "Dialogs lock page scrolling with a <style> element their library adds at run time (react-remove-scroll-bar); its content changes with the scrollbar width, so it can't be hashed, and a static host can't add a nonce. Inline style attributes and every script stay restricted to the dashboard's own files."
+    "style-src-elem": "Dialogs lock page scrolling with a <style> element their library adds at run time (react-remove-scroll-bar); its content changes with the scrollbar width, so it can't be hashed, and a static host can't add a nonce. Inline style attributes and every script stay restricted to the dashboard's own files.",
+    "connect-src": "HTTPS only. The dashboard calls the API on its own origin, VITE_API_ORIGIN, which differs per environment, so this file can't name it. The build puts connect-src 'self' <VITE_API_ORIGIN> in a <meta> policy first in index.html; the browser enforces both, so the page connects to its own origin and that API only. vite preview adds a plain-HTTP API on this machine for the browser tests."
   }
 }

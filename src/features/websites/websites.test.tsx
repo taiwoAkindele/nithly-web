@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { rolePermissions, type VerificationResult, type Website } from '@/api/contracts/contracts';
+import { apiOrigin } from '@/test/api-origin';
 import { marketingRoutes } from '@/app/routes';
 
 const orgId = '5ff15230-7d12-4e30-a244-65d89a40ade9';
@@ -87,13 +88,13 @@ const api = (workspace: typeof owner, handle: Handler) =>
     const answer = handle(path, init);
     if (answer) return answer;
     switch (path.split('?')[0]) {
-      case '/api/v1/account/profile':
+      case `${apiOrigin}/api/v1/account/profile`:
         return Response.json(profile);
-      case '/api/v1/account/workspace-preference':
+      case `${apiOrigin}/api/v1/account/workspace-preference`:
         return Response.json({ organizationId: orgId });
-      case '/api/v1/organizations':
+      case `${apiOrigin}/api/v1/organizations`:
         return Response.json([workspace]);
-      case `/api/v1/organizations/${orgId}`:
+      case `${apiOrigin}/api/v1/organizations/${orgId}`:
         return Response.json(workspace);
       default:
         throw new Error(`Unexpected request ${init?.method ?? 'GET'} ${path}`);
@@ -115,9 +116,10 @@ const sent = (fetch: ReturnType<typeof api>, path: string) =>
 const page = (items: unknown[], usage = { limit: 10, active: items.length, available: 9 }) =>
   Response.json({ items, total: items.length, page: 1, pageSize: 20, usage });
 
-const isPage = (path: string) => path.startsWith(`/api/v1/organizations/${orgId}/websites?`);
+const isPage = (path: string) =>
+  path.startsWith(`${apiOrigin}/api/v1/organizations/${orgId}/websites?`);
 const detailPath = `/organizations/${orgId}/websites/${websiteId}`;
-const apiDetail = `/api/v1${detailPath}`;
+const apiDetail = `${apiOrigin}/api/v1${detailPath}`;
 
 afterEach(() => {
   cleanup();
@@ -137,7 +139,9 @@ describe('websites directory', () => {
 
   it('lists websites with their states and the workspace limit', async () => {
     const fetch = api(owner, (path) =>
-      path.startsWith(`/api/v1/organizations/${orgId}/websites?`) ? page([row]) : undefined,
+      path.startsWith(`${apiOrigin}/api/v1/organizations/${orgId}/websites?`)
+        ? page([row])
+        : undefined,
     );
     const { user } = open(`/organizations/${orgId}/websites`, fetch);
     await screen.findByRole('heading', { name: 'Websites' });
@@ -237,7 +241,10 @@ describe('websites directory', () => {
   it('previews the host, keeps server field errors beside the field, and opens the new website', async () => {
     let attempts = 0;
     const fetch = api(owner, (path, init) => {
-      if (path === `/api/v1/organizations/${orgId}/websites` && init?.method === 'POST') {
+      if (
+        path === `${apiOrigin}/api/v1/organizations/${orgId}/websites` &&
+        init?.method === 'POST'
+      ) {
         attempts += 1;
         return attempts === 1
           ? Response.json(
@@ -251,7 +258,7 @@ describe('websites directory', () => {
             )
           : Response.json(pending(), { status: 201 });
       }
-      if (path.startsWith(`/api/v1/organizations/${orgId}/websites?`)) return page([]);
+      if (path.startsWith(`${apiOrigin}/api/v1/organizations/${orgId}/websites?`)) return page([]);
       if (path === apiDetail) return Response.json(pending());
       return undefined;
     });
@@ -273,7 +280,7 @@ describe('websites directory', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Add website' }));
     await screen.findByRole('heading', { name: 'Lagos Shop', level: 1 });
     expect(router.state.location.pathname).toBe(detailPath);
-    const [first, second] = sent(fetch, `/api/v1/organizations/${orgId}/websites`) as {
+    const [first, second] = sent(fetch, `${apiOrigin}/api/v1/organizations/${orgId}/websites`) as {
       operationId: string;
       domain: string;
     }[];

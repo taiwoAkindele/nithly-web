@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { rolePermissions, type FormDetail } from '@/api/contracts/contracts';
+import { apiOrigin } from '@/test/api-origin';
 import { marketingRoutes } from '@/app/routes';
 
 const orgId = '5ff15230-7d12-4e30-a244-65d89a40ade9';
@@ -110,22 +111,22 @@ const api = (workspace: typeof owner, handle: Handler) =>
     const answer = handle(path, init);
     if (answer) return answer;
     switch (path.split('?')[0]) {
-      case '/api/v1/account/profile':
+      case `${apiOrigin}/api/v1/account/profile`:
         return Response.json(profile);
-      case '/api/v1/account/workspace-preference':
+      case `${apiOrigin}/api/v1/account/workspace-preference`:
         return Response.json({ organizationId: orgId });
-      case '/api/v1/organizations':
+      case `${apiOrigin}/api/v1/organizations`:
         return Response.json([workspace]);
-      case `/api/v1/organizations/${orgId}`:
+      case `${apiOrigin}/api/v1/organizations/${orgId}`:
         return Response.json(workspace);
-      case `/api/v1/organizations/${orgId}/forms/${formId}/notifications`:
+      case `${apiOrigin}/api/v1/organizations/${orgId}/forms/${formId}/notifications`:
         return Response.json(notificationsView());
       default:
         throw new Error(`Unexpected request ${init?.method ?? 'GET'} ${path}`);
     }
   });
 
-const downloadPath = '/api/v1/exports/download';
+const downloadPath = `${apiOrigin}/api/v1/exports/download`;
 const downloadCode = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ';
 const fileResponse = (name: string) =>
   new Response('synthetic file', {
@@ -152,12 +153,12 @@ const sent = (fetch: ReturnType<typeof api>, path: string, method = 'POST') =>
     .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
 
 const formsPath = `/organizations/${orgId}/forms`;
-const apiForms = `/api/v1${formsPath}`;
+const apiForms = `${apiOrigin}/api/v1${formsPath}`;
 const editorPath = `${formsPath}/${formId}`;
-const apiForm = `/api/v1${editorPath}`;
+const apiForm = `${apiOrigin}/api/v1${editorPath}`;
 const isFormsPage = (path: string) => path.startsWith(`${apiForms}?`);
 const isWebsitesPage = (path: string) =>
-  path.startsWith(`/api/v1/organizations/${orgId}/websites?`);
+  path.startsWith(`${apiOrigin}/api/v1/organizations/${orgId}/websites?`);
 
 const websitesPage = () =>
   Response.json({
@@ -925,7 +926,7 @@ describe('form responses', () => {
 
 describe('personal data requests', () => {
   const settingsPath = `/organizations/${orgId}/settings/personal-data`;
-  const apiPersonal = `/api/v1/organizations/${orgId}/personal-data`;
+  const apiPersonal = `${apiOrigin}/api/v1/organizations/${orgId}/personal-data`;
   const person = 'ngozi@example.test';
   const record = (overrides = {}) => ({
     id: '1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
@@ -1077,7 +1078,7 @@ describe('personal data requests', () => {
 
 describe('privacy settings', () => {
   const settingsPath = `/organizations/${orgId}/settings/privacy`;
-  const apiPrivacy = `/api/v1/organizations/${orgId}/privacy`;
+  const apiPrivacy = `${apiOrigin}/api/v1/organizations/${orgId}/privacy`;
   const defaults = { acceptedDays: 365, spamDays: 30, testDays: 30 };
   const current = {
     termsVersion: 'terms-2026-12',

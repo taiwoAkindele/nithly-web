@@ -7,7 +7,7 @@ import { statePath } from '../stack';
 
 /**
  * The deployed verification mode (E2E_TARGET=deployed; docs/deployed-testing.md). It reaches the
- * target only as a user would, through the dashboard and the public forms host: it never starts
+ * target only as a user would, through the dashboard, its API and the public forms host: it never starts
  * Docker, seeds, resets or reads a database, and it bypasses no security. Every record it creates
  * carries the run's ID and lives in the synthetic workspace the fixture tool made
  * (support:provision-synthetic), which the checks below confirm before anything signs in to the
@@ -30,9 +30,12 @@ const required = (name: string) => {
 
 export const deployedTarget = () => {
   const baseUrl = new URL(required('E2E_BASE_URL'));
+  const apiOrigin = new URL(required('E2E_API_ORIGIN'));
   const formsOrigin = new URL(required('E2E_FORMS_ORIGIN'));
   const target = {
     baseUrl: baseUrl.origin,
+    /** The API the dashboard calls (its VITE_API_ORIGIN). */
+    apiOrigin: apiOrigin.origin,
     formsOrigin: formsOrigin.origin,
     workspaceId: required('E2E_WORKSPACE_ID'),
     owner: required('E2E_OWNER_EMAIL').toLowerCase(),
@@ -41,13 +44,16 @@ export const deployedTarget = () => {
   };
   // Plain HTTP only for a stack on this machine (both hosts loopback names), and only when asked
   // for: a way to try this mode against the local compose stack, never a deployment.
-  const loopback = [baseUrl, formsOrigin].every(({ hostname }) => isLoopback(hostname));
+  const origins = [baseUrl, apiOrigin, formsOrigin];
+  const loopback = origins.every(({ hostname }) => isLoopback(hostname));
   const insecureAllowed = loopback && process.env['E2E_ALLOW_LOOPBACK_HTTP'] === '1';
-  if ((baseUrl.protocol !== 'https:' || formsOrigin.protocol !== 'https:') && !insecureAllowed) {
-    throw new Error('A deployed run needs HTTPS for E2E_BASE_URL and E2E_FORMS_ORIGIN.');
+  if (origins.some(({ protocol }) => protocol !== 'https:') && !insecureAllowed) {
+    throw new Error(
+      'A deployed run needs HTTPS for E2E_BASE_URL, E2E_API_ORIGIN and E2E_FORMS_ORIGIN.',
+    );
   }
-  if (baseUrl.hostname === formsOrigin.hostname) {
-    throw new Error('The dashboard and the forms host must be different host names.');
+  if (baseUrl.hostname === formsOrigin.hostname || apiOrigin.hostname === formsOrigin.hostname) {
+    throw new Error('The forms host must have a host name of its own.');
   }
   if (!synthetic.test(target.owner) || !synthetic.test(target.member)) {
     throw new Error(
@@ -77,8 +83,9 @@ export const runPrefix = (runId: string) => `e2e-${runId}`;
 
 /** An API client for one person, signed in through the product's own sign-in. */
 export const signedIn = async (target: DeployedTarget, email: string) => {
+  // The API, as the dashboard calls it: on its own origin, with the dashboard's Origin.
   const api = await request.newContext({
-    baseURL: target.baseUrl,
+    baseURL: target.apiOrigin,
     extraHTTPHeaders: { Origin: target.baseUrl },
   });
   const signIn = await api.post('/api/v1/auth/password/sign-in', {
@@ -105,9 +112,9 @@ const expectOk = async (api: APIRequestContext, path: string) => {
  * workspace has the synthetic name with the owner and member in their roles. Refuses otherwise.
  */
 export const verifyTarget = async (target: DeployedTarget) => {
-  const anonymous = await request.newContext({ baseURL: target.baseUrl });
-  await expectOk(anonymous, '/api/v1/health/ready');
-  const page = await expectOk(anonymous, '/organizations');
+  const anonymous = await request.newContext();
+  await expectOk(anonymous, `${target.apiOrigin}/api/v1/health/ready`);
+  const page = await expectOk(anonymous, `${target.baseUrl}/organizations`);
   for (const [name, value] of Object.entries(headerPolicy.headers)) {
     if (page.headers()[name.toLowerCase()] !== value) {
       throw new Error(`The dashboard does not send the header policy's ${name}.`);

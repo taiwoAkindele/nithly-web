@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { rolePermissions } from '@/api/contracts/contracts';
+import { apiOrigin } from '@/test/api-origin';
 import { marketingRoutes } from './routes';
 
 const organization = {
@@ -39,10 +40,10 @@ const withAccount = (
   account: { preference: string | null; opened: string[] } = { preference: null, opened: [] },
 ) =>
   vi.fn<typeof globalThis.fetch>(async (path, options) => {
-    if (path === '/api/v1/account/profile' && options?.method !== 'PATCH') {
+    if (path === `${apiOrigin}/api/v1/account/profile` && options?.method !== 'PATCH') {
       return Response.json(profile);
     }
-    if (path === '/api/v1/account/workspace-preference') {
+    if (path === `${apiOrigin}/api/v1/account/workspace-preference`) {
       if (options?.method === 'PUT') {
         const { organizationId } = JSON.parse(String(options.body)) as { organizationId: string };
         account.opened.push(organizationId);
@@ -65,7 +66,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('marketing foundation', () => {
   it('redirects signed-out visitors and reports rejected credentials', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (path) => {
-      if (path === '/api/v1/auth/password/sign-in') {
+      if (path === `${apiOrigin}/api/v1/auth/password/sign-in`) {
         return failure(401, 'unauthenticated', 'The email or password is incorrect.');
       }
       return failure(401, 'unauthenticated', 'Sign in to continue.');
@@ -81,19 +82,19 @@ describe('marketing foundation', () => {
       'The email or password is incorrect.',
     );
     expect(fetch).toHaveBeenCalledWith(
-      '/api/v1/auth/password/sign-in',
-      expect.objectContaining({ method: 'POST', credentials: 'same-origin' }),
+      `${apiOrigin}/api/v1/auth/password/sign-in`,
+      expect.objectContaining({ method: 'POST', credentials: 'include' }),
     );
   });
 
   it('opens first-workspace onboarding after signing in to an account with no workspace', async () => {
     const fetch = withAccount(async (path) => {
       switch (path) {
-        case '/api/v1/auth/password/sign-in':
+        case `${apiOrigin}/api/v1/auth/password/sign-in`:
           return Response.json({ ok: true });
-        case '/api/v1/session':
+        case `${apiOrigin}/api/v1/session`:
           return Response.json(session);
-        case '/api/v1/organizations':
+        case `${apiOrigin}/api/v1/organizations`:
           return Response.json([]);
         default:
           throw new Error(`Unexpected request ${String(path)}`);
@@ -115,23 +116,23 @@ describe('marketing foundation', () => {
     let authenticated = false;
     const fetch = withAccount(async (path) => {
       switch (path) {
-        case `/api/v1/invitations/${reference}`:
+        case `${apiOrigin}/api/v1/invitations/${reference}`:
           return authenticated
             ? Response.json({ organizationName: organization.name, expiresAt: session.expiresAt })
             : failure(401, 'unauthenticated', 'Sign in to continue.');
-        case '/api/v1/auth/password/sign-in':
+        case `${apiOrigin}/api/v1/auth/password/sign-in`:
           authenticated = true;
           return Response.json({ ok: true });
-        case `/api/v1/invitations/${reference}/accept`:
-        case `/api/v1/organizations/${organization.id}`:
+        case `${apiOrigin}/api/v1/invitations/${reference}/accept`:
+        case `${apiOrigin}/api/v1/organizations/${organization.id}`:
           return Response.json({ ...organization, ...asMember });
-        case '/api/v1/session':
+        case `${apiOrigin}/api/v1/session`:
           return Response.json(session);
-        case '/api/v1/organizations':
+        case `${apiOrigin}/api/v1/organizations`:
           return Response.json([{ ...organization, ...asMember }]);
-        case `/api/v1/organizations/${organization.id}/members`:
+        case `${apiOrigin}/api/v1/organizations/${organization.id}/members`:
           return Response.json([{ ...session.user, role: 'member' }]);
-        case `/api/v1/organizations/${organization.id}/seats`:
+        case `${apiOrigin}/api/v1/organizations/${organization.id}/seats`:
           return Response.json({ ...seats, occupied: 2, available: 3 });
         default:
           throw new Error(`Unexpected request ${String(path)}`);
@@ -160,22 +161,22 @@ describe('marketing foundation', () => {
     const password = 'synthetic strong password';
     const fetch = withAccount(async (path) => {
       switch (path) {
-        case `/api/v1/invitations/${reference}/preview`:
+        case `${apiOrigin}/api/v1/invitations/${reference}/preview`:
           return Response.json({
             organizationName: organization.name,
             expiresAt: session.expiresAt,
             passwordMode: 'new',
           });
-        case `/api/v1/invitations/${reference}/join`:
-        case `/api/v1/organizations/${organization.id}`:
+        case `${apiOrigin}/api/v1/invitations/${reference}/join`:
+        case `${apiOrigin}/api/v1/organizations/${organization.id}`:
           return Response.json({ ...organization, ...asMember });
-        case '/api/v1/session':
+        case `${apiOrigin}/api/v1/session`:
           return Response.json(session);
-        case '/api/v1/organizations':
+        case `${apiOrigin}/api/v1/organizations`:
           return Response.json([{ ...organization, ...asMember }]);
-        case `/api/v1/organizations/${organization.id}/members`:
+        case `${apiOrigin}/api/v1/organizations/${organization.id}/members`:
           return Response.json([{ ...session.user, role: 'member' }]);
-        case `/api/v1/organizations/${organization.id}/seats`:
+        case `${apiOrigin}/api/v1/organizations/${organization.id}/seats`:
           return Response.json(seats);
         default:
           throw new Error(`Unexpected request ${String(path)}`);
@@ -192,7 +193,7 @@ describe('marketing foundation', () => {
     await user.click(screen.getByRole('button', { name: 'Join workspace' }));
     expect(await screen.findByRole('heading', { name: organization.name })).toBeVisible();
     const join = fetch.mock.calls.find(
-      ([path]) => path === `/api/v1/invitations/${reference}/join`,
+      ([path]) => path === `${apiOrigin}/api/v1/invitations/${reference}/join`,
     );
     expect(JSON.parse(String(join?.[1]?.body))).toEqual({ token, mode: 'new', password });
   });
@@ -202,13 +203,13 @@ describe('marketing foundation', () => {
     const token = 'a'.repeat(43);
     const fetch = vi.fn<typeof globalThis.fetch>(async (path) => {
       switch (path) {
-        case `/api/v1/invitations/${reference}/preview`:
+        case `${apiOrigin}/api/v1/invitations/${reference}/preview`:
           return Response.json({
             organizationName: organization.name,
             expiresAt: session.expiresAt,
             passwordMode: 'existing',
           });
-        case `/api/v1/invitations/${reference}/reject`:
+        case `${apiOrigin}/api/v1/invitations/${reference}/reject`:
           return Response.json({ ok: true });
         default:
           throw new Error(`Unexpected request ${String(path)}`);
@@ -222,7 +223,7 @@ describe('marketing foundation', () => {
     await user.click(screen.getByRole('button', { name: 'Reject invitation' }));
     expect(await screen.findByRole('heading', { name: 'Invitation rejected' })).toBeVisible();
     expect(fetch).toHaveBeenCalledWith(
-      `/api/v1/invitations/${reference}/reject`,
+      `${apiOrigin}/api/v1/invitations/${reference}/reject`,
       expect.objectContaining({ body: JSON.stringify({ token }) }),
     );
   });
@@ -230,7 +231,7 @@ describe('marketing foundation', () => {
   it('replaces the sign-up form with email instructions while preserving invitation context', async () => {
     const reference = '4bf488c9-806e-493f-adee-b8eec3f32cd0';
     const fetch = vi.fn<typeof globalThis.fetch>(async (path) => {
-      if (path === '/api/v1/auth/password/registration') {
+      if (path === `${apiOrigin}/api/v1/auth/password/registration`) {
         return Response.json({ ok: true }, { status: 202 });
       }
       throw new Error(`Unexpected request ${String(path)}`);
@@ -256,7 +257,7 @@ describe('marketing foundation', () => {
       `/sign-in?invite=${reference}`,
     );
     expect(fetch).toHaveBeenCalledWith(
-      '/api/v1/auth/password/registration',
+      `${apiOrigin}/api/v1/auth/password/registration`,
       expect.objectContaining({
         body: JSON.stringify({ email: 'owner@example.com', inviteId: reference }),
       }),
@@ -327,7 +328,7 @@ describe('marketing foundation', () => {
       `/forgot-password?invite=${reference}`,
     );
     expect(fetch).toHaveBeenCalledWith(
-      '/api/v1/auth/password/registration/confirm',
+      `${apiOrigin}/api/v1/auth/password/registration/confirm`,
       expect.objectContaining({
         body: JSON.stringify({ token, password: 'synthetic strong password' }),
       }),
@@ -337,7 +338,7 @@ describe('marketing foundation', () => {
   it('requests a reset link and replaces the form with email instructions', async () => {
     const inviteId = '4bf488c9-806e-493f-adee-b8eec3f32cd0';
     const fetch = vi.fn<typeof globalThis.fetch>(async (path) => {
-      if (path === '/api/v1/auth/password/reset') {
+      if (path === `${apiOrigin}/api/v1/auth/password/reset`) {
         return Response.json({ ok: true }, { status: 202 });
       }
       throw new Error(`Unexpected request ${String(path)}`);
@@ -349,7 +350,7 @@ describe('marketing foundation', () => {
     expect(screen.queryByLabelText('Email address')).not.toBeInTheDocument();
     expect(screen.queryByText('Use a different email')).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith(
-      '/api/v1/auth/password/reset',
+      `${apiOrigin}/api/v1/auth/password/reset`,
       expect.objectContaining({
         body: JSON.stringify({ email: 'owner@example.com', inviteId }),
       }),
@@ -376,7 +377,7 @@ describe('marketing foundation', () => {
       `/forgot-password?invite=${inviteId}`,
     );
     expect(fetch).toHaveBeenCalledWith(
-      '/api/v1/auth/password/reset/confirm',
+      `${apiOrigin}/api/v1/auth/password/reset/confirm`,
       expect.objectContaining({ body: JSON.stringify({ token, password }) }),
     );
   });
@@ -384,7 +385,11 @@ describe('marketing foundation', () => {
   it('creates a workspace from the list in a dialog, retries with the same operation id, and signs out', async () => {
     const submissions: unknown[] = [];
     const fetch = withAccount(async (path, options) => {
-      if (String(path).startsWith(`/api/v1/organizations/${organization.id}/members/page?`)) {
+      if (
+        String(path).startsWith(
+          `${apiOrigin}/api/v1/organizations/${organization.id}/members/page?`,
+        )
+      ) {
         return Response.json({
           items: [{ ...session.user, role: 'owner', name: null, joinedAt: null }],
           page: 1,
@@ -393,7 +398,7 @@ describe('marketing foundation', () => {
         });
       }
       switch (path) {
-        case '/api/v1/organizations':
+        case `${apiOrigin}/api/v1/organizations`:
           if (options?.method === 'POST' && typeof options.body === 'string') {
             submissions.push(JSON.parse(options.body));
             if (submissions.length === 1) {
@@ -402,11 +407,11 @@ describe('marketing foundation', () => {
             return Response.json(organization, { status: 201 });
           }
           return Response.json(submissions.length > 1 ? [organization] : []);
-        case `/api/v1/organizations/${organization.id}`:
+        case `${apiOrigin}/api/v1/organizations/${organization.id}`:
           return Response.json(organization);
-        case `/api/v1/organizations/${organization.id}/seats`:
+        case `${apiOrigin}/api/v1/organizations/${organization.id}/seats`:
           return Response.json(seats);
-        case '/api/v1/session/logout':
+        case `${apiOrigin}/api/v1/session/logout`:
           return Response.json({ ok: true });
         default:
           throw new Error(`Unexpected request ${String(path)}`);
@@ -456,11 +461,11 @@ describe('marketing foundation', () => {
     };
     const api = (async (path) => {
       switch (path) {
-        case '/api/v1/organizations':
+        case `${apiOrigin}/api/v1/organizations`:
           return Response.json([organization, other]);
-        case `/api/v1/organizations/${other.id}`:
+        case `${apiOrigin}/api/v1/organizations/${other.id}`:
           return Response.json(other);
-        case `/api/v1/organizations/${other.id}/seats`:
+        case `${apiOrigin}/api/v1/organizations/${other.id}/seats`:
           return Response.json(seats);
         default:
           throw new Error(`Unexpected request ${String(path)}`);
@@ -485,15 +490,15 @@ describe('marketing foundation', () => {
     const account = { preference: null, opened: [] as string[] };
     const fetch = withAccount(async (path) => {
       switch (path) {
-        case '/api/v1/organizations':
+        case `${apiOrigin}/api/v1/organizations`:
           return Response.json([organization, other]);
-        case `/api/v1/organizations/${organization.id}`:
+        case `${apiOrigin}/api/v1/organizations/${organization.id}`:
           return Response.json(organization);
-        case `/api/v1/organizations/${other.id}`:
+        case `${apiOrigin}/api/v1/organizations/${other.id}`:
           return Response.json(other);
-        case `/api/v1/organizations/${organization.id}/seats`:
+        case `${apiOrigin}/api/v1/organizations/${organization.id}/seats`:
           return Response.json(seats);
-        case `/api/v1/organizations/${other.id}/seats`:
+        case `${apiOrigin}/api/v1/organizations/${other.id}/seats`:
           return Response.json({ ...seats, occupied: 2, available: 3 });
         default:
           throw new Error(`Unexpected request ${String(path)}`);
@@ -552,12 +557,14 @@ describe('marketing foundation', () => {
   });
 
   it('requests the active directory page, retries server failures, and keeps search and filters on the server', async () => {
-    const base = `/api/v1/organizations/${organization.id}`;
+    const base = `${apiOrigin}/api/v1/organizations/${organization.id}`;
     const reads: URL[] = [];
     let unavailable = true;
     const fetch = withAccount(async (path) => {
-      const url = new URL(String(path), 'http://localhost');
-      if (url.pathname === `${base}/members/page`) {
+      const url = new URL(String(path));
+      // The API's origin and path, without the query.
+      const endpoint = `${url.origin}${url.pathname}`;
+      if (endpoint === `${base}/members/page`) {
         reads.push(url);
         if (unavailable) {
           unavailable = false;
@@ -580,20 +587,20 @@ describe('marketing foundation', () => {
           total: url.searchParams.get('role') ? 1 : 500,
         });
       }
-      if (url.pathname === `${base}/invitations/page`) {
+      if (endpoint === `${base}/invitations/page`) {
         reads.push(url);
         return Response.json({ items: [], page: 1, pageSize: 20, total: 0 });
       }
 
-      switch (url.pathname) {
-        case '/api/v1/organizations':
+      switch (endpoint) {
+        case `${apiOrigin}/api/v1/organizations`:
           return Response.json([organization]);
         case base:
           return Response.json(organization);
         case `${base}/seats`:
           return Response.json(seats);
         default:
-          throw new Error(`Unexpected request ${url.pathname}`);
+          throw new Error(`Unexpected request ${endpoint}`);
       }
     });
     const user = open(`/organizations/${organization.id}/settings/team`, fetch);
@@ -602,7 +609,9 @@ describe('marketing foundation', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     await screen.findByText('Page 1 of 25');
-    expect(reads.every(({ pathname }) => pathname === `${base}/members/page`)).toBe(true);
+    expect(
+      reads.every(({ origin, pathname }) => `${origin}${pathname}` === `${base}/members/page`),
+    ).toBe(true);
     screen.getByRole('button', { name: 'Next page' }).focus();
     await user.keyboard('{Enter}');
     await screen.findByRole('rowheader', { name: 'Page Two Owner' });
@@ -628,7 +637,7 @@ describe('marketing foundation', () => {
     expect(screen.getByRole('searchbox')).toHaveValue('');
     await user.click(screen.getByRole('link', { name: 'Invitations' }));
     await screen.findByText('No pending invitations');
-    expect(reads.at(-1)?.pathname).toBe(`${base}/invitations/page`);
+    expect(reads.at(-1)?.href.split('?')[0]).toBe(`${base}/invitations/page`);
     expect(reads.at(-1)?.searchParams.get('status')).toBe('pending');
     expect(screen.getByRole('link', { name: 'Invitations' })).toHaveAttribute(
       'aria-current',
@@ -646,21 +655,23 @@ describe('marketing foundation', () => {
   });
 
   it('opens the invite dialog straight from Home', async () => {
-    const base = `/api/v1/organizations/${organization.id}`;
+    const base = `${apiOrigin}/api/v1/organizations/${organization.id}`;
     const fetch = withAccount(async (path) => {
-      const url = new URL(String(path), 'http://localhost');
-      if (url.pathname === `${base}/members/page`) {
+      const url = new URL(String(path));
+      // The API's origin and path, without the query.
+      const endpoint = `${url.origin}${url.pathname}`;
+      if (endpoint === `${base}/members/page`) {
         return Response.json({ items: [], page: 1, pageSize: 20, total: 0 });
       }
-      switch (url.pathname) {
-        case '/api/v1/organizations':
+      switch (endpoint) {
+        case `${apiOrigin}/api/v1/organizations`:
           return Response.json([organization]);
         case base:
           return Response.json(organization);
         case `${base}/seats`:
           return Response.json(seats);
         default:
-          throw new Error(`Unexpected request ${url.pathname}`);
+          throw new Error(`Unexpected request ${endpoint}`);
       }
     });
     const user = open(`/organizations/${organization.id}`, fetch);
@@ -674,11 +685,13 @@ describe('marketing foundation', () => {
   });
 
   it('opens General from workspace settings and sends older Team links to Team', async () => {
-    const base = `/api/v1/organizations/${organization.id}`;
+    const base = `${apiOrigin}/api/v1/organizations/${organization.id}`;
     const fetch = withAccount(async (path) => {
-      const url = new URL(String(path), 'http://localhost');
-      switch (url.pathname) {
-        case '/api/v1/organizations':
+      const url = new URL(String(path));
+      // The API's origin and path, without the query.
+      const endpoint = `${url.origin}${url.pathname}`;
+      switch (endpoint) {
+        case `${apiOrigin}/api/v1/organizations`:
           return Response.json([organization]);
         case base:
           return Response.json(organization);
@@ -687,7 +700,7 @@ describe('marketing foundation', () => {
         case `${base}/invitations/page`:
           return Response.json({ items: [], page: 1, pageSize: 20, total: 0 });
         default:
-          throw new Error(`Unexpected request ${url.pathname}`);
+          throw new Error(`Unexpected request ${endpoint}`);
       }
     });
     open(`/organizations/${organization.id}/settings`, fetch);
@@ -703,11 +716,11 @@ describe('marketing foundation', () => {
   });
 
   it('lets owners rename a workspace from General and shows members the name read-only', async () => {
-    const base = `/api/v1/organizations/${organization.id}`;
+    const base = `${apiOrigin}/api/v1/organizations/${organization.id}`;
     const current = { ...organization };
     const fetch = withAccount(async (path, options) => {
       switch (path) {
-        case '/api/v1/organizations':
+        case `${apiOrigin}/api/v1/organizations`:
           return Response.json([current]);
         case base:
           if (options?.method === 'PATCH') {
@@ -752,9 +765,9 @@ describe('marketing foundation', () => {
   it('explains roles with the permissions the server enforces', async () => {
     const fetch = withAccount(async (path) => {
       switch (path) {
-        case '/api/v1/organizations':
+        case `${apiOrigin}/api/v1/organizations`:
           return Response.json([{ ...organization, ...asMember }]);
-        case `/api/v1/organizations/${organization.id}`:
+        case `${apiOrigin}/api/v1/organizations/${organization.id}`:
           return Response.json({ ...organization, ...asMember });
         default:
           throw new Error(`Unexpected request ${String(path)}`);
@@ -776,13 +789,13 @@ describe('marketing foundation', () => {
     let passwordAttempts = 0;
     const fetch = withAccount(async (path, options) => {
       switch (path) {
-        case '/api/v1/organizations':
+        case `${apiOrigin}/api/v1/organizations`:
           return Response.json([organization]);
-        case '/api/v1/account/profile':
+        case `${apiOrigin}/api/v1/account/profile`:
           Object.assign(account, JSON.parse(String(options?.body)));
           Object.assign(profile, account);
           return Response.json(account);
-        case '/api/v1/account/password':
+        case `${apiOrigin}/api/v1/account/password`:
           passwordAttempts += 1;
           return passwordAttempts === 1
             ? failure(422, 'validation_failed', 'The current password is incorrect.')
@@ -827,7 +840,7 @@ describe('marketing foundation', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByText('The current password is incorrect.')).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith(
-      '/api/v1/account/password',
+      `${apiOrigin}/api/v1/account/password`,
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({
@@ -841,7 +854,7 @@ describe('marketing foundation', () => {
 
   it('sends the earlier password page to Security', async () => {
     const fetch = withAccount(async (path) => {
-      if (path === '/api/v1/organizations') return Response.json([organization]);
+      if (path === `${apiOrigin}/api/v1/organizations`) return Response.json([organization]);
       throw new Error(`Unexpected request ${String(path)}`);
     });
     open('/account/settings/password', fetch);
@@ -852,10 +865,10 @@ describe('marketing foundation', () => {
     const missing = '0b6f5d1e-3c41-4f8e-9a57-2f0c8d4b6a13';
     const fetch = withAccount(async (path) => {
       switch (path) {
-        case '/api/v1/organizations':
+        case `${apiOrigin}/api/v1/organizations`:
           return Response.json([organization]);
-        case `/api/v1/organizations/${missing}`:
-        case `/api/v1/organizations/${missing}/seats`:
+        case `${apiOrigin}/api/v1/organizations/${missing}`:
+        case `${apiOrigin}/api/v1/organizations/${missing}/seats`:
           return failure(404, 'not_found', 'Organization not found.');
         default:
           throw new Error(`Unexpected request ${String(path)}`);
@@ -881,17 +894,17 @@ describe('workspace home', () => {
   const homeApi = (privacy: unknown) =>
     withAccount(async (path) => {
       switch (String(path).split('?')[0]) {
-        case '/api/v1/session':
+        case `${apiOrigin}/api/v1/session`:
           return Response.json(session);
-        case '/api/v1/organizations':
+        case `${apiOrigin}/api/v1/organizations`:
           return Response.json([organization]);
-        case `/api/v1/organizations/${organization.id}`:
+        case `${apiOrigin}/api/v1/organizations/${organization.id}`:
           return Response.json(organization);
-        case `/api/v1/organizations/${organization.id}/seats`:
+        case `${apiOrigin}/api/v1/organizations/${organization.id}/seats`:
           return Response.json(seats);
-        case `/api/v1/organizations/${organization.id}/privacy`:
+        case `${apiOrigin}/api/v1/organizations/${organization.id}/privacy`:
           return Response.json(privacy);
-        case `/api/v1/organizations/${organization.id}/websites`:
+        case `${apiOrigin}/api/v1/organizations/${organization.id}/websites`:
           return Response.json({
             items: [],
             total: 0,

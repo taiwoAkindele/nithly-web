@@ -1,7 +1,8 @@
 /**
- * The dashboard's single way to reach the API: same-origin requests to the relative `/api/v1`
- * base, validated responses, and failures mapped to `ApiFailure`. Feature endpoint modules
- * (each feature’s `api.ts`) call it; nothing else calls `fetch` for the API.
+ * The dashboard's single way to reach the API: requests to `/api/v1` on the API's own origin
+ * (`VITE_API_ORIGIN`, fixed at build time), with the session cookie, validated responses, and
+ * failures mapped to `ApiFailure`. Feature endpoint modules (each feature’s `api.ts`) call it;
+ * nothing else calls `fetch` for the API.
  */
 import { redirect } from 'react-router';
 import type { z } from 'zod';
@@ -15,6 +16,10 @@ import {
   type ResponsePageQuery,
   type WebsitePageQuery,
 } from '@/api/contracts/contracts';
+import { readApiOrigin } from '@/api/api-origin';
+
+/** The API's base URL. The build has already refused a missing or malformed origin. */
+const apiUrl = `${readApiOrigin(import.meta.env['VITE_API_ORIGIN'])}${apiBase}`;
 
 export class ApiFailure extends Error {
   constructor(
@@ -37,9 +42,10 @@ export const request = async <Schema extends z.ZodType>(
 ): Promise<z.output<Schema>> => {
   let response: Response;
   try {
-    response = await fetch(`${apiBase}${path}`, {
+    response = await fetch(`${apiUrl}${path}`, {
       signal,
-      credentials: 'same-origin',
+      // The API's origin differs from the dashboard's; its CORS answers only the dashboard's.
+      credentials: 'include',
       cache: 'no-store',
       redirect: 'error',
       method,
@@ -91,9 +97,10 @@ const fileNameOf = (header: string | null) =>
 export const downloadExport = async (ticket: string, signal: AbortSignal) => {
   let response: Response;
   try {
-    response = await fetch(`${apiBase}/exports/download`, {
+    response = await fetch(`${apiUrl}/exports/download`, {
       signal,
-      credentials: 'same-origin',
+      // The API's origin differs from the dashboard's; its CORS answers only the dashboard's.
+      credentials: 'include',
       cache: 'no-store',
       redirect: 'error',
       method: 'POST',
