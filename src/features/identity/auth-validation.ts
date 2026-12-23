@@ -55,8 +55,11 @@ export const useLiveValidation = (validate: Validate) => {
     const invalid = Object.keys(errors).find((name) => errors[name]);
     if (invalid) {
       event.preventDefault();
-      const input = event.currentTarget.elements.namedItem(invalid);
-      if (input instanceof HTMLInputElement) {
+      // A control that isn't a native input (a checkbox) names its field with data-field.
+      const form = event.currentTarget;
+      const input =
+        form.querySelector(`[data-field="${invalid}"]`) ?? form.elements.namedItem(invalid);
+      if (input instanceof HTMLElement) {
         input.focus();
       }
     }

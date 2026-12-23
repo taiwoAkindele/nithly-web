@@ -2,9 +2,11 @@ import {
   Link,
   replace,
   useFetcher,
+  useLoaderData,
   useLocation,
   useSearchParams,
   type ActionFunctionArgs,
+  type LoaderFunctionArgs,
 } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
@@ -19,6 +21,12 @@ import { confirmRegistrationLink, requestRegistrationLink } from '@/api/contract
 import { authPath, invitationReference } from '@/features/team/invitation-path';
 import { RequestError } from '@/app/layout';
 import { NewPasswordFields } from './new-password-fields';
+import {
+  AccountAgreementFields,
+  accountAgreementsMessage,
+  readAccountAgreements,
+  validateAccountAgreements,
+} from './agreement-checkbox';
 
 const cardClass = 'mx-auto max-w-md rounded-md border bg-surface px-5 py-6 sm:px-8 sm:py-8';
 
@@ -106,12 +114,27 @@ export const SignUpPage = () => {
   );
 };
 
+/** The Terms and Privacy Policy a new account agrees to: the server's published versions. */
+export const loadSignUpAgreements = async ({ request }: LoaderFunctionArgs) => {
+  try {
+    const { account } = await identityApi.publishedAgreements(request.signal);
+    return { agreements: account };
+  } catch (error) {
+    return { error: formFailure(error) };
+  }
+};
+
 export const finishSignUp = async ({ request }: ActionFunctionArgs) => {
   const fields = await request.formData();
+  const agreements = readAccountAgreements(fields);
   const input = confirmRegistrationLink.safeParse({
     token: fields.get('token'),
     password: fields.get('password'),
+    agreements: agreements ?? undefined,
   });
+  if (!agreements) {
+    return { message: accountAgreementsMessage };
+  }
   if (!input.success) {
     return { message: 'Use a valid sign-up link and a password of 15 to 128 characters.' };
   }
@@ -126,34 +149,57 @@ export const finishSignUp = async ({ request }: ActionFunctionArgs) => {
   }
 };
 
+const validateSignUp = (fields: FormData) => ({
+  ...validateNewPassword(fields),
+  ...validateAccountAgreements(fields),
+});
+
 export const CompleteSignUpPage = () => {
+  const loaded = useLoaderData<typeof loadSignUpAgreements>();
   const signup = useFetcher<typeof finishSignUp>();
-  const { errors, formProps } = useLiveValidation(validateNewPassword);
+  const { errors, formProps } = useLiveValidation(validateSignUp);
   const { hash } = useLocation();
   const token = confirmRegistrationLink.shape.token.safeParse(
     new URLSearchParams(hash.slice(1)).get('token'),
   );
 
+  let content;
+  if (!token.success) {
+    content = <RequestError message="This sign-up link is invalid. Request a new link." />;
+  } else if ('error' in loaded) {
+    content = <RequestError {...loaded.error} />;
+  } else if (!loaded.agreements) {
+    content = (
+      <RequestError message="Sign-up opens once Nithly publishes its Terms of Service and Privacy Policy." />
+    );
+  } else {
+    const { agreements } = loaded;
+    content = (
+      <ToastProvider>
+        <AuthErrorToast error={signup.data} />
+        <signup.Form {...formProps} method="post" className="space-y-4">
+          <input type="hidden" name="token" value={token.data} />
+          <NewPasswordFields
+            passwordError={errors.password}
+            confirmationError={errors.confirmation}
+          />
+          <AccountAgreementFields
+            key={`${agreements.termsVersion} ${agreements.privacyVersion}`}
+            agreements={agreements}
+            errors={errors}
+          />
+          <Button type="submit" disabled={signup.state !== 'idle'} className="w-full">
+            {signup.state === 'idle' ? 'Create account' : 'Creating account…'}
+          </Button>
+        </signup.Form>
+      </ToastProvider>
+    );
+  }
+
   return (
     <section className={cardClass}>
       <PageHeader title="Finish signing up" />
-      {token.success ? (
-        <ToastProvider>
-          <AuthErrorToast error={signup.data} />
-          <signup.Form {...formProps} method="post" className="space-y-4">
-            <input type="hidden" name="token" value={token.data} />
-            <NewPasswordFields
-              passwordError={errors.password}
-              confirmationError={errors.confirmation}
-            />
-            <Button type="submit" disabled={signup.state !== 'idle'} className="w-full">
-              {signup.state === 'idle' ? 'Create account' : 'Creating account…'}
-            </Button>
-          </signup.Form>
-        </ToastProvider>
-      ) : (
-        <RequestError message="This sign-up link is invalid. Request a new link." />
-      )}
+      {content}
       <p className="mt-5 text-sm">
         <Link to="/sign-up">Request a new sign-up link</Link>
       </p>
