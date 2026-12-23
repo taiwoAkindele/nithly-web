@@ -39,7 +39,7 @@ pnpm install
 pnpm dev            # http://localhost:5173
 ```
 
-The dev server forwards `/api` to the backend so the browser stays on one origin, as in production. It defaults to `http://localhost:3000`; to change it, copy `.env.example` to `.env.local` and set `API_PROXY_TARGET`.
+The dashboard calls the backend directly, on `VITE_API_ORIGIN`, as in production. Copy `.env.example` to `.env.local`: it sets `http://localhost:3000`. The dev server and every build stop with a clear message if it is missing or invalid. The backend's `API_ORIGIN` must be the same value, and its `APP_ORIGIN` `http://localhost:5173`.
 
 ## Scripts
 
@@ -81,10 +81,10 @@ The repositories share no package and build independently.
 
 ## Deployment
 
-`pnpm build` produces static files in `dist/`, the same for every environment. The bundle calls the API on the relative path `/api`, so the host serving it must:
+`pnpm build` produces static files in `dist/` for one environment: the API's origin, `VITE_API_ORIGIN`, is built in, and `index.html` limits connections to it. The host serving them must:
 
-- forward `/api/*` on the same origin to the API;
-- serve `index.html` for other paths;
-- apply `deploy/security-headers.json`.
+- serve `index.html` for paths other than `/assets/` and `/api/`;
+- apply `deploy/security-headers.json`;
+- forward nothing: the browser calls the API itself.
 
 The full hosting contract is `nithly-server/docs/deployment.md`. CI (`.github/workflows/checks.yml`) runs lint, format, typecheck, unit tests, the build and the header check.

@@ -6,7 +6,8 @@ import {
   focusedElement,
 } from './a11y';
 import { expectNoCspViolations, headerPolicy, watchCsp } from './headers';
-import { formsOrigin, ownerState, readSeed } from './stack';
+import { connectSources, previewHeaderCsp } from '../src/api/api-origin.ts';
+import { apiOrigin, formsOrigin, ownerState, readSeed } from './stack';
 
 /**
  * Every core page at this project's size and colour scheme: WCAG 2.2 AA checks by axe, no
@@ -101,9 +102,17 @@ test('the hosted form', async ({ page }) => {
   await check(page, 'hosted form with problems');
 });
 
-test('the dashboard is served with its header policy', async ({ request }) => {
+test('the dashboard is served with its header policy, and connects only to its API', async ({
+  request,
+}) => {
   const page = await request.get('/organizations');
-  const script = /<script[^>]+src="(\/assets\/[^"]+\.js)"/.exec(await page.text())?.[1];
+  const html = await page.text();
+  // The build's connect policy comes first in <head>, before anything that could fetch.
+  const first = /<head>\s*(<[^>]+>)/.exec(html)?.[1] ?? '';
+  expect(first.replaceAll('&#39;', "'")).toBe(
+    `<meta http-equiv="Content-Security-Policy" content="connect-src ${connectSources(apiOrigin)}">`,
+  );
+  const script = /<script[^>]+src="(\/assets\/[^"]+\.js)"/.exec(html)?.[1];
   expect(script, 'the built page loads a hashed script').toBeTruthy();
   const asset = await request.get(script ?? '');
   for (const [response, cache] of [
@@ -111,7 +120,13 @@ test('the dashboard is served with its header policy', async ({ request }) => {
     [asset, headerPolicy.cache.immutable],
   ] as const) {
     expect(response.ok()).toBe(true);
-    for (const [name, value] of Object.entries(headerPolicy.headers)) {
+    // As deployed, except that the stack's plain-HTTP API on this machine is added to connect-src.
+    const csp = headerPolicy.headers['Content-Security-Policy'] ?? '';
+    const expected = {
+      ...headerPolicy.headers,
+      'Content-Security-Policy': previewHeaderCsp(csp, apiOrigin),
+    };
+    for (const [name, value] of Object.entries(expected)) {
       expect(response.headers()[name.toLowerCase()], name).toBe(value);
     }
     expect(response.headers()['cache-control']).toBe(cache);

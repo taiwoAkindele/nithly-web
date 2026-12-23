@@ -78,6 +78,7 @@ The checks:
 ```sh
 E2E_TARGET=deployed \
 E2E_BASE_URL=https://app.staging.example.com \
+E2E_API_ORIGIN=https://api.staging.example.com \
 E2E_FORMS_ORIGIN=https://forms.staging.example.com \
 E2E_WORKSPACE_ID=<from the fixture tool> \
 E2E_OWNER_EMAIL=owner@verify.example.test \
@@ -94,11 +95,11 @@ The settings:
 
 ## Trying it locally
 
-To try the mode against the server's disposable e2e stack, which has the dashboard on `localhost` and forms on `forms.localhost`:
+To try the mode against the server's disposable e2e stack, which has the dashboard on `localhost`, its API on `localhost:3100` and forms on `forms.localhost`:
 
 1. Set `E2E_ALLOW_LOOPBACK_HTTP=1`.
 2. Use `http://` URLs whose host names are both loopback names.
-3. Serve the dashboard with `vite preview`, with `API_PROXY_TARGET` pointing at the stack's API.
+3. Build and serve the dashboard with `vite preview` on port 5180, with `VITE_API_ORIGIN=http://localhost:3100` (the stack's `API_ORIGIN`), and set `E2E_API_ORIGIN` to the same value.
 
 Plain HTTP is refused for any other host name, and HSTS is checked only over HTTPS.
 

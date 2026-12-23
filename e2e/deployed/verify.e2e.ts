@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { connectSources } from '../../src/api/api-origin.ts';
 import { expectAccessible } from '../a11y';
 import { expectNoCspViolations, headerPolicy, watchCsp } from '../headers';
 import { memberState, ownerState } from '../stack';
@@ -41,6 +42,11 @@ test('both hosts use HTTPS with HSTS, and the dashboard sends its header policy'
   for (const [name, value] of Object.entries(headerPolicy.headers)) {
     expect(dashboard.headers()[name.toLowerCase()], name).toBe(value);
   }
+  // The build's connect policy, first in <head>: this deployment's API and nothing else.
+  const first = /<head>\s*(<[^>]+>)/.exec(await dashboard.text())?.[1] ?? '';
+  expect(first.replaceAll('&#39;', "'")).toBe(
+    `<meta http-equiv="Content-Security-Policy" content="connect-src ${connectSources(target.apiOrigin)}">`,
+  );
   // Browsers keep HSTS only from HTTPS responses; a deployed run is always HTTPS.
   if (target.formsOrigin.startsWith('https:')) {
     const forms = await request.get(`${target.formsOrigin}/`);
@@ -57,10 +63,30 @@ test('each host serves only its own surface, and the forms host sets no cookies'
   const dashboardApi = await page.goto(`${target.formsOrigin}/api/v1/session`);
   expect(dashboardApi?.status()).toBe(404);
   expect(await dashboardApi?.headerValue('set-cookie')).toBeNull();
-  const ready = await page.goto(`${target.baseUrl}/api/v1/health/ready`);
+  const ready = await page.goto(`${target.apiOrigin}/api/v1/health/ready`);
   expect(ready?.ok()).toBe(true);
+  // The dashboard's host forwards nothing: the API is reached on its own origin only.
+  const forwarded = await page.goto(`${target.baseUrl}/api/v1/session`);
+  expect(forwarded?.status()).toBe(404);
   expect(await context.cookies(target.formsOrigin)).toEqual([]);
   await context.close();
+});
+
+test('the API lets only the dashboard’s own origin read its responses', async ({ request }) => {
+  const session = `${target.apiOrigin}/api/v1/session`;
+  const allowed = await request.get(session, { headers: { Origin: target.baseUrl } });
+  expect(allowed.status()).toBe(401);
+  expect(allowed.headers()['access-control-allow-origin']).toBe(target.baseUrl);
+  expect(allowed.headers()['access-control-allow-credentials']).toBe('true');
+  for (const origin of ['https://evil.example', target.formsOrigin, 'null']) {
+    const refused = await request.get(session, { headers: { Origin: origin } });
+    expect(refused.headers()['access-control-allow-origin'], origin).toBeUndefined();
+  }
+  const write = await request.post(`${target.apiOrigin}/api/v1/session/logout`, {
+    headers: { Origin: 'https://evil.example' },
+    data: {},
+  });
+  expect(write.status()).toBe(403);
 });
 
 test('an owner builds and publishes a form', async ({ page }) => {
@@ -168,7 +194,9 @@ test.describe('as the synthetic member', () => {
     const sections = page.getByRole('navigation', { name: 'Form sections' });
     await expect(sections.getByRole('link', { name: 'Build' })).toBeVisible();
     await expect(sections.getByRole('link', { name: 'Responses' })).toHaveCount(0);
-    const privacy = await page.request.get(`/api/v1/organizations/${state.orgId}/privacy`);
+    const privacy = await page.request.get(
+      `${target.apiOrigin}/api/v1/organizations/${state.orgId}/privacy`,
+    );
     expect(privacy.status()).toBe(403);
   });
 });
@@ -176,14 +204,29 @@ test.describe('as the synthetic member', () => {
 test.describe('signing in and out', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('signing out ends the session', async ({ page }) => {
+  test('the session cookie is the API host’s alone, and signing out ends it', async ({ page }) => {
     await page.goto('/sign-in');
     await page.getByLabel('Email address').fill(target.owner);
     await page.getByLabel('Password', { exact: true }).fill(target.password);
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.getByRole('button', { name: /Account menu/ }).click();
+    const menu = page.getByRole('button', { name: /Account menu/ });
+    await expect(menu).toBeVisible();
+    // Host-only on the API's host, never on the dashboard's or the forms host.
+    const session = (await page.context().cookies(target.apiOrigin)).find(
+      ({ name }) => name === '__Host-nithly_session',
+    );
+    expect(session).toMatchObject({
+      domain: new URL(target.apiOrigin).hostname,
+      path: '/',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Lax',
+    });
+    const elsewhere = await page.context().cookies([target.baseUrl, target.formsOrigin]);
+    expect(elsewhere.filter(({ domain }) => domain !== session?.domain)).toEqual([]);
+    await menu.click();
     await page.getByRole('menuitem', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/sign-in/);
-    expect((await page.request.get('/api/v1/session')).status()).toBe(401);
+    expect((await page.request.get(`${target.apiOrigin}/api/v1/session`)).status()).toBe(401);
   });
 });

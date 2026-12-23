@@ -24,16 +24,21 @@ jobs:
       # Includes the contract test: the browser schemas against contract/api-contract.json, the
       # snapshot of the server's contract. No server checkout is needed.
       - run: pnpm test
-      # Built once, with no environment values: the same files are promoted to every host.
+      # Each environment builds with its own VITE_API_ORIGIN; CI builds with a synthetic one, on a
+      # reserved domain, to check the build, its connect policy and the headers.
       - run: pnpm exec vite build
+        env:
+          VITE_API_ORIGIN: https://api.example.test
       - name: The built dashboard is served with its header policy
+        env:
+          VITE_API_ORIGIN: https://api.example.test
         run: |
           pnpm exec vite preview --port 4173 --strictPort &
           for attempt in $(seq 1 30); do
             if curl --silent --fail --output /dev/null http://localhost:4173/; then break; fi
             sleep 1
           done
-          pnpm headers:check http://localhost:4173
+          pnpm headers:check http://localhost:4173 https://api.example.test
       - name: Audit production dependencies
         continue-on-error: true
         run: pnpm audit --prod
