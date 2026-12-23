@@ -495,7 +495,8 @@ export const ApplicationShell = () => {
           <main
             id="main"
             tabIndex={-1}
-            className="mx-auto min-w-0 max-w-[96rem] px-4 py-6 outline-none sm:px-7 sm:py-8 lg:px-9"
+            data-slot="main"
+            className="mx-auto min-w-0 max-w-[96rem] px-4 py-6 sm:px-7 sm:py-8 lg:px-9"
             aria-busy={Boolean(switchingWorkspace)}
           >
             {switchingWorkspace ? (

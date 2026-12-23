@@ -39,7 +39,12 @@ const PublicLayout = () => {
           <ThemeSwitch theme={theme} setTheme={setTheme} />
         </div>
       </header>
-      <main id="main" tabIndex={-1} className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+      <main
+        id="main"
+        tabIndex={-1}
+        data-slot="main"
+        className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12"
+      >
         <Outlet />
       </main>
     </>
