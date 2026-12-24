@@ -67,7 +67,7 @@ An authorised business user verifies a website, publishes a form, receives a val
 | Contacts | Planned | Leads built from responses, deduplicated by email, with tags, activity and consent |
 | Campaigns | Planned | Campaign records and UTM link builder |
 | Automation | Planned | Acknowledgements to respondents where permitted, contact tagging |
-| Integrations | Planned | Scoped API keys, installation guidance |
+| Integrations | Built | Scoped website API keys, server submissions and setup guidance |
 
 ## 5. Requirements and acceptance criteria (built)
 
@@ -125,7 +125,7 @@ An authorised business user verifies a website, publishes a form, receives a val
 | Contacts | Deduplicate only by normalised email within the workspace and environment; never by browser or device; keep provenance; never overwrite verified values or consent silently; join personal data requests and deletion |
 | Campaigns | Campaign records, validated UTM links, first/latest-touch reports |
 | Automation | Acknowledgement emails only where enabled and permitted; contact tagging; durable jobs with history |
-| Integrations | Scoped, revocable API keys stored as verifiers; server-to-server submission; installation guides |
+| Integrations | Owners manage website- and environment-scoped API keys stored as verifiers. Server submissions use the published form and appear with source API. Archiving the website revokes its keys. The dashboard includes setup guidance. |
 
 Detailed requirements for each are written when that area is planned for approval.
 

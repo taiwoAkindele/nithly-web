@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/layouts/page-header';
 import { formFailure, requireAuthentication } from '@/api/transport';
 import { identityApi } from '@/features/identity/api';
+import { VerifyEmail } from '@/features/account/email-verification';
 import { privacyApi } from '@/features/privacy/api';
 import { websitesApi } from '@/features/websites/api';
 import { workspacesApi } from './api';
@@ -165,6 +166,7 @@ export const OnboardingPage = () => {
       />
       <registration.Form method="post" className="space-y-4">
         {error && 'message' in error && <RequestError {...error} />}
+        {error && 'code' in error && error.code === 'email_unverified' && <VerifyEmail />}
         <input type="hidden" name="operationId" value={operationId} />
         <Field
           label="Workspace name"

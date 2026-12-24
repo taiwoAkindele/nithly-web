@@ -37,7 +37,7 @@ Each control is marked **Built** (implemented, with the test that proves it), **
 | T2 | A member sees personal data | Members hold `forms.read` only; responses, exports, personal data and privacy settings need owner permissions | Built. Permission table tests; browser journey "members see forms but nothing personal" |
 | T3 | A removed member or a role change races a write | Writes lock the membership inside the transaction | Built. "a role change or removal committed during a write is honoured" |
 | T4 | Session theft or fixation | Server sessions stored as digests; the cookie is set by the API's host only: host-only, HttpOnly, SameSite=Lax, `__Host-` prefixed and Secure over HTTPS; 12-hour lifetime; all sessions revoked on password change. Configuration requires the API and the dashboard to use the same protocol | Built. Password and session tests; `direct-api.test` (cookie attributes); deployed browser check (the cookie is on the API's host only) |
-| T5 | Cross-site request forgery | Every dashboard write must carry the dashboard's exact `Origin`, whatever CORS allows; the public host accepts writes only from its own origin. The session cookie is `SameSite=Lax`, so another site's requests carry none | Built. Public boundary tests; `direct-api.test` (writes from other origins, `null` or none); browser journeys |
+| T5 | Cross-site request forgery | Dashboard writes require the dashboard's exact `Origin`. Hosted and embedded intake requires the public origin. API-key submissions refuse any Origin header and authenticate on the cookieless public host. The session cookie is `SameSite=Lax`. | Public boundary tests; `direct-api.test`; `api-submissions.test` |
 | T6 | Signed-out probing of inputs | `SessionGuard` runs before validation: signed-out requests get 401 and learn nothing about their input | Built. Route tests |
 | T25 | A new route left open by mistake | Authentication is default-deny: the guard covers every route, and a route opts out only with `@Public('<reason>')`. The public routes are a reviewed list | Built. `routes.test` fails when the public routes differ from the list |
 | T7 | Dashboard cookies sent to or read by public pages | Separate host names; the public host strips cookies and can't set any; configuration refuses a forms host name shared with the dashboard or the API | Built. Public boundary tests; `config.test`; browser checks for no cookies on the form host |
@@ -66,6 +66,14 @@ Each control is marked **Built** (implemented, with the test that proves it), **
 | T32 | A permissive CORS policy lets another site read dashboard data with a member's cookie | CORS only when the API has its own origin (`API_ORIGIN`), only on the API's host, and only for the exact `APP_ORIGIN`: no wildcard, no reflected origin, no `null`, no suffix or scheme variants. Other origins get no CORS header and a 403 preflight; `Vary: Origin` keeps caches apart. Only `Content-Type` and the dashboard's methods are allowed. The forms host never answers with CORS. CORS grants reading only (T5) | Built. `direct-api.test`; deployed browser check |
 | T33 | A preview or misconfigured dashboard build talks to the wrong API, such as a preview to production | `VITE_API_ORIGIN` is required and validated before any build (an origin only, HTTPS except on loopback). A Vercel preview build aimed at the production dashboard's sibling API stops. Even so, the production API answers only the production dashboard's origin (T32), and the cookie is never sent from another site (T4) | Built. `api-origin.test`; `vercel-config.test` (no API in `vercel.json`) |
 | T31 | A failed or concurrent migration corrupts the schema | A leased lock, an ordered history, nothing applied twice, failures recorded and retried, not ready until applied. Destructive migrations are never automatic | Built. `migrations.test` |
+
+Additional threats for server submission:
+
+| # | Threat | Control | Evidence |
+| --- | --- | --- | --- |
+| T34 | Leaked key or cross-website use | Verifier storage, one-time display, single website and environment, uniform authentication failures, two rate limits, permanent revocation and audit history | `api-keys.test`, `api-submissions.test` |
+| T35 | Replayed or abusive server submissions | Scoped idempotency with payload comparison, transaction-time collection and website checks, review and per-key limits | `api-submissions.test` |
+| T36 | Consent evidence uses wording the person did not see | The published version is required when asserting opt-in. A stale version is refused and the published wording is recorded. | `api-submissions.test` |
 
 ## 4. Controls by area
 

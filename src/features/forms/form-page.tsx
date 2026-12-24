@@ -468,6 +468,7 @@ const FormEditor = ({
           form={form}
           organizationId={organization.id}
           canOpenPrivacy={can(organization, 'privacy.read')}
+          canManageKeys={can(organization, 'integrations.manage')}
         />
       )}
 

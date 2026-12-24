@@ -24,6 +24,7 @@ import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/layouts/page-header';
 import { ApiFailure, formFailure, requireAuthentication } from '@/api/transport';
 import { privacyApi } from './api';
+import { VerifyEmail } from '@/features/account/email-verification';
 import { workspacesApi } from '@/features/workspaces/api';
 import { collectionReasons } from '@/features/forms/collection';
 import {
@@ -399,6 +400,7 @@ const AgreementsDialog = ({
         </DialogHeader>
         <div className="space-y-4">
           {result?.error && <RequestError {...result.error} />}
+          {result?.error?.code === 'email_unverified' && <VerifyEmail />}
           {current.summary && update && (
             <div>
               <p className="text-sm font-medium">What changed</p>

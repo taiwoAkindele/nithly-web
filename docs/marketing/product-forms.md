@@ -13,6 +13,8 @@ A form collects enquiries on a business's website, without the analytics script 
 7. **Responses.** Production and test responses are kept apart. Filters for environment, status (Accepted or Spam) and period; an exact email search (sent in the request, never in the page address); pages of 20, 50 or 100. A response opens beside the list with its answers, conversion, consent, team emails, corrections and history. **Mark as spam** / **Mark as not spam**, **Correct** an answer, **Restrict processing**, **Withdraw marketing consent** and **Delete response** (after confirming). **Export CSV** downloads the filtered accepted responses.
 8. **Close, reopen, archive, restore.** A closed form keeps its link but takes nothing; archiving moves it to the Archived tab.
 
+**Use your own server** in Share gives the endpoint, published field keys and consent wording. Owners create Test and Live API keys from the website page. Test responses appear under **Test**, with no conversion or team email. Website archive revokes all keys permanently. Restoring the website allows the owner to create new keys.
+
 ## Workspace settings
 
 - **Privacy** (owners): an optional privacy policy link (forms show it under the Submit button unless a form has its own), and retention for accepted, spam and test responses (defaults 365, 30 and 30 days, to confirm or change; changes apply to new responses). It also shows Nithly's Terms and data processing agreement to accept (or, when new versions are published, to accept or reject), lists what's still needed, and says when the workspace is collecting real responses.

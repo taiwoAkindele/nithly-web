@@ -70,6 +70,14 @@ export const marketingRoutes: RouteObject[] = [
             },
           },
           {
+            path: 'verify-email',
+            lazy: async () => {
+              const { VerifyEmailPage, verifyEmail } =
+                await import('@/features/account/email-verification');
+              return { Component: VerifyEmailPage, action: verifyEmail };
+            },
+          },
+          {
             path: 'forgot-password',
             lazy: async () => {
               const { ForgotPasswordPage, requestResetLink } =

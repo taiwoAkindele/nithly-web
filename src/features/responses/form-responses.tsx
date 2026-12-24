@@ -139,6 +139,7 @@ const sourceText: Record<ResponseDetail['source'], string> = {
   hosted: 'Hosted page',
   embed: 'Embedded form',
   test: 'Test from Preview',
+  api: 'API',
 };
 const signalText: Record<ResponseDetail['signals'][number], string> = {
   honeypot: 'Filled in a field people can’t see',

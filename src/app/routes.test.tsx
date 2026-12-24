@@ -1040,6 +1040,74 @@ describe('workspace home', () => {
     updatedBy: null,
   });
 
+  it('offers verification only for a profile without a verification date', async () => {
+    const fallback = homeApi(privacy(false));
+    const fetch = vi.fn<typeof globalThis.fetch>(async (path, init) => {
+      if (path === `${apiOrigin}/api/v1/account/profile`) {
+        return Response.json({ ...profile, emailVerifiedAt: null });
+      }
+      if (path === `${apiOrigin}/api/v1/account/email-verification`) {
+        return Response.json({ ok: true }, { status: 202 });
+      }
+      return fallback(path, init);
+    });
+    const user = open('/account/profile', fetch);
+    await user.click(await screen.findByRole('button', { name: 'Verify email' }));
+    expect(await screen.findByText(/Check your inbox/)).toBeVisible();
+    expect(fetch).toHaveBeenCalledWith(
+      `${apiOrigin}/api/v1/account/email-verification`,
+      expect.objectContaining({ method: 'POST', body: '{}' }),
+    );
+    cleanup();
+    open('/account/profile', fallback);
+    expect(await screen.findByText('Verified on')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Verify email' })).not.toBeInTheDocument();
+  });
+
+  it('lets a blocked owner request a link from the agreement dialog', async () => {
+    const fallback = homeApi(privacy(false));
+    const fetch = vi.fn<typeof globalThis.fetch>(async (path, init) => {
+      if (path === `${apiOrigin}/api/v1/organizations/${organization.id}/privacy/agreements`) {
+        return failure(
+          422,
+          'email_unverified',
+          'Verify your email address before accepting the agreements.',
+        );
+      }
+      if (path === `${apiOrigin}/api/v1/account/email-verification`) {
+        return Response.json({ ok: true }, { status: 202 });
+      }
+      return fallback(path, init);
+    });
+    const user = open(`/organizations/${organization.id}/settings/privacy`, fetch);
+    await user.click(await screen.findByRole('button', { name: 'Review' }));
+    const dialog = within(screen.getByRole('dialog'));
+    await user.click(dialog.getByRole('checkbox'));
+    await user.click(dialog.getByRole('button', { name: 'Accept' }));
+    await user.click(await dialog.findByRole('button', { name: 'Verify email' }));
+    expect(await dialog.findByText(/Check your inbox/)).toBeVisible();
+    expect(dialog.getByRole('checkbox')).toBeChecked();
+  });
+
+  it('submits a link proof in the request body and returns to the verified profile', async () => {
+    const token = 'a'.repeat(43);
+    const fallback = homeApi(privacy(false));
+    const fetch = vi.fn<typeof globalThis.fetch>(async (path, init) => {
+      if (path === `${apiOrigin}/api/v1/account/email-verification/confirm`) {
+        return Response.json({ ok: true });
+      }
+      return fallback(path, init);
+    });
+    const user = open(`/verify-email#token=${token}`, fetch);
+    await user.click(await screen.findByRole('button', { name: 'Confirm email' }));
+    expect(await screen.findByText('Verified on')).toBeVisible();
+    expect(fetch).toHaveBeenCalledWith(
+      `${apiOrigin}/api/v1/account/email-verification/confirm`,
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ token }) }),
+    );
+    expect(fetch.mock.calls.some(([url]) => String(url).includes(token))).toBe(false);
+  });
+
   it('tells owners when Nithly publishes new agreements, without stopping anything', async () => {
     open(`/organizations/${organization.id}`, homeApi(privacy(true)));
     expect(

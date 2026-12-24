@@ -189,6 +189,7 @@ describe('websites directory', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
 
     const dialog = await screen.findByRole('alertdialog', { name: 'Archive Lagos Shop?' });
+    expect(dialog).toHaveTextContent('permanently revokes all Live and Test API keys');
     expect(sent(fetch, archivePath)).toHaveLength(0);
     await user.click(within(dialog).getByRole('button', { name: 'Go back' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
@@ -286,6 +287,84 @@ describe('websites directory', () => {
     }[];
     expect(first!.domain).toBe('https://LagosShop.ng/pricing?ref=ad');
     expect(second!.operationId).toBe(first!.operationId);
+  });
+});
+
+describe('website API keys', () => {
+  const path = `${apiDetail}/api-keys`;
+  const key = {
+    id: domainId,
+    name: 'CRM integration',
+    environment: 'production',
+    prefix: 'nk_live_Abcx',
+    createdAt: '2026-12-01T09:00:00.000Z',
+    lastUsedAt: null,
+    revokedAt: null,
+    createdBy: { id: session.user.id, name: 'Ada Obi' },
+  };
+
+  it('shows a new secret only until the dialog closes, then allows revocation', async () => {
+    const secret = 'synthetic-test-only-secret';
+    let created = false;
+    let revoked = false;
+    const fetch = api(owner, (url, init) => {
+      if (url === apiDetail) return Response.json(verified());
+      if (url === `${path}/${key.id}/revoke`) {
+        revoked = true;
+        return Response.json({ ...key, revokedAt: key.createdAt });
+      }
+      if (url !== path) return undefined;
+      if (init?.method === 'POST') {
+        created = true;
+        return Response.json({ key, secret }, { status: 201 });
+      }
+      return Response.json({
+        active: created && !revoked ? [key] : [],
+        revoked: revoked ? [{ ...key, revokedAt: key.createdAt }] : [],
+      });
+    });
+    const { user } = open(detailPath, fetch);
+    expect(await screen.findByText(/No API keys yet/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Create API key' }));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Name'), key.name);
+    await user.click(within(dialog).getByRole('radio', { name: 'Live' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Create API key' }));
+    expect(await within(dialog).findByText(secret)).toBeVisible();
+    expect(sent(fetch, path)).toEqual([{ name: key.name, environment: 'production' }]);
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByText(secret)).not.toBeInTheDocument());
+    await user.click(await screen.findByRole('button', { name: `Revoke ${key.name}` }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Revoke key' }),
+    );
+    expect(await screen.findByText('API key revoked.')).toBeVisible();
+    await user.click(await screen.findByText('Revoked keys'));
+    expect(
+      within(screen.getByRole('table', { name: 'Revoked API keys' })).getByText(key.name),
+    ).toBeVisible();
+  });
+
+  it('hides management from members and shows the archive warning to owners', async () => {
+    const fetch = api(member, (url) => (url === apiDetail ? Response.json(verified()) : undefined));
+    open(detailPath, fetch);
+    await screen.findByRole('heading', { name: 'Lagos Shop' });
+    expect(screen.queryByRole('heading', { name: 'API keys' })).not.toBeInTheDocument();
+    expect(fetch.mock.calls.some(([url]) => String(url) === path)).toBe(false);
+    cleanup();
+
+    const archived = { ...verified(), status: 'archived', archivedAt: key.createdAt };
+    open(
+      detailPath,
+      api(owner, (url) => {
+        if (url === apiDetail) return Response.json(archived);
+        if (url === path)
+          return Response.json({ active: [], revoked: [{ ...key, revokedAt: key.createdAt }] });
+        return undefined;
+      }),
+    );
+    expect(await screen.findByText(/keys were revoked when it was archived/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Create API key' })).not.toBeInTheDocument();
   });
 });
 

@@ -44,11 +44,13 @@ export const FormShare = ({
   form,
   organizationId,
   canOpenPrivacy,
+  canManageKeys,
 }: {
   form: FormDetail;
   organizationId: string;
   /** Only people who can see the Privacy page are sent there. */
   canOpenPrivacy: boolean;
+  canManageKeys: boolean;
 }) => {
   const { links } = form;
   if (!links) {
@@ -63,7 +65,14 @@ export const FormShare = ({
   return (
     <div className="space-y-10">
       {reasons.length > 0 && (
-        <Alert variant="warning" title="Not taking responses yet">
+        <Alert
+          variant="warning"
+          title={
+            form.apiGuide && form.collection.ready && form.website.status === 'active'
+              ? 'Production responses are unavailable'
+              : 'Not taking responses yet'
+          }
+        >
           <ul className="list-disc space-y-1 pl-5">
             {reasons.map((reason) => (
               <li key={reason}>{reason}</li>
@@ -121,6 +130,118 @@ export const FormShare = ({
           <CopyField label="Embed code" value={embedCode(links, form.draft.title)} />
         </div>
       </section>
+      {form.apiGuide && (
+        <ServerSubmissionGuide
+          guide={form.apiGuide}
+          keysPath={
+            canManageKeys
+              ? `/organizations/${organizationId}/websites/${form.website.id}#api-keys`
+              : undefined
+          }
+        />
+      )}
     </div>
+  );
+};
+
+const ServerSubmissionGuide = ({
+  guide,
+  keysPath,
+}: {
+  guide: NonNullable<FormDetail['apiGuide']>;
+  keysPath: string | undefined;
+}) => {
+  const example = [
+    `curl --request POST "${guide.endpoint}" \\\n`,
+    '  --header "Authorization: Bearer $NITHLY_API_KEY" \\\n',
+    '  --header "Idempotency-Key: $SUBMISSION_ID" \\\n',
+    '  --header "Content-Type: application/json" \\\n',
+    '  --data-binary @submission.json',
+  ].join('');
+  return (
+    <section aria-labelledby="share-server" className="space-y-3">
+      <h2 id="share-server" className="text-lg font-semibold">
+        Use your own server
+      </h2>
+      <p className="text-sm text-muted-foreground">
+        Send responses as JSON from your server. Keep the API key in a server environment variable.
+        Your own form is responsible for its privacy notice and spam filtering.
+      </p>
+      <p className="text-sm text-muted-foreground">
+        You can use a Test key before verifying the domain. Live keys require a verified domain.
+      </p>
+      {keysPath && (
+        <Link to={keysPath} className="text-sm font-medium underline">
+          Manage API keys
+        </Link>
+      )}
+      <div className="space-y-4 rounded-md border border-divider bg-surface p-4 sm:p-5">
+        <CopyField label="Submission endpoint" value={guide.endpoint} />
+        <p className="text-sm text-muted-foreground">
+          Put the following field keys in the JSON <code>answers</code> object for published version{' '}
+          {guide.version}. For choice fields, send option IDs.
+        </p>
+        <div
+          className="overflow-x-auto"
+          role="region"
+          aria-label="Published field keys"
+          tabIndex={0}
+        >
+          <table className="w-full text-left text-sm">
+            <caption className="sr-only">Published form fields</caption>
+            <thead>
+              <tr>
+                <th scope="col">Key</th>
+                <th scope="col">Label</th>
+                <th scope="col">Type</th>
+                <th scope="col">Required</th>
+              </tr>
+            </thead>
+            <tbody>
+              {guide.fields.map((field) => (
+                <tr key={field.id} className="border-t border-divider align-top">
+                  <td className="py-2 pr-3">
+                    <code>{field.id}</code>
+                  </td>
+                  <td className="py-2 pr-3">
+                    {field.label}
+                    {field.options && (
+                      <ul className="mt-1 text-muted-foreground">
+                        {field.options.map((option) => (
+                          <li key={option.id}>
+                            {option.label} <code>{option.id}</code>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </td>
+                  <td className="py-2 pr-3">{field.type.replaceAll('_', ' ')}</td>
+                  <td className="py-2">{field.required ? 'Yes' : 'No'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {guide.consentWording && (
+          <div className="space-y-2 text-sm">
+            <p>Show this wording with an unticked checkbox.</p>
+            <blockquote className="border-l-2 border-divider pl-3">
+              {guide.consentWording}
+            </blockquote>
+            <p>
+              If the respondent opts in, send <code>marketingConsent: true</code> and{' '}
+              <code>consentVersion: {guide.version}</code>.
+            </p>
+          </div>
+        )}
+        <p className="text-sm text-muted-foreground">
+          Save the JSON body in <code>submission.json</code>. Use the same submission ID for every
+          retry of that response.
+        </p>
+        <pre className="rounded-md border border-divider p-3 text-xs whitespace-pre-wrap wrap-anywhere">
+          <code>{example}</code>
+        </pre>
+      </div>
+    </section>
   );
 };

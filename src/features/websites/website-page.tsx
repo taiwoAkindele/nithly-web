@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/layouts/page-header';
-import { requireAuthentication } from '@/api/transport';
+import { formFailure, requireAuthentication } from '@/api/transport';
 import { websitesApi } from './api';
 import { workspacesApi } from '@/features/workspaces/api';
 import { id, releaseDomain, renameWebsite, setWebsiteDomain } from '@/api/contracts/contracts';
@@ -37,6 +37,7 @@ import {
   type Permissions,
 } from './website-shared';
 import { DomainPanel } from './domain-panel';
+import { ApiKeysSection } from './api-keys-section';
 
 /* ------------------------------------------------------------------ detail */
 
@@ -50,7 +51,13 @@ export const loadWebsite = async ({ params, request }: LoaderFunctionArgs) => {
       websitesApi.website(orgId, websiteId, signal),
     ]),
   );
-  return { organization, website };
+  const keys = can(organization, 'integrations.manage')
+    ? await requireAuthentication(websitesApi.listApiKeys(orgId, websiteId, signal)).then(
+        (list) => ({ list }),
+        (error: unknown) => ({ error: formFailure(error) }),
+      )
+    : null;
+  return { organization, website, keys };
 };
 
 const revisionOf = (fields: FormData) => Number(fields.get('revision'));
@@ -104,6 +111,14 @@ export const manageWebsite = async ({
       case 'archive':
         await requireAuthentication(websitesApi.archiveWebsite(orgId, websiteId, signal));
         return { notice: 'Website archived.' };
+      case 'revoke-api-key': {
+        const keyId = id.safeParse(fields.get('keyId'));
+        if (!keyId.success) {
+          return { error: { message: 'That API key could not be found.', requestId: undefined } };
+        }
+        await requireAuthentication(websitesApi.revokeApiKey(orgId, websiteId, keyId.data, signal));
+        return { notice: 'API key revoked.' };
+      }
       case 'restore':
         await requireAuthentication(websitesApi.restoreWebsite(orgId, websiteId, signal));
         return { notice: 'Website restored.' };
@@ -153,7 +168,7 @@ const blockerText = {
 } as const;
 
 export const WebsitePage = () => {
-  const { organization, website } = useLoaderData<typeof loadWebsite>();
+  const { organization, website, keys } = useLoaderData<typeof loadWebsite>();
   const lifecycle = useFetcher<typeof manageWebsite>();
   const [renaming, setRenaming] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -257,6 +272,15 @@ export const WebsitePage = () => {
             )}
           </SettingsRow>
         </SettingsSection>
+        {keys && (
+          <ApiKeysSection
+            key={`${organization.id}:${website.id}:${website.status}`}
+            orgId={organization.id}
+            websiteId={website.id}
+            active={active}
+            result={keys}
+          />
+        )}
       </div>
       <EditDialog
         open={renaming}

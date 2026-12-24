@@ -13,6 +13,7 @@ import {
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { RequestError } from '@/app/layout';
+import { VerifyEmail } from '@/features/account/email-verification';
 import type { registerOrganization } from './organizations';
 import {
   agreementsLoaded,
@@ -59,6 +60,7 @@ export const NewWorkspaceDialog = ({
         </DialogHeader>
         <registration.Form method="post" action="/organizations" className="space-y-4">
           {error && 'message' in error && <RequestError {...error} />}
+          {error && 'code' in error && error.code === 'email_unverified' && <VerifyEmail />}
           <input type="hidden" name="operationId" value={operationId} />
           <Field
             label="Workspace name"

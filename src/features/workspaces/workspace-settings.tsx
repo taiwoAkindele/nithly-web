@@ -212,6 +212,7 @@ const permissionLabels: Record<Permission, string> = {
   'websites.update': 'Rename websites and set their domains',
   'websites.verify': 'See DNS records and verify domains',
   'websites.lifecycle': 'Archive and restore websites, and release domains',
+  'integrations.manage': 'Create, view and revoke API keys',
   'forms.read': 'View forms and their embed code',
   'forms.manage': 'Create, edit, publish and archive forms',
   'submissions.read': 'View form responses',

@@ -1,6 +1,10 @@
 import type { z } from 'zod';
 import { directoryParams, request } from '@/api/transport';
 import {
+  apiKeyList,
+  apiKeyView,
+  createdApiKey,
+  type createApiKey,
   verificationCheck,
   website,
   websitePage,
@@ -13,6 +17,21 @@ import {
 
 /** The websites endpoints. */
 export const websitesApi = {
+  listApiKeys: (id: string, websiteId: string, signal: AbortSignal) =>
+    request(`/organizations/${id}/websites/${websiteId}/api-keys`, apiKeyList, signal),
+  createApiKey: (
+    id: string,
+    websiteId: string,
+    body: z.infer<typeof createApiKey>,
+    signal: AbortSignal,
+  ) => request(`/organizations/${id}/websites/${websiteId}/api-keys`, createdApiKey, signal, body),
+  revokeApiKey: (id: string, websiteId: string, keyId: string, signal: AbortSignal) =>
+    request(
+      `/organizations/${id}/websites/${websiteId}/api-keys/${keyId}/revoke`,
+      apiKeyView,
+      signal,
+      {},
+    ),
   websitesPage: (id: string, query: WebsitePageQuery, signal: AbortSignal) =>
     request(`/organizations/${id}/websites?${directoryParams(query)}`, websitePage, signal),
   createWebsite: (id: string, body: z.infer<typeof createWebsite>, signal: AbortSignal) =>

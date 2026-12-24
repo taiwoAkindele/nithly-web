@@ -28,6 +28,7 @@ export class ApiFailure extends Error {
     readonly requestId?: string,
     /** Messages for individual fields, where the server named them. */
     readonly fields?: Record<string, string>,
+    readonly code?: z.infer<typeof apiError>['code'],
   ) {
     super(message);
   }
@@ -76,6 +77,7 @@ export const request = async <Schema extends z.ZodType>(
         parsed.data.message,
         parsed.data.requestId,
         parsed.data.fields,
+        parsed.data.code,
       );
     }
     throw new ApiFailure(response.status, 'Nithly could not complete the request. Try again.');
@@ -151,5 +153,9 @@ export const formFailure = (error: unknown) => {
   if (!(error instanceof ApiFailure)) {
     throw error;
   }
-  return { message: error.message, requestId: error.requestId };
+  return {
+    message: error.message,
+    requestId: error.requestId,
+    ...(error.code && { code: error.code }),
+  };
 };

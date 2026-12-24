@@ -25,6 +25,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { PageHeader } from '@/layouts/page-header';
 import { formFailure, requireAuthentication } from '@/api/transport';
 import { accountApi } from './api';
+import { VerifyEmail } from './email-verification';
 import { useLiveValidation, validateNewPassword } from '@/features/identity/auth-validation';
 import {
   changeAccountPassword,
@@ -204,7 +205,7 @@ export const AccountProfilePage = () => {
               </time>
             </p>
           ) : (
-            <p className="mt-1 text-muted-foreground">Verification date not recorded.</p>
+            <VerifyEmail key={profile.id} />
           )}
         </SettingsRow>
       </SettingsSection>

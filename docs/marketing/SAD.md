@@ -54,12 +54,12 @@ Statements are marked **Built**, **Planned** or **Decision needed**.
 | Shared data | `core/` (users, workspaces, memberships; global) |
 | Platform services | `platform/access` (the one permission check, tenant scopes), `audit`, `crypto`, `erasure` (response erasure participants), `jobs` (queue, runner, durable events), `logging`, `mail`, `public-host`, `tooling` (maintenance command runner) |
 | Migrations | `database/migrations.ts` (runner, lock, history), `migrations/` (ordered migrations) |
-| Features | `modules/auth`, `account`, `organizations`, `websites`, `form-catalog`, `forms`, `submissions`, `hosted-forms`, `notifications`, `responses`, `personal-data`, `privacy`, `retention` |
+| Features | `modules/auth`, `account`, `organizations`, `websites`, `api-keys`, `form-catalog`, `forms`, `submissions`, `hosted-forms`, `notifications`, `responses`, `personal-data`, `privacy`, `retention` |
 | Operator tools | `scripts/` (migration status and apply, collection reviews and suspensions, agreement rejections report, the activation migration, domain recovery, delivery clean-up, synthetic fixtures for deployed checks) |
 
 **Rules** (Built; each enforced by lint or a test):
 
-- Feature folders are grouped into six bounded contexts (identity, websites, forms, responses, notifications, privacy). Across contexts, a folder is used only through its `index.ts`.
+- The bounded contexts are identity, websites, forms, responses, notifications, privacy and integrations. Across contexts, a folder is used only through its `index.ts`.
 - Only repositories reach collections. Tenant collections are handed out only for a **scope** issued by the access check, or a reviewed system or cross-tenant reason.
 - Indexes are created by migrations.
 - The module graph has no cycles (`form-catalog` and `core` exist to keep it so). Controllers require a session through `SessionGuard` and read the person through `@CurrentUser()`; permission checks are in services because they lock inside transactions. Request and response shapes are Zod contracts shared with the dashboard.
@@ -81,6 +81,7 @@ There are 27 collections, each owned by one repository and declared in a collect
 | --- | --- | --- |
 | People and workspaces | users, sessions, organizations, memberships, invitations, invitation history, sign-in attempts, password and registration links | Accounts while they exist; links and attempts expire |
 | Websites | websites, domains, verifications, environments | While the workspace exists; released domains stay as history |
+| Integrations | API key verifiers and revocation history | Keys remain as metadata after revocation |
 | Forms | forms, form versions | While the workspace exists; versions never change |
 | Responses | submissions, receipts, history, conversions, consent records, team email deliveries | Responses by retention; receipts 7 days; conversions never deleted |
 | Operations | jobs, job attempts, audit events, rate limits, export tickets, privacy settings | Jobs 90 days after finishing; audit 365 days; tickets 60 seconds |
@@ -93,6 +94,7 @@ Timestamps are stored in UTC. Lists use indexed, workspace-scoped queries with b
 2. **Domain verification:** issue a TXT code → the server looks up DNS outside any transaction → commits only if nothing changed meanwhile.
 3. **Publishing:** the draft at the previewed revision becomes an immutable version; the form points at it.
 4. **Intake** (public host): attempt token issued with the page → answers checked against that version → one transaction writes the form, website, verified domain, workspace and privacy settings (so a concurrent close, release or support hold conflicts), stores the response, receipt, conversion, consent record and notification job → only then success.
+   Server-to-server intake authenticates a website key on the public host and uses an environment-scoped receipt. New responses use the current published version. Test keys use the development environment and skip domain verification, conversions, consent evidence and team email.
 5. **Team email:** a job per response sends one email per recipient with the provider's idempotency key, re-checking permission per recipient.
 6. **Export:** a single-use code (stored as a digest) → `POST /exports/download` with the code in the body → permission checked again → streamed CSV or JSON.
 7. **Deletion:** one transaction runs every registered erasure participant: answers, consent, history and receipts (responses), and delivery records (notifications). It cancels waiting jobs and marks the conversion. A job already running finds the response gone and stops.
@@ -153,7 +155,7 @@ Each repository's CI runs lint, format, typecheck, tests and the build. The serv
 - **Analytics:** a separate, dependency-free tracking script served from the public host; a batch ingest endpoint on the public host with consent state, bounded payloads and allowlisted fields; events and sessions in their own collections, scoped to website and environment, with their own retention.
 - **Conversion reporting:** reads conversions and their acquisition snapshot; capped date ranges; indexed queries first, rollups only if measured load requires them.
 - **Contacts:** a contacts module owning contacts, fields, tags and activity; linked from responses by normalised email within workspace and environment; joins the personal data operations.
-- **Campaigns, automation, API keys:** their own modules; automation reuses the job queue; API keys stored as verifiers with scopes.
+- **Campaigns and automation:** their own modules; automation reuses the job queue.
 
 ## 10. Open architecture decisions
 
