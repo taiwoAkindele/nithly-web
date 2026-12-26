@@ -39,6 +39,8 @@ test('workspace pages', async ({ page }) => {
     [`/organizations/${seed.orgId}/websites`, 'websites'],
     [`/organizations/${seed.orgId}/websites/${seed.websiteId}`, 'website'],
     [`/organizations/${seed.orgId}/forms`, 'forms'],
+    [`/organizations/${seed.orgId}/reports`, 'reports'],
+    [`/organizations/${seed.orgId}/settings/general`, 'general settings'],
     [`/organizations/${seed.orgId}/settings/privacy`, 'privacy settings'],
     [`/organizations/${seed.orgId}/settings/personal-data`, 'personal data'],
   ] as const) {

@@ -28,6 +28,13 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useToast } from '@/components/ui/toast';
 import { PageHeader } from '@/layouts/page-header';
 import { formFailure, requireAuthentication } from '@/api/transport';
@@ -37,11 +44,12 @@ import {
   permissions,
   renameOrganization,
   rolePermissions,
+  saveReportingSettings,
   type Permission,
   type Role,
 } from '@/api/contracts/contracts';
 import { RequestError } from '@/app/layout';
-import { roleLabel, type loadWorkspaceOverview } from './organizations';
+import { loadWorkspaceOverview, roleLabel } from './organizations';
 import { can } from '@/lib/permissions';
 import { SettingsRow, SettingsSection } from '@/app/settings-layout';
 
@@ -60,10 +68,39 @@ export const openWorkspaceSettings = ({ params, request }: LoaderFunctionArgs) =
   );
 };
 
+/**
+ * General also reads the reporting time zone. Optional: the page still opens without it, and
+ * leaves its row out.
+ */
+export const loadWorkspaceGeneral = async (args: LoaderFunctionArgs) => {
+  const overview = await loadWorkspaceOverview(args);
+  const { signal } = args.request;
+  const reporting = await requireAuthentication(
+    workspacesApi.reportingSettings(overview.organization.id, signal),
+  ).catch((error: unknown) => {
+    if (signal.aborted) throw error;
+    return null;
+  });
+  return { ...overview, reporting };
+};
+
 export const renameWorkspace = async ({ params, request }: ActionFunctionArgs) => {
   const organizationId = id.safeParse(params.orgId);
   if (!organizationId.success) throw new Response(null, { status: 404 });
-  const input = renameOrganization.safeParse({ name: (await request.formData()).get('name') });
+  const form = await request.formData();
+  if (form.get('intent') === 'time-zone') {
+    const input = saveReportingSettings.safeParse({ reportingTimeZone: form.get('timeZone') });
+    if (!input.success) return { fieldError: 'Choose a time zone from the list.' };
+    try {
+      await requireAuthentication(
+        workspacesApi.saveReportingSettings(organizationId.data, input.data, request.signal),
+      );
+      return { saved: true as const };
+    } catch (error) {
+      return { error: formFailure(error) };
+    }
+  }
+  const input = renameOrganization.safeParse({ name: form.get('name') });
   if (!input.success) {
     return { fieldError: 'Enter a workspace name between 2 and 100 characters.' };
   }
@@ -125,9 +162,72 @@ const RenameWorkspaceForm = ({ name, onDone }: { name: string; onDone: () => voi
   );
 };
 
+/** Every time zone this browser knows, with the saved one even if the browser spells it otherwise. */
+const timeZoneChoices = (current: string) => {
+  const known = Intl.supportedValuesOf('timeZone');
+  return known.includes(current) ? known : [current, ...known];
+};
+
+const TimeZoneForm = ({ timeZone, onDone }: { timeZone: string; onDone: () => void }) => {
+  const save = useFetcher<typeof renameWorkspace>();
+  const notify = useToast();
+  const [chosen, setChosen] = useState(timeZone);
+  const pending = save.state !== 'idle';
+  const result = save.data;
+  const handled = useRef(result);
+
+  useEffect(() => {
+    if (save.state === 'idle' && result && 'saved' in result && handled.current !== result) {
+      handled.current = result;
+      notify({ title: 'Reporting time zone saved.', variant: 'success' });
+      onDone();
+    }
+  }, [save.state, result, notify, onDone]);
+
+  return (
+    <save.Form method="post" className="space-y-4">
+      {result && 'error' in result && <RequestError {...result.error} />}
+      <input type="hidden" name="intent" value="time-zone" />
+      <input type="hidden" name="timeZone" value={chosen} />
+      <Field
+        label="Time zone"
+        hint="Type to jump to a place, such as Lagos."
+        error={result && 'fieldError' in result ? result.fieldError : undefined}
+      >
+        {(control) => (
+          <Select value={chosen} onValueChange={setChosen} disabled={pending}>
+            <SelectTrigger
+              {...control}
+              className="h-(--control-min-height) w-full border-input text-base"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {timeZoneChoices(timeZone).map((zone) => (
+                <SelectItem key={zone} value={zone}>
+                  {zone.replaceAll('_', ' ')}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </Field>
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button variant="secondary">Cancel</Button>
+        </DialogClose>
+        <Button type="submit" disabled={pending}>
+          {pending ? 'Saving…' : 'Save time zone'}
+        </Button>
+      </DialogFooter>
+    </save.Form>
+  );
+};
+
 export const WorkspaceGeneralPage = () => {
-  const { organization, seats } = useLoaderData<typeof loadWorkspaceOverview>();
+  const { organization, seats, reporting } = useLoaderData<typeof loadWorkspaceGeneral>();
   const [renaming, setRenaming] = useState(false);
+  const [choosingTimeZone, setChoosingTimeZone] = useState(false);
   const canRename = can(organization, 'workspace.update');
   const canManageTeam = can(organization, 'members.invite');
 
@@ -159,6 +259,25 @@ export const WorkspaceGeneralPage = () => {
               : 'Owners rename this workspace and manage its team.'}
           </p>
         </SettingsRow>
+        {reporting && (
+          <SettingsRow
+            label="Reporting time zone"
+            action={
+              canRename && (
+                <Button size="sm" variant="secondary" onClick={() => setChoosingTimeZone(true)}>
+                  Change
+                </Button>
+              )
+            }
+          >
+            <span className="wrap-anywhere font-medium">
+              {reporting.reportingTimeZone.replaceAll('_', ' ')}
+            </span>
+            <p className="text-muted-foreground">
+              Reports count days from midnight to midnight here, for everyone in the workspace.
+            </p>
+          </SettingsRow>
+        )}
         <SettingsRow
           label="Seats"
           action={
@@ -188,6 +307,23 @@ export const WorkspaceGeneralPage = () => {
           <RenameWorkspaceForm name={organization.name} onDone={() => setRenaming(false)} />
         </DialogContent>
       </Dialog>
+      {reporting && (
+        <Dialog open={choosingTimeZone} onOpenChange={setChoosingTimeZone}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Reporting time zone</DialogTitle>
+              <DialogDescription>
+                Reports count each day from midnight to midnight in this time zone, for everyone in
+                the workspace. Past periods are counted again the same way.
+              </DialogDescription>
+            </DialogHeader>
+            <TimeZoneForm
+              timeZone={reporting.reportingTimeZone}
+              onDone={() => setChoosingTimeZone(false)}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
     </>
   );
 };
@@ -201,7 +337,7 @@ export const loadWorkspaceRoles = async ({ params, request }: LoaderFunctionArgs
 /** What each permission lets a person do, in the words the Roles page shows. */
 const permissionLabels: Record<Permission, string> = {
   'workspace.read': 'View the workspace and its seat usage',
-  'workspace.update': 'Rename the workspace',
+  'workspace.update': 'Rename the workspace and set its reporting time zone',
   'members.read': 'View the team',
   'members.invite': 'Invite people and resend invitations',
   'members.remove': 'Remove members',
@@ -222,6 +358,7 @@ const permissionLabels: Record<Permission, string> = {
   'submissions.delete': 'Delete form responses',
   'privacy.read': 'View privacy settings',
   'privacy.manage': 'Change privacy settings',
+  'reports.read': 'View conversion reports',
 };
 
 const granted = (role: Role, permission: Permission) =>

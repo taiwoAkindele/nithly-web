@@ -3,9 +3,11 @@ import { request } from '@/api/transport';
 import {
   organization,
   organizations,
+  reportingSettings,
   seatUsage,
   workspacePreference,
   type renameOrganization,
+  type saveReportingSettings,
   type createOrganization,
 } from '@/api/contracts/contracts';
 
@@ -30,4 +32,11 @@ export const workspacesApi = {
     ),
   seats: (id: string, signal: AbortSignal) =>
     request(`/organizations/${id}/seats`, seatUsage, signal),
+  reportingSettings: (id: string, signal: AbortSignal) =>
+    request(`/organizations/${id}/reporting-settings`, reportingSettings, signal),
+  saveReportingSettings: (
+    id: string,
+    body: z.infer<typeof saveReportingSettings>,
+    signal: AbortSignal,
+  ) => request(`/organizations/${id}/reporting-settings`, reportingSettings, signal, body, 'PUT'),
 };

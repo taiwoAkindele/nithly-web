@@ -28,7 +28,7 @@ Nithly is a web-first marketing and customer acquisition platform for businesses
 | Who | What they do | Status |
 | --- | --- | --- |
 | **Owner** | Everything in a workspace: team, websites, forms, responses, exports, personal data requests, privacy settings | Built |
-| **Member** | Sees the workspace, team, websites and forms (including embed code); nothing personal: no responses, exports or privacy settings | Built |
+| **Member** | Sees the workspace, team, websites, forms (including embed code) and conversion reports; nothing personal: no responses, exports or privacy settings | Built |
 | **Administrator** | Manages websites, forms and members below owner, without ownership | Planned |
 | **Respondent** | A member of the public who answers a form; never signs in | Built |
 | **Nithly support** | Handles exceptions: reviews, rejections and suspensions of a workspace's collection, and domain recovery, through audited scripts only. Ordinary workspaces never need support to start | Built |
@@ -47,7 +47,8 @@ An authorised business user verifies a website, publishes a form, receives a val
 | Receive a valid response, once, without the analytics script | Built |
 | View, search and export responses; handle personal data requests | Built |
 | Server-confirmed conversion **recorded** for each accepted production response | Built |
-| Conversion **reporting** (counts and sources on screen) | Planned |
+| Conversion **reporting**: counts by period, website, form and entry point | Built |
+| Conversion **sources**: referrers, UTM, first and latest touch | Planned (needs analytics) |
 | Team email about each new response | Built (sending switched on per deployment) |
 | Real data collection | Self-service once the business completes its setup and accepts Nithly's agreements; possible only after Nithly publishes the agreements, which waits on the legal decisions |
 
@@ -63,7 +64,7 @@ An authorised business user verifies a website, publishes a form, receives a val
 | Privacy and collection activation | Built | Workspace privacy details and retention, Nithly's agreements, self-service activation, support reviews and suspensions, automatic retention |
 | Team notifications | Built | One email per recipient per response, without answers |
 | Analytics | Planned | Consent-aware tracking script, page views, sessions, sources, UTM attribution |
-| Conversion reporting | Planned | Counts and sources of server-confirmed conversions, first and latest touch |
+| Conversion reporting | Built (counts) | Counts of server-confirmed conversions by period, website, form and entry point, in the workspace's reporting time zone. Acquisition sources and first/latest touch: Planned |
 | Contacts | Planned | Leads built from responses, deduplicated by email, with tags, activity and consent |
 | Campaigns | Planned | Campaign records and UTM link builder |
 | Automation | Planned | Acknowledgements to respondents where permitted, contact tagging |
@@ -116,6 +117,12 @@ An authorised business user verifies a website, publishes a form, receives a val
 - Recipients are chosen per form among people who can read responses (the form's creator by default). Each gets one email naming the form and website with a link; never the answers. Permission is checked again before sending. Delivery outcomes are shown per form.
 - **Acceptance:** notification tests (idempotency, retries, permission changes), and the browser journey reading the email in a test mail catcher.
 
+### 5.8 Conversion reports
+- Owners and members see counts of server-confirmed conversions: in total, by day (by month past 92 days), by website, by form and by entry point (hosted page, embed, API). Spam and tests are never counted; deleted responses stay counted.
+- Periods: the last 7, 30 or 90 days, the last 12 months, or custom dates up to a year, in the workspace's reporting time zone (default Africa/Lagos, set by owners in General).
+- Home shows the last 30 days.
+- **Acceptance:** report tests (what counts, spam review, deletion, time zone edges and daylight saving, buckets, limits, scope), the access and tenancy tests, the end-to-end journey, Vitest for the page, and browser checks.
+
 ## 6. Planned areas
 
 | Area | Key requirements (from the pivot proposal) |
@@ -139,7 +146,7 @@ Detailed requirements for each are written when that area is planned for approva
 | Performance | Light pages, server-side paging, bounded queries; public form script and styles small | Hosted page assets about 2 kB gzip; dashboard budgets to be set |
 | Reliability | No lost or duplicated accepted responses; durable background jobs | Built and tested |
 | Language | English | Other languages: Decision needed |
-| Time | Stored in UTC; shown in the viewer's locale | Built; workspace reporting time zone: Planned |
+| Time | Stored in UTC; shown in the viewer's locale | Built, with a reporting time zone per workspace for reports |
 
 ## 8. Out of scope
 

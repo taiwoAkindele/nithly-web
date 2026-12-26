@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  ChartColumn,
   Check,
   ChevronsUpDown,
   ClipboardList,
@@ -226,6 +227,16 @@ const Sidebar = ({
                     },
                   ]
                 : []),
+              ...(can(active, 'reports.read')
+                ? [
+                    {
+                      path: `${workspacePath}/reports`,
+                      text: 'Reports',
+                      icon: ChartColumn,
+                      end: false,
+                    },
+                  ]
+                : []),
               ...(can(active, 'members.read')
                 ? [{ path: `${workspacePath}/team`, text: 'Team', icon: Users, end: false }]
                 : []),
@@ -346,6 +357,7 @@ export const ApplicationShell = () => {
     if (matchPath('/organizations/:orgId/settings/*', pathname)) return 'Settings';
     if (matchPath('/organizations/:orgId/websites/*', pathname)) return 'Websites';
     if (matchPath('/organizations/:orgId/forms/*', pathname)) return 'Forms';
+    if (matchPath('/organizations/:orgId/reports', pathname)) return 'Reports';
     if (matchPath('/organizations/:orgId/team', pathname)) return 'Team';
     return 'Home';
   };

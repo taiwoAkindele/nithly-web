@@ -9,9 +9,10 @@ This repository is the dashboard for Nithly's marketing and customer acquisition
 | [SEC.md](SEC.md) | Security architecture and threat model; governs conflicts (draft for owner approval) |
 | [product-websites.md](product-websites.md) | The website journey: adding, verifying, archiving and releasing, with its states and wording |
 | [product-forms.md](product-forms.md) | The form journey: building, publishing, sharing, responses, personal data and privacy settings |
+| [product-reports.md](product-reports.md) | Reports: what counts as a conversion, the Reports page, Home and the reporting time zone |
 | `nithly-server/docs/architecture.md` | Modules, data ownership, collections, transactions and concurrency |
 | `nithly-server/docs/authorization.md` | Permissions, roles and how they are enforced |
-| `nithly-server/docs/api/` | The websites, forms, responses and personal data, privacy and public forms APIs |
+| `nithly-server/docs/api/` | The websites, forms, responses and personal data, privacy, public forms, integrations and reports APIs |
 | `nithly-server/docs/runbooks/` | Support procedures: domains, collection reviews and suspensions, personal data requests, retention, notifications |
 | `nithly-server/docs/privacy-operations.md` | What personal data is held, where and for how long, and how privacy operations extend to future modules |
 | `nithly-server/docs/legal-responsibilities.md` | The legal and organisational decisions still open before real collection |

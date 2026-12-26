@@ -16,6 +16,7 @@ import { formFailure, requireAuthentication } from '@/api/transport';
 import { identityApi } from '@/features/identity/api';
 import { VerifyEmail } from '@/features/account/email-verification';
 import { privacyApi } from '@/features/privacy/api';
+import { reportsApi } from '@/features/reports/api';
 import { websitesApi } from '@/features/websites/api';
 import { workspacesApi } from './api';
 import { useApplicationData } from '@/app/application-shell';
@@ -249,12 +250,31 @@ const readAgreementUpdate = async (
   return privacy?.agreements.updatePending ?? false;
 };
 
+/**
+ * Conversions in the last 30 days, for people who can see reports. Optional: Home still opens if
+ * the report can't be read.
+ */
+const readRecentConversions = async (
+  organization: { id: string; permissions: readonly Parameters<typeof can>[1][] },
+  signal: AbortSignal,
+) => {
+  if (!can(organization, 'reports.read')) return null;
+  const report = await requireAuthentication(
+    reportsApi.conversions(organization.id, { days: 30 }, signal),
+  ).catch((error: unknown) => {
+    if (signal.aborted) throw error;
+    return null;
+  });
+  return report && { total: report.total };
+};
+
 export const loadWorkspaceHome = async (args: LoaderFunctionArgs) => {
   const loaded = await loadWorkspaceOverview(args);
-  const overview = {
-    ...loaded,
-    agreementUpdate: await readAgreementUpdate(loaded.organization, args.request.signal),
-  };
+  const [agreementUpdate, conversions] = await Promise.all([
+    readAgreementUpdate(loaded.organization, args.request.signal),
+    readRecentConversions(loaded.organization, args.request.signal),
+  ]);
+  const overview = { ...loaded, agreementUpdate, conversions };
   const { organization } = overview;
   if (!can(organization, 'websites.read')) {
     return { ...overview, websites: null };
@@ -294,7 +314,7 @@ const websiteStep = (
 
 /** Workspace home: where the user is, who is in the team, and what to do next. */
 export const WorkspaceHome = () => {
-  const { organization, seats, websites, agreementUpdate } =
+  const { organization, seats, websites, agreementUpdate, conversions } =
     useLoaderData<typeof loadWorkspaceHome>();
   const step = websiteStep(organization, websites);
   const websitesPath = `/organizations/${organization.id}/websites`;
@@ -384,6 +404,27 @@ export const WorkspaceHome = () => {
                 <UserRoundPlus aria-hidden /> Invite member
               </Link>
             </Button>
+          </section>
+        )}
+        {conversions && (
+          <section aria-labelledby="workspace-conversions">
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <h2 id="workspace-conversions" className="text-lg font-semibold">
+                Conversions
+              </h2>
+              <Link
+                to={`/organizations/${organization.id}/reports`}
+                className="text-sm font-medium"
+              >
+                View reports
+              </Link>
+            </div>
+            <p className="mt-3 text-sm">
+              <span className="font-semibold tabular-nums">
+                {conversions.total.toLocaleString()}
+              </span>{' '}
+              in the last 30 days
+            </p>
           </section>
         )}
         <section aria-labelledby="workspace-team">

@@ -9,6 +9,7 @@ const workspaceSettings = () => import('@/features/workspaces/workspace-settings
 const websites = () => import('@/features/websites/websites');
 const website = () => import('@/features/websites/website-page');
 const forms = () => import('@/features/forms/forms');
+const reports = () => import('@/features/reports/reports');
 
 /** Team left workspace settings; keep its earlier address, and its view, working. */
 const teamMoved = ({ params, request }: LoaderFunctionArgs) =>
@@ -163,6 +164,14 @@ export const marketingRoutes: RouteObject[] = [
                 },
               },
               {
+                path: 'organizations/:orgId/reports',
+                ErrorBoundary: PageError,
+                lazy: async () => {
+                  const { ReportsPage, loadReports } = await reports();
+                  return { Component: ReportsPage, loader: loadReports };
+                },
+              },
+              {
                 path: 'organizations/:orgId/team',
                 ErrorBoundary: PageError,
                 lazy: async () => {
@@ -202,11 +211,11 @@ export const marketingRoutes: RouteObject[] = [
                   {
                     path: 'general',
                     lazy: async () => {
-                      const { WorkspaceGeneralPage, renameWorkspace } = await workspaceSettings();
-                      const { loadWorkspaceOverview } = await organizations();
+                      const { WorkspaceGeneralPage, loadWorkspaceGeneral, renameWorkspace } =
+                        await workspaceSettings();
                       return {
                         Component: WorkspaceGeneralPage,
-                        loader: loadWorkspaceOverview,
+                        loader: loadWorkspaceGeneral,
                         action: renameWorkspace,
                       };
                     },
