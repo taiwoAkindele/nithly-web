@@ -60,16 +60,14 @@ The checks:
      - a verified owner and member;
      - the workspace "Nithly verification (synthetic)";
      - the workspace's privacy details (pointing at a reserved `example.test` policy address);
-     - the default retention periods;
-     - the owner's acceptance of the deployment's published agreements.
+     - the default retention periods.
    - Running it again changes nothing that already exists.
    - It sends no email and starts no server or workers.
-   - It refuses to run if the deployment publishes no agreements.
 
    It prints the workspace ID, which you need for `E2E_WORKSPACE_ID`.
 
 2. **Add and verify a website, by hand.** Sign in to the dashboard as the synthetic owner and add a website on a domain you control, such as `verify.staging.example.com`.
-   Publish the DNS TXT record the dashboard shows, then run the domain check until the domain is verified. The website can then collect production responses. The workspace's collection agreements are already accepted by the fixture tool.
+   Publish the DNS TXT record the dashboard shows, then run the domain check until the domain is verified. The website can then collect production responses: the fixture tool already confirmed the workspace's retention. Legal agreements are completed at business onboarding, outside Nithly.
 
    The run uses the first website in the workspace that can collect production responses. No tool creates or verifies websites automatically, because ownership needs a real DNS record.
 

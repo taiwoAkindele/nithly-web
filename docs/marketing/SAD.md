@@ -55,7 +55,7 @@ Statements are marked **Built**, **Planned** or **Decision needed**.
 | Platform services | `platform/access` (the one permission check, tenant scopes), `audit`, `crypto`, `erasure` (response erasure participants), `jobs` (queue, runner, durable events), `logging`, `mail`, `public-host`, `tooling` (maintenance command runner) |
 | Migrations | `database/migrations.ts` (runner, lock, history), `migrations/` (ordered migrations) |
 | Features | `modules/auth`, `account`, `organizations`, `websites`, `api-keys`, `form-catalog`, `forms`, `submissions`, `hosted-forms`, `notifications`, `responses`, `personal-data`, `privacy`, `retention` |
-| Operator tools | `scripts/` (migration status and apply, collection reviews and suspensions, agreement rejections report, the activation migration, domain recovery, delivery clean-up, synthetic fixtures for deployed checks) |
+| Operator tools | `scripts/` (migration status and apply, collection reviews and suspensions, analytics limits, the activation migration, domain recovery, delivery clean-up, synthetic fixtures for deployed checks) |
 
 **Rules** (Built; each enforced by lint or a test):
 
@@ -98,7 +98,7 @@ Timestamps are stored in UTC. Lists use indexed, workspace-scoped queries with b
 5. **Team email:** a job per response sends one email per recipient with the provider's idempotency key, re-checking permission per recipient.
 6. **Export:** a single-use code (stored as a digest) → `POST /exports/download` with the code in the body → permission checked again → streamed CSV or JSON.
 7. **Deletion:** one transaction runs every registered erasure participant: answers, consent, history and receipts (responses), and delivery records (notifications). It cancels waiting jobs and marks the conversion. A job already running finds the response gone and stops.
-8. **Collection activation:** eligibility is one function shared by the server and the dashboard (`collectionBlockers`): a support hold first, then the agreements, then retention. Workspaces activate themselves; support only places or lifts holds through an audited script that dry-runs first and keeps a decision history on the workspace. New agreement versions are configuration; they never remove eligibility.
+8. **Collection activation:** eligibility is one function shared by the server and the dashboard (`collectionBlockers`): a support hold first, then retention. Workspaces activate themselves; support only places or lifts holds through an audited script that dry-runs first and keeps a decision history on the workspace. Legal agreements are completed at business onboarding, outside Nithly.
 9. **Retention:** an hourly job, one per hour across servers, erases expired responses in bounded batches, holding restricted ones.
 
 ## 6. Cross-cutting design
@@ -152,7 +152,7 @@ Each repository's CI runs lint, format, typecheck, tests and the build. The serv
 
 ## 9. Planned architecture
 
-- **Analytics:** a separate, dependency-free tracking script served from the public host; a batch ingest endpoint on the public host with consent state, bounded payloads and allowlisted fields; events and sessions in their own collections, scoped to website and environment, with their own retention.
+- **Analytics (Built, on by default):** a dependency-free tracking script on the public host; a plain-text batch ingest on the public host, checked against the tracking ID's verified domains; sessions and page views in their own collections with TTL expiry; attribution resolved before intake and kept as a snapshot without identifiers. See `nithly-server/docs/api/analytics.md`.
 - **Conversion reporting:** reads conversions and their acquisition snapshot; capped date ranges; indexed queries first, rollups only if measured load requires them.
 - **Contacts:** a contacts module owning contacts, fields, tags and activity; linked from responses by normalised email within workspace and environment; joins the personal data operations.
 - **Campaigns and automation:** their own modules; automation reuses the job queue.

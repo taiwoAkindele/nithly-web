@@ -19,14 +19,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import { StatusBadge } from '@/components/status-badge';
 import { PageHeader } from '@/layouts/page-header';
 import { ApiFailure, requireAuthentication } from '@/api/transport';
@@ -41,6 +33,8 @@ import { workspacesApi } from '@/features/workspaces/api';
 import { can } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 import { reportsApi } from './api';
+import { CountTable, Section, type CountRow } from './report-parts';
+import { Acquisition, type AttributionModel } from './acquisition';
 
 /* ------------------------------------------------------------------ query */
 
@@ -59,6 +53,7 @@ export type ReportView = {
   from: string;
   to: string;
   websiteId: string;
+  model: AttributionModel;
 };
 
 const calendarDate = /^\d{4}-\d{2}-\d{2}$/u;
@@ -76,6 +71,7 @@ export const readReportView = (params: URLSearchParams): ReportView => {
     from: period === 'custom' ? date('from') : '',
     to: period === 'custom' ? date('to') : '',
     websiteId: websiteId.success ? websiteId.data : '',
+    model: params.get('model') === 'first' ? 'first' : 'converting',
   };
 };
 
@@ -106,19 +102,38 @@ export const loadReports = async ({ params, request }: LoaderFunctionArgs) => {
   const { signal } = request;
   const view = readReportView(new URL(request.url).searchParams);
   const organization = await requireAuthentication(workspacesApi.organization(orgId.data, signal));
+  const query = reportQueryFor(view);
+  // Traffic and attribution are optional: the conversion report still opens without them.
+  const optional = <T,>(operation: Promise<T>) =>
+    requireAuthentication(operation).catch((error: unknown) => {
+      if (signal.aborted) throw error;
+      return null;
+    });
+  const acquisition = Promise.all([
+    optional(reportsApi.traffic(orgId.data, query, signal)),
+    optional(reportsApi.attribution(orgId.data, { ...query, model: view.model }, signal)),
+  ]);
   try {
-    const report = await requireAuthentication(
-      reportsApi.conversions(orgId.data, reportQueryFor(view), signal),
-    );
-    return { organization, view, report, error: null, invalidPeriod: false };
+    const report = await requireAuthentication(reportsApi.conversions(orgId.data, query, signal));
+    const [traffic, attribution] = await acquisition;
+    return { organization, view, report, traffic, attribution, error: null, invalidPeriod: false };
   } catch (error) {
+    await acquisition.catch(() => undefined);
     if (signal.aborted || !(error instanceof ApiFailure)) throw error;
+    const none = { traffic: null, attribution: null };
     // Dates typed into the address that the server refuses: ask for them again.
     if (error.status === 422) {
-      return { organization, view, report: null, error: null, invalidPeriod: true };
+      return { organization, view, report: null, ...none, error: null, invalidPeriod: true };
     }
     if (error.status < 500) throw error;
-    return { organization, view, report: null, error: error.message, invalidPeriod: false };
+    return {
+      organization,
+      view,
+      report: null,
+      ...none,
+      error: error.message,
+      invalidPeriod: false,
+    };
   }
 };
 
@@ -251,37 +266,6 @@ const TrendChart = ({ report }: { report: ConversionReport }) => {
   );
 };
 
-type CountRow = { key: string; name: ReactNode; count: number };
-
-const CountTable = ({ label, rows }: { label: string; rows: CountRow[] }) => (
-  <div className="mt-3 rounded-md border border-divider bg-surface">
-    <Table aria-label={label} className="text-sm">
-      <TableHeader>
-        <TableRow className="hover:bg-transparent">
-          <TableHead scope="col" className="h-10 px-3 sm:px-4">
-            {label}
-          </TableHead>
-          <TableHead scope="col" className="h-10 w-32 px-3 text-right sm:px-4">
-            Conversions
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map(({ key, name, count }) => (
-          <TableRow key={key}>
-            <th scope="row" className="h-13 px-3 text-left font-medium whitespace-normal sm:px-4">
-              {name}
-            </th>
-            <TableCell className="h-13 px-3 text-right tabular-nums sm:px-4">
-              {count.toLocaleString()}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  </div>
-);
-
 const NameWithStatus = ({ name, archived }: { name: ReactNode; archived: boolean }) => (
   <span className="flex flex-wrap items-center gap-2">
     <span className="wrap-anywhere">{name}</span>
@@ -289,32 +273,11 @@ const NameWithStatus = ({ name, archived }: { name: ReactNode; archived: boolean
   </span>
 );
 
-const Section = ({
-  id: sectionId,
-  title,
-  children,
-  action,
-}: {
-  id: string;
-  title: string;
-  children: ReactNode;
-  action?: ReactNode;
-}) => (
-  <section aria-labelledby={sectionId} className="min-w-0">
-    <div className="flex flex-wrap items-baseline justify-between gap-3">
-      <h2 id={sectionId} className="text-lg font-semibold">
-        {title}
-      </h2>
-      {action}
-    </div>
-    {children}
-  </section>
-);
-
 /* ------------------------------------------------------------------ page */
 
 export const ReportsPage = () => {
-  const { organization, view, report, error, invalidPeriod } = useLoaderData<typeof loadReports>();
+  const { organization, view, report, traffic, attribution, error, invalidPeriod } =
+    useLoaderData<typeof loadReports>();
   const navigation = useNavigation();
   const location = useLocation();
   const revalidator = useRevalidator();
@@ -428,6 +391,15 @@ export const ReportsPage = () => {
             canReadWebsites={can(organization, 'websites.read')}
           />
         ) : null}
+        {report && traffic && attribution && (
+          <Acquisition
+            traffic={traffic}
+            attribution={attribution}
+            model={view.model}
+            onModel={(model) => update({ model: model === 'converting' ? '' : model })}
+            websitesPath={can(organization, 'websites.read') ? `${orgPath}/websites` : null}
+          />
+        )}
       </div>
     </div>
   );

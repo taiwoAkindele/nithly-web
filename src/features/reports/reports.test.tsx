@@ -318,5 +318,6 @@ describe('reports elsewhere', () => {
     await screen.findByRole('heading', { name: 'General' });
     expect(screen.getByText('Africa/Accra')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Change' })).not.toBeInTheDocument();
-  });
+    // The time zone list holds every zone the platform knows (over 400 options).
+  }, 15_000);
 });

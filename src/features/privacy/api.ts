@@ -6,7 +6,7 @@ import {
   personalDataDeleted,
   privacySettings,
   responseExport,
-  type saveAgreementDecision,
+  type saveAnalyticsRetention,
   type savePrivacyDetails,
   type savePrivacyRetention,
 } from '@/api/contracts/contracts';
@@ -22,11 +22,18 @@ export const privacyApi = {
     body: z.infer<typeof savePrivacyRetention>,
     signal: AbortSignal,
   ) => request(`/organizations/${id}/privacy/retention`, privacySettings, signal, body, 'PUT'),
-  decideAgreements: (
+  saveAnalyticsRetention: (
     id: string,
-    body: z.infer<typeof saveAgreementDecision>,
+    body: z.infer<typeof saveAnalyticsRetention>,
     signal: AbortSignal,
-  ) => request(`/organizations/${id}/privacy/agreements`, privacySettings, signal, body, 'PUT'),
+  ) =>
+    request(
+      `/organizations/${id}/privacy/analytics-retention`,
+      privacySettings,
+      signal,
+      body,
+      'PUT',
+    ),
   /** Personal data requests: the address always travels in a body. */
   findPersonalData: (id: string, email: string, signal: AbortSignal) =>
     request(`/organizations/${id}/personal-data/search`, personalData, signal, { email }),

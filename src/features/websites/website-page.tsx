@@ -21,7 +21,13 @@ import { PageHeader } from '@/layouts/page-header';
 import { formFailure, requireAuthentication } from '@/api/transport';
 import { websitesApi } from './api';
 import { workspacesApi } from '@/features/workspaces/api';
-import { id, releaseDomain, renameWebsite, setWebsiteDomain } from '@/api/contracts/contracts';
+import {
+  id,
+  releaseDomain,
+  renameWebsite,
+  setWebsiteDomain,
+  websiteAnalyticsSettings,
+} from '@/api/contracts/contracts';
 import { can } from '@/lib/permissions';
 import { ReadinessList } from './readiness-list';
 import { SettingsRow, SettingsSection } from '@/app/settings-layout';
@@ -38,6 +44,7 @@ import {
 } from './website-shared';
 import { DomainPanel } from './domain-panel';
 import { ApiKeysSection } from './api-keys-section';
+import { AnalyticsSection } from './analytics-section';
 
 /* ------------------------------------------------------------------ detail */
 
@@ -57,7 +64,14 @@ export const loadWebsite = async ({ params, request }: LoaderFunctionArgs) => {
         (error: unknown) => ({ error: formFailure(error) }),
       )
     : null;
-  return { organization, website, keys };
+  // Optional: the page still opens if the website's analytics can't be read.
+  const analytics = await requireAuthentication(
+    websitesApi.analytics(orgId, websiteId, signal),
+  ).catch((error: unknown) => {
+    if (signal.aborted) throw error;
+    return null;
+  });
+  return { organization, website, keys, analytics };
 };
 
 const revisionOf = (fields: FormData) => Number(fields.get('revision'));
@@ -111,6 +125,19 @@ export const manageWebsite = async ({
       case 'archive':
         await requireAuthentication(websitesApi.archiveWebsite(orgId, websiteId, signal));
         return { notice: 'Website archived.' };
+      case 'analytics': {
+        const input = websiteAnalyticsSettings.safeParse({
+          enabled: fields.get('enabled') === 'true',
+          arrivalContext: fields.get('arrivalContext') === 'true',
+        });
+        if (!input.success) {
+          return { error: { message: 'That change is unavailable.', requestId: undefined } };
+        }
+        await requireAuthentication(
+          websitesApi.saveAnalytics(orgId, websiteId, input.data, signal),
+        );
+        return { notice: 'Analytics settings saved.' };
+      }
       case 'revoke-api-key': {
         const keyId = id.safeParse(fields.get('keyId'));
         if (!keyId.success) {
@@ -168,7 +195,7 @@ const blockerText = {
 } as const;
 
 export const WebsitePage = () => {
-  const { organization, website, keys } = useLoaderData<typeof loadWebsite>();
+  const { organization, website, keys, analytics } = useLoaderData<typeof loadWebsite>();
   const lifecycle = useFetcher<typeof manageWebsite>();
   const [renaming, setRenaming] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -279,6 +306,12 @@ export const WebsitePage = () => {
             websiteId={website.id}
             active={active}
             result={keys}
+          />
+        )}
+        {analytics && (
+          <AnalyticsSection
+            analytics={analytics}
+            canChange={can(organization, 'websites.update') && active}
           />
         )}
       </div>

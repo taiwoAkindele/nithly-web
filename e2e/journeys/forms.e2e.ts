@@ -285,16 +285,16 @@ test('personal data: found by address, copied, and the address never in the page
   expect(page.url()).not.toContain('tolu');
 });
 
-test('privacy settings show the workspace collecting, with its agreements accepted', async ({
+test('privacy settings show the workspace collecting, with retention set and no agreements', async ({
   page,
 }) => {
   await page.goto(`/organizations/${seed.orgId}/settings/privacy`);
   await expect(page.getByText('Collecting real responses').first()).toBeVisible();
   await expect(page.getByText(/This isn’t a legal review/).first()).toBeVisible();
   await expect(page.getByText('https://riverbend.e2e.test/privacy').first()).toBeVisible();
-  await expect(page.getByText(/Terms e2e-1 · Processing agreement e2e-1/)).toBeVisible();
-  // Nothing new published since the acceptance: no update notice.
-  await expect(page.getByText('Nithly has updated its agreements')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Analytics retention' })).toContainText('90 days');
+  // Legal agreements are completed at business onboarding, outside Nithly.
+  await expect(page.getByText(/agreement/i)).toHaveCount(0);
 });
 
 test.describe('as a member', () => {

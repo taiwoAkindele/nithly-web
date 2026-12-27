@@ -7,16 +7,33 @@ import {
   type createApiKey,
   verificationCheck,
   website,
+  websiteAnalytics,
   websitePage,
   type createWebsite,
   type releaseDomain,
   type renameWebsite,
   type setWebsiteDomain,
+  type WebsiteAnalyticsSettings,
   type WebsitePageQuery,
 } from '@/api/contracts/contracts';
 
 /** The websites endpoints. */
 export const websitesApi = {
+  analytics: (id: string, websiteId: string, signal: AbortSignal) =>
+    request(`/organizations/${id}/websites/${websiteId}/analytics`, websiteAnalytics, signal),
+  saveAnalytics: (
+    id: string,
+    websiteId: string,
+    body: WebsiteAnalyticsSettings,
+    signal: AbortSignal,
+  ) =>
+    request(
+      `/organizations/${id}/websites/${websiteId}/analytics`,
+      websiteAnalytics,
+      signal,
+      body,
+      'PUT',
+    ),
   listApiKeys: (id: string, websiteId: string, signal: AbortSignal) =>
     request(`/organizations/${id}/websites/${websiteId}/api-keys`, apiKeyList, signal),
   createApiKey: (

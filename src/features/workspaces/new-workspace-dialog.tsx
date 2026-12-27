@@ -13,13 +13,7 @@ import {
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { RequestError } from '@/app/layout';
-import { VerifyEmail } from '@/features/account/email-verification';
 import type { registerOrganization } from './organizations';
-import {
-  agreementsLoaded,
-  usePublishedWorkspaceAgreements,
-  WorkspaceAgreementField,
-} from './workspace-agreement-field';
 
 /**
  * Creates a workspace from anywhere in the app. The request goes to the workspace
@@ -36,7 +30,6 @@ export const NewWorkspaceDialog = ({
   const [operationId, setOperationId] = useState(() => crypto.randomUUID());
   const { pathname } = useLocation();
   const shownAt = useRef(pathname);
-  const agreements = usePublishedWorkspaceAgreements(open);
   const pending = registration.state !== 'idle';
   const error = registration.data;
 
@@ -60,7 +53,6 @@ export const NewWorkspaceDialog = ({
         </DialogHeader>
         <registration.Form method="post" action="/organizations" className="space-y-4">
           {error && 'message' in error && <RequestError {...error} />}
-          {error && 'code' in error && error.code === 'email_unverified' && <VerifyEmail />}
           <input type="hidden" name="operationId" value={operationId} />
           <Field
             label="Workspace name"
@@ -80,16 +72,11 @@ export const NewWorkspaceDialog = ({
               />
             )}
           </Field>
-          <WorkspaceAgreementField
-            state={agreements}
-            error={error && 'agreementError' in error ? error.agreementError : undefined}
-            disabled={pending}
-          />
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="secondary">Cancel</Button>
             </DialogClose>
-            <Button type="submit" disabled={pending || !agreementsLoaded(agreements)}>
+            <Button type="submit" disabled={pending}>
               {pending ? 'Creating…' : 'Create workspace'}
             </Button>
           </DialogFooter>

@@ -14,8 +14,6 @@ import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/layouts/page-header';
 import { formFailure, requireAuthentication } from '@/api/transport';
 import { identityApi } from '@/features/identity/api';
-import { VerifyEmail } from '@/features/account/email-verification';
-import { privacyApi } from '@/features/privacy/api';
 import { reportsApi } from '@/features/reports/api';
 import { websitesApi } from '@/features/websites/api';
 import { workspacesApi } from './api';
@@ -32,31 +30,14 @@ import { RequestError } from '@/app/layout';
 import { NewWorkspaceDialog } from './new-workspace-dialog';
 import { can } from '@/lib/permissions';
 import { SeatSummary } from './seat-summary';
-import {
-  agreementsLoaded,
-  readWorkspaceAgreements,
-  usePublishedWorkspaceAgreements,
-  WorkspaceAgreementField,
-} from './workspace-agreement-field';
-
 export const registerOrganization = async ({ request }: ActionFunctionArgs) => {
   const fields = await request.formData();
-  const agreements = readWorkspaceAgreements(fields);
   const input = createOrganization.safeParse({
     name: fields.get('name'),
     operationId: fields.get('operationId'),
-    agreements: agreements.agreements,
   });
-
-  if (!input.success && input.error.issues.some(({ path }) => path[0] === 'name')) {
-    return { fieldError: 'Enter a workspace name between 2 and 100 characters.' };
-  }
-  if ('agreementError' in agreements) {
-    return { agreementError: agreements.agreementError };
-  }
   if (!input.success) {
-    // Only the agreement versions are left to fail: the page held something other than them.
-    return { agreementError: 'Reload the page to see Nithly’s current agreements.' };
+    return { fieldError: 'Enter a workspace name between 2 and 100 characters.' };
   }
 
   try {
@@ -155,7 +136,6 @@ export const OnboardingPage = () => {
   const registration = useFetcher<typeof registerOrganization>();
   const logout = useFetcher<typeof signOut>();
   const [operationId, setOperationId] = useState(() => crypto.randomUUID());
-  const agreements = usePublishedWorkspaceAgreements(true);
   const pending = registration.state !== 'idle';
   const error = registration.data;
 
@@ -167,7 +147,6 @@ export const OnboardingPage = () => {
       />
       <registration.Form method="post" className="space-y-4">
         {error && 'message' in error && <RequestError {...error} />}
-        {error && 'code' in error && error.code === 'email_unverified' && <VerifyEmail />}
         <input type="hidden" name="operationId" value={operationId} />
         <Field
           label="Workspace name"
@@ -187,16 +166,7 @@ export const OnboardingPage = () => {
             />
           )}
         </Field>
-        <WorkspaceAgreementField
-          state={agreements}
-          error={error && 'agreementError' in error ? error.agreementError : undefined}
-          disabled={pending}
-        />
-        <Button
-          type="submit"
-          disabled={pending || !agreementsLoaded(agreements)}
-          className="w-full"
-        >
+        <Button type="submit" disabled={pending} className="w-full">
           {pending ? 'Creating…' : 'Create workspace'}
         </Button>
       </registration.Form>
@@ -233,24 +203,6 @@ export const loadWorkspaceOverview = async ({ params, request }: LoaderFunctionA
 
 /** Home also reads the oldest active websites, to suggest the next website step. */
 /**
- * Whether Nithly has published agreements this workspace hasn't decided on yet, for the people who
- * decide. Optional: Home still opens if the privacy settings can't be read.
- */
-const readAgreementUpdate = async (
-  organization: { id: string; permissions: readonly Parameters<typeof can>[1][] },
-  signal: AbortSignal,
-) => {
-  if (!can(organization, 'privacy.manage')) return false;
-  const privacy = await requireAuthentication(privacyApi.privacy(organization.id, signal)).catch(
-    (error: unknown) => {
-      if (signal.aborted) throw error;
-      return null;
-    },
-  );
-  return privacy?.agreements.updatePending ?? false;
-};
-
-/**
  * Conversions in the last 30 days, for people who can see reports. Optional: Home still opens if
  * the report can't be read.
  */
@@ -270,11 +222,8 @@ const readRecentConversions = async (
 
 export const loadWorkspaceHome = async (args: LoaderFunctionArgs) => {
   const loaded = await loadWorkspaceOverview(args);
-  const [agreementUpdate, conversions] = await Promise.all([
-    readAgreementUpdate(loaded.organization, args.request.signal),
-    readRecentConversions(loaded.organization, args.request.signal),
-  ]);
-  const overview = { ...loaded, agreementUpdate, conversions };
+  const conversions = await readRecentConversions(loaded.organization, args.request.signal);
+  const overview = { ...loaded, conversions };
   const { organization } = overview;
   if (!can(organization, 'websites.read')) {
     return { ...overview, websites: null };
@@ -314,8 +263,7 @@ const websiteStep = (
 
 /** Workspace home: where the user is, who is in the team, and what to do next. */
 export const WorkspaceHome = () => {
-  const { organization, seats, websites, agreementUpdate, conversions } =
-    useLoaderData<typeof loadWorkspaceHome>();
+  const { organization, seats, websites, conversions } = useLoaderData<typeof loadWorkspaceHome>();
   const step = websiteStep(organization, websites);
   const websitesPath = `/organizations/${organization.id}/websites`;
   const owner = organization.role === 'owner';
@@ -334,27 +282,6 @@ export const WorkspaceHome = () => {
         }
       />
       <div className="space-y-10">
-        {agreementUpdate && (
-          <section
-            aria-labelledby="agreements-next"
-            className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-divider bg-surface p-5"
-          >
-            <div className="min-w-0">
-              <h2 id="agreements-next" className="text-lg font-semibold">
-                Nithly has updated its agreements
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Real responses continue as before. Review the new Terms and data processing
-                agreement, then accept or reject them.
-              </p>
-            </div>
-            <Button asChild size="sm">
-              <Link to={`/organizations/${organization.id}/settings/privacy`}>
-                Review the agreements
-              </Link>
-            </Button>
-          </section>
-        )}
         {step && (
           <section
             aria-labelledby="website-next"

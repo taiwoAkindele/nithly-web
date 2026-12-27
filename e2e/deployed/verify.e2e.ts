@@ -118,7 +118,7 @@ test('an owner builds and publishes a form', async ({ page }) => {
   await expect(page.getByText('Version 1 published.').first()).toBeVisible();
 
   await openTab(page, 'Share');
-  // Collecting needs the workspace's retention and agreements (support:provision-synthetic).
+  // Collecting needs the workspace's confirmed retention (support:provision-synthetic).
   await expect(page.getByText('Not taking responses yet')).toHaveCount(0);
   formLink = (
     (await page

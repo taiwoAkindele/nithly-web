@@ -1,0 +1,111 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import { describe, expect, it, vi } from 'vitest';
+import type { AttributionReport, TrafficReport } from '@/api/contracts/contracts';
+import { Acquisition } from './acquisition';
+
+const period = { timeZone: 'Africa/Lagos', from: '2026-12-20', to: '2026-12-26' };
+const traffic = (overrides: Partial<TrafficReport> = {}): TrafficReport => ({
+  ...period,
+  interval: 'day',
+  visitors: 12,
+  sessions: 20,
+  pageViews: 41,
+  series: [],
+  landingPages: [{ path: '/pricing', count: 9 }],
+  channels: [
+    { channel: 'social', count: 11 },
+    { channel: 'direct', count: 9 },
+  ],
+  sources: [{ source: 'instagram.com', count: 11 }],
+  campaigns: [],
+  devices: [{ device: 'mobile', count: 15 }],
+  websites: [],
+  ...overrides,
+});
+const attribution = (overrides: Partial<AttributionReport> = {}): AttributionReport => ({
+  ...period,
+  model: 'converting',
+  total: 6,
+  unattributed: { noSource: 2, notRecorded: 1 },
+  channels: [{ channel: 'campaign', count: 3 }],
+  sources: [{ source: 'whatsapp', count: 3 }],
+  campaigns: [{ campaign: 'december_promo', count: 3 }],
+  landingPages: [{ path: '/offer', count: 3 }],
+  trackedConversions: 2,
+  websites: [],
+  ...overrides,
+});
+
+const show = (props: Partial<Parameters<typeof Acquisition>[0]> = {}) => {
+  const onModel = vi.fn();
+  render(
+    <MemoryRouter>
+      <Acquisition
+        traffic={traffic()}
+        attribution={attribution()}
+        model="converting"
+        onModel={onModel}
+        websitesPath="/organizations/o/websites"
+        {...props}
+      />
+    </MemoryRouter>,
+  );
+  return { onModel, user: userEvent.setup() };
+};
+
+describe('traffic and attribution', () => {
+  it('shows consented traffic and where conversions came from, saying what is counted', () => {
+    show();
+    const trafficSection = screen.getByRole('region', { name: 'Traffic' });
+    expect(trafficSection).toHaveTextContent('12 visitors · 20 visits · 41 page views');
+    expect(trafficSection).toHaveTextContent(
+      'Only visitors who accepted analytics on your website are counted.',
+    );
+    expect(
+      within(screen.getByRole('table', { name: 'Visits by channel' })).getByRole('row', {
+        name: /Social/,
+      }),
+    ).toHaveTextContent('11');
+
+    const origins = screen.getByRole('region', { name: 'Where conversions came from' });
+    expect(origins).toHaveTextContent('3 conversions have a source.');
+    expect(origins).toHaveTextContent('2 have none: no analytics consent or campaign link.');
+    expect(origins).toHaveTextContent('1 was counted before sources were kept.');
+    // Conversions linked to a tracked visit, over tracked visits: 2 of 20.
+    expect(origins).toHaveTextContent('10% of tracked visits converted.');
+    expect(
+      within(screen.getByRole('table', { name: 'Conversions by campaign' })).getByRole('row', {
+        name: /december_promo/,
+      }),
+    ).toHaveTextContent('3');
+  });
+
+  it('switches the attribution model', async () => {
+    const { onModel, user } = show();
+    await user.click(screen.getByRole('combobox', { name: 'Attribution model' }));
+    await user.click(await screen.findByRole('option', { name: 'First touch' }));
+    expect(onModel).toHaveBeenCalledWith('first');
+  });
+
+  it('explains empty traffic and conversions without a source', () => {
+    show({
+      traffic: traffic({ visitors: 0, sessions: 0, pageViews: 0, landingPages: [], channels: [] }),
+      attribution: attribution({
+        channels: [],
+        sources: [],
+        campaigns: [],
+        landingPages: [],
+        trackedConversions: 0,
+      }),
+    });
+    expect(screen.getByText(/No visits counted in this period/)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Find the tracking code' })).toHaveAttribute(
+      'href',
+      '/organizations/o/websites',
+    );
+    expect(screen.getByText('No conversions with a source in this period.')).toBeVisible();
+    expect(screen.queryByText(/of tracked visits converted/)).not.toBeInTheDocument();
+  });
+});

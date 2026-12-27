@@ -8,7 +8,6 @@ import {
 import { z } from 'zod';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogClose,
@@ -20,14 +19,13 @@ import {
 } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/layouts/page-header';
 import { ApiFailure, formFailure, requireAuthentication } from '@/api/transport';
 import { privacyApi } from './api';
-import { VerifyEmail } from '@/features/account/email-verification';
 import { workspacesApi } from '@/features/workspaces/api';
 import { collectionReasons } from '@/features/forms/collection';
 import {
+  analyticsRetention,
   id,
   privacyDetails,
   privacyRetention,
@@ -54,13 +52,7 @@ export const loadPrivacy = async ({ params, request }: LoaderFunctionArgs) => {
 const privacyIntent = z.discriminatedUnion('intent', [
   z.strictObject({ intent: z.literal('details'), revision: z.number(), values: z.unknown() }),
   z.strictObject({ intent: z.literal('retention'), revision: z.number(), values: z.unknown() }),
-  z.strictObject({
-    intent: z.literal('agreements'),
-    revision: z.number(),
-    termsVersion: z.string(),
-    dpaVersion: z.string(),
-    decision: z.enum(['accepted', 'rejected']),
-  }),
+  z.strictObject({ intent: z.literal('analytics'), revision: z.number(), values: z.unknown() }),
 ]);
 
 export type PrivacyResult = {
@@ -86,6 +78,10 @@ const retentionMessages = {
   spamDays: 'Enter a number of days from 1 to 90.',
   testDays: 'Enter a number of days from 1 to 90.',
 };
+const analyticsMessages = {
+  pageViewDays: 'Enter a number of days from 1 to 396.',
+  sessionDays: 'Enter a number of days from 30 to 760.',
+};
 
 export const savePrivacy = async ({
   params,
@@ -99,22 +95,6 @@ export const savePrivacy = async ({
     return { error: { message: 'That action is unavailable.', requestId: undefined } };
   }
   try {
-    if (body.data.intent === 'agreements') {
-      const { revision, termsVersion, dpaVersion, decision } = body.data;
-      const saved = await requireAuthentication(
-        privacyApi.decideAgreements(
-          orgId,
-          { revision, termsVersion, dpaVersion, decision },
-          request.signal,
-        ),
-      );
-      if (decision === 'accepted') return { notice: 'Agreements accepted.' };
-      return {
-        notice: saved.agreements.accepted
-          ? 'Your rejection is recorded. Real responses continue under the versions you accepted before.'
-          : 'Your rejection is recorded.',
-      };
-    }
     const { intent, revision, values } = body.data;
     if (intent === 'details') {
       const input = privacyDetails.safeParse(values);
@@ -123,6 +103,14 @@ export const savePrivacy = async ({
         privacyApi.savePrivacyDetails(orgId, { ...input.data, revision }, request.signal),
       );
       return { notice: 'Privacy policy link saved.' };
+    }
+    if (intent === 'analytics') {
+      const input = analyticsRetention.safeParse(values);
+      if (!input.success) return { fields: fieldMessages(input.error, analyticsMessages) };
+      await requireAuthentication(
+        privacyApi.saveAnalyticsRetention(orgId, { ...input.data, revision }, request.signal),
+      );
+      return { notice: 'Analytics retention saved.' };
     }
     const input = privacyRetention.safeParse(values);
     if (!input.success) return { fields: fieldMessages(input.error, retentionMessages) };
@@ -358,94 +346,88 @@ const CollectionStatus = ({
   );
 };
 
-/** Accept or reject the published agreements, on behalf of the business. */
-const AgreementsDialog = ({
+const analyticsLabels = {
+  pageViewDays: { label: 'Page views', min: 1, max: 396 },
+  sessionDays: { label: 'Visits', min: 30, max: 760 },
+} as const;
+type AnalyticsKey = keyof typeof analyticsLabels;
+
+const AnalyticsRetentionDialog = ({
   privacy,
-  current,
-  businessName,
   onOpenChange,
 }: {
   privacy: PrivacySettingsView;
-  current: NonNullable<PrivacySettingsView['agreements']['current']>;
-  businessName: string;
   onOpenChange: (open: boolean) => void;
 }) => {
-  const deciding = useFetcher<PrivacyResult>();
-  const pending = deciding.state !== 'idle';
-  const result = pending ? undefined : deciding.data;
-  const [agreed, setAgreed] = useState(false);
-  useFeedback(deciding, { inlineErrors: true, onDone: () => onOpenChange(false) });
-  const decide = (decision: 'accepted' | 'rejected') =>
-    void deciding.submit(
-      {
-        intent: 'agreements',
-        revision: privacy.revision,
-        termsVersion: current.termsVersion,
-        dpaVersion: current.dpaVersion,
-        decision,
-      },
-      submitJson,
-    );
-  const update = privacy.agreements.accepted !== null;
+  const saving = useFetcher<PrivacyResult>();
+  const pending = saving.state !== 'idle';
+  const result = pending ? undefined : saving.data;
+  const start = privacy.analytics.retention;
+  const [values, setValues] = useState({
+    pageViewDays: String(start.pageViewDays),
+    sessionDays: String(start.sessionDays),
+  });
+  useFeedback(saving, { inlineErrors: true, onDone: () => onOpenChange(false) });
+  const keys = Object.keys(analyticsLabels) as AnalyticsKey[];
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Terms and data processing agreement</DialogTitle>
+          <DialogTitle>Edit analytics retention</DialogTitle>
           <DialogDescription>
-            {update
-              ? 'Nithly has published new versions. Your earlier acceptance stays in effect either way.'
-              : 'Accepting them is the last step before real responses.'}
+            Visits and page views your websites’ tracking code records are deleted after this many
+            days. Changes apply to what’s received from now on.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4">
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saving.submit(
+              {
+                intent: 'analytics',
+                revision: privacy.revision,
+                values: Object.fromEntries(keys.map((key) => [key, Number(values[key])])),
+              },
+              submitJson,
+            );
+          }}
+        >
           {result?.error && <RequestError {...result.error} />}
-          {result?.error?.code === 'email_unverified' && <VerifyEmail />}
-          {current.summary && update && (
-            <div>
-              <p className="text-sm font-medium">What changed</p>
-              <p className="text-sm text-muted-foreground">{current.summary}</p>
-            </div>
-          )}
-          <ul className="space-y-1 text-sm">
-            <li>
-              <a href={current.termsUrl} target="_blank" rel="noopener noreferrer">
-                Terms of Service, version {current.termsVersion}
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
-            </li>
-            <li>
-              <a href={current.dpaUrl} target="_blank" rel="noopener noreferrer">
-                Data processing agreement, version {current.dpaVersion}
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
-            </li>
-          </ul>
-          <div className="flex items-start gap-3">
-            <Checkbox
-              id="agreements-accept"
-              checked={agreed}
-              disabled={pending}
-              onCheckedChange={(checked) => setAgreed(checked === true)}
-            />
-            <Label htmlFor="agreements-accept" className="font-normal">
-              I’ve read them, and I accept them on behalf of {businessName}.
-            </Label>
-          </div>
-        </div>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="secondary">Cancel</Button>
-          </DialogClose>
-          {update && (
-            <Button variant="secondary" disabled={pending} onClick={() => decide('rejected')}>
-              Reject
+          {keys.map((key) => (
+            <Field
+              key={key}
+              label={`${analyticsLabels[key].label} (days)`}
+              hint={`From ${analyticsLabels[key].min} to ${analyticsLabels[key].max} days.`}
+              error={result?.fields?.[key]}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  type="number"
+                  inputMode="numeric"
+                  min={analyticsLabels[key].min}
+                  max={analyticsLabels[key].max}
+                  step={1}
+                  value={values[key]}
+                  onChange={(event) =>
+                    setValues((current) => ({ ...current, [key]: event.target.value }))
+                  }
+                  required
+                  readOnly={pending}
+                />
+              )}
+            </Field>
+          ))}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="secondary">Cancel</Button>
+            </DialogClose>
+            <Button type="submit" disabled={pending}>
+              {pending ? 'Saving…' : 'Save retention'}
             </Button>
-          )}
-          <Button disabled={pending || !agreed} onClick={() => decide('accepted')}>
-            {pending ? 'Saving…' : 'Accept'}
-          </Button>
-        </DialogFooter>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );
@@ -457,7 +439,7 @@ const NotSet = () => <span className="text-muted-foreground">Not set</span>;
 
 export const PrivacyPage = () => {
   const { organization, privacy } = useLoaderData<typeof loadPrivacy>();
-  const [editing, setEditing] = useState<'details' | 'retention' | 'agreements' | null>(null);
+  const [editing, setEditing] = useState<'details' | 'retention' | 'analytics' | null>(null);
 
   if (!privacy) {
     return (
@@ -472,13 +454,13 @@ export const PrivacyPage = () => {
   }
 
   const canManage = can(organization, 'privacy.manage');
-  const editButton = (what: 'details' | 'retention', label = 'Edit') =>
+  const editButton = (what: 'details' | 'retention' | 'analytics', label = 'Edit') =>
     canManage && (
       <Button size="sm" variant="secondary" onClick={() => setEditing(what)}>
         {label}
       </Button>
     );
-  const { details, retention, readiness, agreements } = privacy;
+  const { details, retention, readiness, analytics } = privacy;
   const shownRetention = retention ?? privacy.defaults;
   const reasons = collectionReasons(readiness.blockers, 'workspace');
 
@@ -486,24 +468,10 @@ export const PrivacyPage = () => {
     <>
       <PageHeader
         title="Privacy"
-        description={`The privacy policy ${organization.name}’s forms link, and how long responses are kept.`}
+        description={`The privacy policy ${organization.name}’s forms link, and how long responses and analytics are kept.`}
       />
       <div className="space-y-10">
         <CollectionStatus privacy={privacy} reasons={reasons} />
-        {agreements.current && agreements.updatePending && (
-          <Alert variant="info" title="Nithly has updated its agreements">
-            {agreements.current.summary && <p>{agreements.current.summary}</p>}
-            <p className="mt-2">
-              Real responses continue under the versions you accepted. Review the new versions and
-              accept or reject them.
-            </p>
-            {canManage && (
-              <Button size="sm" className="mt-3" onClick={() => setEditing('agreements')}>
-                Review the agreements
-              </Button>
-            )}
-          </Alert>
-        )}
         <SettingsSection
           id="privacy-details"
           title="Privacy policy"
@@ -551,49 +519,24 @@ export const PrivacyPage = () => {
           ))}
         </SettingsSection>
         <SettingsSection
-          id="privacy-agreements"
-          title="Agreements"
-          description="Nithly’s Terms of Service and data processing agreement, accepted on behalf of the business."
+          id="privacy-analytics"
+          title="Analytics retention"
+          description={
+            analytics.retention.pageViewDays === analytics.defaults.pageViewDays &&
+            analytics.retention.sessionDays === analytics.defaults.sessionDays
+              ? 'Nithly’s defaults for what your websites’ tracking code records.'
+              : 'Visits and page views are deleted for good after these periods.'
+          }
         >
-          <SettingsRow
-            label="Terms and processing agreement"
-            action={
-              canManage &&
-              agreements.current &&
-              !agreements.updatePending && (
-                <Button size="sm" variant="secondary" onClick={() => setEditing('agreements')}>
-                  {agreements.accepted ? 'Review' : 'Review and accept'}
-                </Button>
-              )
-            }
-          >
-            {agreements.accepted ? (
-              <>
-                Accepted {formatDateTime(agreements.accepted.at)}
-                <p className="text-muted-foreground">
-                  Terms {agreements.accepted.termsVersion} · Processing agreement{' '}
-                  {agreements.accepted.dpaVersion}
-                  {agreements.accepted.by &&
-                    ` · by ${agreements.accepted.by.name ?? agreements.accepted.by.email}`}
-                </p>
-              </>
-            ) : (
-              <>
-                <NotSet />
-                <p className="text-muted-foreground">
-                  {agreements.current
-                    ? 'Needed before real responses.'
-                    : 'Nithly hasn’t published them yet.'}
-                </p>
-              </>
-            )}
-            {agreements.latest?.decision === 'rejected' && (
-              <p className="text-muted-foreground">
-                You rejected version {agreements.latest.termsVersion} on{' '}
-                {formatDateTime(agreements.latest.at)}.
-              </p>
-            )}
-          </SettingsRow>
+          {(Object.keys(analyticsLabels) as AnalyticsKey[]).map((key, index) => (
+            <SettingsRow
+              key={key}
+              label={analyticsLabels[key].label}
+              action={index === 0 && editButton('analytics')}
+            >
+              {days(analytics.retention[key])}
+            </SettingsRow>
+          ))}
           {privacy.updatedAt && (
             <SettingsRow label="Last changed">
               {formatDateTime(privacy.updatedAt)}
@@ -610,13 +553,8 @@ export const PrivacyPage = () => {
       {editing === 'details' && (
         <DetailsDialog privacy={privacy} open onOpenChange={() => setEditing(null)} />
       )}
-      {editing === 'agreements' && agreements.current && (
-        <AgreementsDialog
-          privacy={privacy}
-          current={agreements.current}
-          businessName={organization.name}
-          onOpenChange={() => setEditing(null)}
-        />
+      {editing === 'analytics' && (
+        <AnalyticsRetentionDialog privacy={privacy} onOpenChange={() => setEditing(null)} />
       )}
       {editing === 'retention' && (
         <RetentionDialog privacy={privacy} open onOpenChange={() => setEditing(null)} />

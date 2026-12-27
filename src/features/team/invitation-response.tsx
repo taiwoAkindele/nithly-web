@@ -25,19 +25,9 @@ import {
 import { invitationPath, invitationReference } from './invitation-path';
 import { RequestError } from '@/app/layout';
 import { NewPasswordFields } from '@/features/identity/new-password-fields';
-import { identityApi } from '@/features/identity/api';
-import {
-  AccountAgreementFields,
-  accountAgreementsMessage,
-  readAccountAgreements,
-  validateAccountAgreements,
-} from '@/features/identity/agreement-checkbox';
-import type { PublishedAgreements } from '@/api/contracts/contracts';
 
 type Preview = Awaited<ReturnType<typeof teamApi.previewInvitationResponse>>;
-type PreviewState =
-  | { invitation: Preview; agreements: PublishedAgreements['account'] }
-  | { error: ReturnType<typeof formFailure> };
+type PreviewState = { invitation: Preview } | { error: ReturnType<typeof formFailure> };
 
 const cardClass = 'mx-auto max-w-md rounded-md border bg-surface px-5 py-6 sm:px-8 sm:py-8';
 const unavailableMessage = 'This invitation has expired or is no longer available.';
@@ -54,16 +44,10 @@ export const respondToInvitation = async ({ params, request }: ActionFunctionArg
       await teamApi.rejectInvitation(invitationId, proof.data, request.signal);
       return { rejected: true };
     }
-    const mode = fields.get('mode');
-    const agreements = readAccountAgreements(fields);
-    if (mode === 'new' && !agreements) {
-      return { error: { message: accountAgreementsMessage } };
-    }
     const input = joinInvitedOrganization.safeParse({
       ...proof.data,
-      mode,
+      mode: fields.get('mode'),
       password: fields.get('password'),
-      ...(mode === 'new' && { agreements }),
     });
     if (
       !input.success ||
@@ -88,20 +72,15 @@ const validateExistingPassword = (fields: FormData) => ({
     : 'Enter your current password.',
 });
 
-const validateNewAccount = (fields: FormData) => ({
-  ...validateNewPassword(fields),
-  ...validateAccountAgreements(fields),
-});
+const validateNewAccount = (fields: FormData) => validateNewPassword(fields);
 
 const InvitationPasswordForm = ({
   invitation,
-  agreements,
   token,
   response,
   goBack,
 }: {
   invitation: Preview;
-  agreements: PublishedAgreements['account'];
   token: string;
   response: ReturnType<typeof useFetcher<typeof respondToInvitation>>;
   goBack: () => void;
@@ -118,17 +97,6 @@ const InvitationPasswordForm = ({
       description={`Join ${invitation.organizationName} on Nithly.`}
     />
   );
-  if (isNew && !agreements) {
-    return (
-      <>
-        {header}
-        <RequestError message="New accounts open once Nithly publishes its Terms of Service and Privacy Policy." />
-        <Button variant="link" className="mt-5" onClick={goBack}>
-          Back to invitation
-        </Button>
-      </>
-    );
-  }
   return (
     <>
       {header}
@@ -141,7 +109,6 @@ const InvitationPasswordForm = ({
               passwordError={errors.password}
               confirmationError={errors.confirmation}
             />
-            {agreements && <AccountAgreementFields agreements={agreements} errors={errors} />}
           </>
         ) : (
           <Field label="Current password" error={errors.password} announceError>
@@ -180,12 +147,7 @@ const InvitationResponse = ({ invitationId, token }: { invitationId: string; tok
         { token },
         request.signal,
       );
-      // Only a new account agrees to the Terms and Privacy Policy.
-      const agreements =
-        invitation.passwordMode === 'new'
-          ? (await identityApi.publishedAgreements(request.signal)).account
-          : null;
-      return { invitation, agreements };
+      return { invitation };
     };
     void load().then(
       (loaded) => {
@@ -229,7 +191,7 @@ const InvitationResponse = ({ invitationId, token }: { invitationId: string; tok
     );
   }
 
-  const { invitation, agreements } = preview;
+  const { invitation } = preview;
   const busy = response.state !== 'idle';
   return (
     <ToastProvider>
@@ -238,7 +200,6 @@ const InvitationResponse = ({ invitationId, token }: { invitationId: string; tok
         {accepting ? (
           <InvitationPasswordForm
             invitation={invitation}
-            agreements={agreements}
             token={token}
             response={response}
             goBack={() => setAccepting(false)}

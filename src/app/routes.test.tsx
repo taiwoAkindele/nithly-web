@@ -22,27 +22,6 @@ const seats = { limit: 5, occupied: 1, reserved: 0, available: 4 };
 const failure = (status: number, code: string, message: string) =>
   Response.json({ code, message, requestId: '3e5ac11c-cceb-4c0d-8f26-ec8905f2f17d' }, { status });
 
-/** Synthetic published agreements, as GET /agreements answers. */
-const published = {
-  account: {
-    termsVersion: 'terms-test',
-    termsUrl: 'https://legal.example.test/terms/',
-    privacyVersion: 'privacy-test',
-    privacyUrl: 'https://legal.example.test/privacy/',
-  },
-  workspace: {
-    termsVersion: 'terms-test',
-    termsUrl: 'https://legal.example.test/terms/',
-    dpaVersion: 'dpa-test',
-    dpaUrl: 'https://legal.example.test/dpa/',
-  },
-};
-const accountAgreements = { termsVersion: 'terms-test', privacyVersion: 'privacy-test' };
-const agreeToTerms = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.click(screen.getByRole('checkbox', { name: /Terms of Service/ }));
-  await user.click(screen.getByRole('checkbox', { name: /Privacy Policy/ }));
-};
-
 const profile = {
   id: session.user.id,
   email: session.user.email,
@@ -188,8 +167,6 @@ describe('marketing foundation', () => {
             expiresAt: session.expiresAt,
             passwordMode: 'new',
           });
-        case `${apiOrigin}/api/v1/agreements`:
-          return Response.json(published);
         case `${apiOrigin}/api/v1/invitations/${reference}/join`:
         case `${apiOrigin}/api/v1/organizations/${organization.id}`:
           return Response.json({ ...organization, ...asMember });
@@ -209,15 +186,12 @@ describe('marketing foundation', () => {
     const accept = await screen.findByRole('button', { name: 'Accept invitation' });
     expect(screen.getByRole('button', { name: 'Reject invitation' })).toBeVisible();
     expect(screen.queryByLabelText('New password')).not.toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(1);
     await user.click(accept);
     await user.type(screen.getByLabelText('New password'), password);
     await user.type(screen.getByLabelText('Confirm password'), password);
-    expect(screen.getByRole('link', { name: /Terms of Service/ })).toHaveAttribute(
-      'href',
-      published.account.termsUrl,
-    );
-    await agreeToTerms(user);
+    // Legal agreements are completed at business onboarding: nothing to tick here.
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Join workspace' }));
     expect(await screen.findByRole('heading', { name: organization.name })).toBeVisible();
     const join = fetch.mock.calls.find(
@@ -227,7 +201,6 @@ describe('marketing foundation', () => {
       token,
       mode: 'new',
       password,
-      agreements: accountAgreements,
     });
   });
 
@@ -327,10 +300,8 @@ describe('marketing foundation', () => {
     const token = 'a'.repeat(43);
     const reference = '4bf488c9-806e-493f-adee-b8eec3f32cd0';
     const confirmPath = `${apiOrigin}/api/v1/auth/password/registration/confirm`;
-    const fetch = vi.fn<typeof globalThis.fetch>(async (path) =>
-      path === `${apiOrigin}/api/v1/agreements`
-        ? Response.json(published)
-        : Response.json({ ok: true, inviteId: reference }),
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({ ok: true, inviteId: reference }),
     );
     const confirmed = () => fetch.mock.calls.filter(([path]) => path === confirmPath);
     const user = open(`/sign-up/complete#token=${token}`, fetch);
@@ -360,22 +331,8 @@ describe('marketing foundation', () => {
     await user.type(password, '{Backspace}');
     expect(confirmation).not.toHaveAttribute('aria-invalid');
 
-    // Both boxes are required: the first unticked one takes focus and says why.
-    const terms = screen.getByRole('checkbox', { name: /Terms of Service/ });
-    const privacy = screen.getByRole('checkbox', { name: /Privacy Policy/ });
-    expect(terms).not.toBeChecked();
-    await user.click(screen.getByRole('button', { name: 'Create account' }));
-    expect(confirmed()).toHaveLength(0);
-    expect(terms).toHaveFocus();
-    expect(terms).toHaveAccessibleDescription(
-      'Agree to the Terms of Service to create your account.',
-    );
-    expect(privacy).toHaveAccessibleDescription('Confirm you’ve read the Privacy Policy.');
-    await user.click(terms);
-    expect(terms).not.toHaveAttribute('aria-invalid');
-    await user.click(screen.getByRole('button', { name: 'Create account' }));
-    expect(privacy).toHaveFocus();
-    await user.click(privacy);
+    // Legal agreements are completed at business onboarding: nothing to tick here.
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Create account' }));
     expect(await screen.findByText('Your account is ready. Sign in to continue.')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute(
@@ -388,27 +345,9 @@ describe('marketing foundation', () => {
         body: JSON.stringify({
           token,
           password: 'synthetic strong password',
-          agreements: accountAgreements,
         }),
       }),
     );
-  });
-
-  it('offers no sign-up form until Nithly publishes its Terms and Privacy Policy', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async (path) => {
-      if (path === `${apiOrigin}/api/v1/agreements`) {
-        return Response.json({ account: null, workspace: null });
-      }
-      throw new Error(`Unexpected request ${String(path)}`);
-    });
-    open(`/sign-up/complete#token=${'a'.repeat(43)}`, fetch);
-    expect(
-      await screen.findByText(
-        'Sign-up opens once Nithly publishes its Terms of Service and Privacy Policy.',
-      ),
-    ).toBeVisible();
-    expect(screen.queryByLabelText('New password')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Create account' })).not.toBeInTheDocument();
   });
 
   it('requests a reset link and replaces the form with email instructions', async () => {
@@ -489,8 +428,6 @@ describe('marketing foundation', () => {
           return Response.json(seats);
         case `${apiOrigin}/api/v1/session/logout`:
           return Response.json({ ok: true });
-        case `${apiOrigin}/api/v1/agreements`:
-          return Response.json(published);
         default:
           throw new Error(`Unexpected request ${String(path)}`);
       }
@@ -506,20 +443,7 @@ describe('marketing foundation', () => {
       organization.name,
     );
     const register = within(dialog).getByRole('button', { name: 'Create workspace' });
-    const acceptance = await within(dialog).findByRole('checkbox', {
-      name: /data processing agreement/,
-    });
-    expect(within(dialog).getByRole('link', { name: /data processing agreement/ })).toHaveAttribute(
-      'href',
-      published.workspace.dpaUrl,
-    );
-    // Not accepted: nothing is sent, and the box says why.
-    await user.click(register);
-    expect(
-      await within(dialog).findByText('Accept the agreements to create the workspace.'),
-    ).toBeVisible();
-    expect(submissions).toHaveLength(0);
-    await user.click(acceptance);
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
     await user.click(register);
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       'Try again after the server reconnects.',
@@ -538,7 +462,6 @@ describe('marketing foundation', () => {
     expect(submissions[0]).toEqual({
       name: organization.name,
       operationId: expect.any(String),
-      agreements: { termsVersion: 'terms-test', dpaVersion: 'dpa-test' },
     });
     expect(submissions[1]).toEqual(submissions[0]);
 
@@ -1010,30 +933,15 @@ describe('workspace home', () => {
           throw new Error(`Unexpected request ${String(path)}`);
       }
     });
-  const accepted = {
-    termsVersion: 'terms-2026-06',
-    dpaVersion: 'dpa-2026-06',
-    decision: 'accepted',
-    at: '2026-06-01T09:00:00.000Z',
-    by: null,
-  };
-  const privacy = (updatePending: boolean) => ({
+  const privacy = () => ({
     revision: 4,
     details: { privacyPolicyUrl: 'https://riverbend.example.test/privacy' },
     retention: { acceptedDays: 365, spamDays: 30, testDays: 30 },
     defaults: { acceptedDays: 365, spamDays: 30, testDays: 30 },
     hold: null,
-    agreements: {
-      current: {
-        termsVersion: 'terms-2026-12',
-        termsUrl: 'https://synthetic.example.test/terms',
-        dpaVersion: 'dpa-2026-12',
-        dpaUrl: 'https://synthetic.example.test/dpa',
-        summary: null,
-      },
-      accepted,
-      latest: accepted,
-      updatePending,
+    analytics: {
+      retention: { pageViewDays: 90, sessionDays: 396 },
+      defaults: { pageViewDays: 90, sessionDays: 396 },
     },
     readiness: { ready: true, blockers: [] },
     updatedAt: null,
@@ -1041,7 +949,7 @@ describe('workspace home', () => {
   });
 
   it('offers verification only for a profile without a verification date', async () => {
-    const fallback = homeApi(privacy(false));
+    const fallback = homeApi(privacy());
     const fetch = vi.fn<typeof globalThis.fetch>(async (path, init) => {
       if (path === `${apiOrigin}/api/v1/account/profile`) {
         return Response.json({ ...profile, emailVerifiedAt: null });
@@ -1064,34 +972,9 @@ describe('workspace home', () => {
     expect(screen.queryByRole('button', { name: 'Verify email' })).not.toBeInTheDocument();
   });
 
-  it('lets a blocked owner request a link from the agreement dialog', async () => {
-    const fallback = homeApi(privacy(false));
-    const fetch = vi.fn<typeof globalThis.fetch>(async (path, init) => {
-      if (path === `${apiOrigin}/api/v1/organizations/${organization.id}/privacy/agreements`) {
-        return failure(
-          422,
-          'email_unverified',
-          'Verify your email address before accepting the agreements.',
-        );
-      }
-      if (path === `${apiOrigin}/api/v1/account/email-verification`) {
-        return Response.json({ ok: true }, { status: 202 });
-      }
-      return fallback(path, init);
-    });
-    const user = open(`/organizations/${organization.id}/settings/privacy`, fetch);
-    await user.click(await screen.findByRole('button', { name: 'Review' }));
-    const dialog = within(screen.getByRole('dialog'));
-    await user.click(dialog.getByRole('checkbox'));
-    await user.click(dialog.getByRole('button', { name: 'Accept' }));
-    await user.click(await dialog.findByRole('button', { name: 'Verify email' }));
-    expect(await dialog.findByText(/Check your inbox/)).toBeVisible();
-    expect(dialog.getByRole('checkbox')).toBeChecked();
-  });
-
   it('submits a link proof in the request body and returns to the verified profile', async () => {
     const token = 'a'.repeat(43);
-    const fallback = homeApi(privacy(false));
+    const fallback = homeApi(privacy());
     const fetch = vi.fn<typeof globalThis.fetch>(async (path, init) => {
       if (path === `${apiOrigin}/api/v1/account/email-verification/confirm`) {
         return Response.json({ ok: true });
@@ -1108,23 +991,9 @@ describe('workspace home', () => {
     expect(fetch.mock.calls.some(([url]) => String(url).includes(token))).toBe(false);
   });
 
-  it('tells owners when Nithly publishes new agreements, without stopping anything', async () => {
-    open(`/organizations/${organization.id}`, homeApi(privacy(true)));
-    expect(
-      await screen.findByRole('heading', { name: 'Nithly has updated its agreements' }),
-    ).toBeVisible();
-    expect(screen.getByText(/Real responses continue as before/)).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Review the agreements' })).toHaveAttribute(
-      'href',
-      `/organizations/${organization.id}/settings/privacy`,
-    );
-  });
-
-  it('says nothing once the owners have decided', async () => {
-    open(`/organizations/${organization.id}`, homeApi(privacy(false)));
+  it('asks nothing about legal agreements: they are completed at business onboarding', async () => {
+    open(`/organizations/${organization.id}`, homeApi(privacy()));
     expect(await screen.findByRole('heading', { name: organization.name })).toBeVisible();
-    expect(
-      screen.queryByRole('heading', { name: 'Nithly has updated its agreements' }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/agreement/i)).not.toBeInTheDocument();
   });
 });

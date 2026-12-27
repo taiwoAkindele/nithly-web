@@ -20,7 +20,7 @@ Nithly is a web-first marketing and customer acquisition platform for businesses
 1. Real working journeys before breadth: no placeholder screens or mock success.
 2. Forms work on their own: a valid response is accepted without the analytics script or tracking consent.
 3. The server decides: permissions, validation, counts and conversions are authoritative on the server, never claimed by a browser.
-4. Privacy by default: collect only what is needed, keep it only as long as set, keep personal data out of logs, addresses and emails, and never collect real data before the business has completed its privacy setup and accepted Nithly's agreements.
+4. Privacy by default: collect only what is needed, keep it only as long as set, keep personal data out of logs, addresses and emails, and never collect real data before the business has completed its privacy setup. Legal agreements (service agreement, DPA, SLA) are completed at business onboarding, outside Nithly.
 5. Accessible and light: WCAG 2.2 AA for core flows, usable on phones and slow connections.
 
 ## 2. People and roles
@@ -48,9 +48,9 @@ An authorised business user verifies a website, publishes a form, receives a val
 | View, search and export responses; handle personal data requests | Built |
 | Server-confirmed conversion **recorded** for each accepted production response | Built |
 | Conversion **reporting**: counts by period, website, form and entry point | Built |
-| Conversion **sources**: referrers, UTM, first and latest touch | Planned (needs analytics) |
+| Conversion **sources**: channel, campaign, landing page; first touch and converting visit | Built (real tracking waits on decisions A1–A4) |
 | Team email about each new response | Built (sending switched on per deployment) |
-| Real data collection | Self-service once the business completes its setup and accepts Nithly's agreements; possible only after Nithly publishes the agreements, which waits on the legal decisions |
+| Real data collection | Self-service once the business confirms its retention; its onboarding contracts are completed outside Nithly before go-live |
 
 ## 4. Scope
 
@@ -61,10 +61,10 @@ An authorised business user verifies a website, publishes a form, receives a val
 | Forms | Built | Builder, draft and immutable versions, preview and test responses, hosted page, iframe embed, lifecycle |
 | Intake | Built | Server validation, replay protection, spam signals, rate limits, consent evidence, conversions |
 | Responses and personal data | Built | List, search, detail, spam review, CSV export, correct, restrict, withdraw consent, delete, a person's copy |
-| Privacy and collection activation | Built | Workspace privacy details and retention, Nithly's agreements, self-service activation, support reviews and suspensions, automatic retention |
+| Privacy and collection activation | Built | Workspace privacy policy link, response and analytics retention, self-service activation, support reviews and suspensions, automatic retention |
 | Team notifications | Built | One email per recipient per response, without answers |
-| Analytics | Planned | Consent-aware tracking script, page views, sessions, sources, UTM attribution |
-| Conversion reporting | Built (counts) | Counts of server-confirmed conversions by period, website, form and entry point, in the workspace's reporting time zone. Acquisition sources and first/latest touch: Planned |
+| Analytics | Built (on by default; configurable) | Consent-gated tracking script, visits, page views, sources, UTM tags, devices; usage limits; Analytics panel per website |
+| Conversion reporting | Built | Counts of server-confirmed conversions by period, website, form and entry point, and where they came from (first touch or converting visit) for hosted, embedded and API forms |
 | Contacts | Planned | Leads built from responses, deduplicated by email, with tags, activity and consent |
 | Campaigns | Planned | Campaign records and UTM link builder |
 | Automation | Planned | Acknowledgements to respondents where permitted, contact tagging |
@@ -106,12 +106,12 @@ An authorised business user verifies a website, publishes a form, receives a val
 
 ### 5.6 Privacy and collection activation
 - Each workspace may set a privacy policy link (or one per form), and sets retention for accepted, spam and test responses (product defaults 365 / 30 / 30 days). Nithly asks for no business name or privacy email (owner decision, 2026-12-23).
-- A workspace activates real responses by itself, with no contact with Nithly, once its retention is confirmed and an owner with a verified email has accepted Nithly's Terms of Service and data processing agreement. The form must be live and the website verified. Otherwise the form shows as closed and the dashboard says what's left.
+- A workspace activates real responses by itself, with no contact with Nithly, once its retention is confirmed. The form must be live and the website verified. Otherwise the form shows as closed and the dashboard says what's left. Legal agreements are completed at business onboarding, outside Nithly, so the product neither asks for nor records them (owner decision, 2026-12-26); acceptances recorded before then are kept as history.
 - Activation confirms Nithly's platform requirements only. It isn't legal certification or approval of the business's compliance; the business stays responsible for the accuracy of its information and its legal obligations.
-- New versions of the agreements never stop collection. Owners are told (on Home and the Privacy page, with links and a summary of changes) and accept or reject them; every decision is recorded with the versions, time and person; rejections are followed up by support. New workspaces accept the current versions first. No deadlines, grace periods or automatic suspensions.
+- Owners set analytics retention (page views 1–396 days, default 90; visits 30–760, default 396) and, per website, whether visits are counted and whether campaign links are recorded without analytics consent.
 - Manual review is the exception: support can put a workspace under review, approve or reject the review, suspend or restore it, always with a reason (reported abuse or phishing, suspicious activity, policy violations, prohibited data, support's own flag). A hold always wins over the requirements, and support approval never satisfies a missing requirement. The workspace sees its status and next steps, never the reasons or notes. There is no automatic risk detection yet.
 - Expired responses are deleted hourly; restricted ones are held.
-- **Acceptance:** eligibility tests (activation, each blocker, hold precedence, holds placed mid-submission, the hosted page, embed and JSON intake), agreement tests (acceptance, rejection, new versions, history), support decision and migration tests, retention tests; browser checks of the Privacy page.
+- **Acceptance:** eligibility tests (activation, each blocker, hold precedence, holds placed mid-submission, the hosted page, embed and JSON intake), support decision and migration tests, retention and analytics retention tests, website switch tests; browser checks of the Privacy page.
 
 ### 5.7 Team notifications
 - Recipients are chosen per form among people who can read responses (the form's creator by default). Each gets one email naming the form and website with a link; never the answers. Permission is checked again before sending. Delivery outcomes are shown per form.
@@ -127,7 +127,7 @@ An authorised business user verifies a website, publishes a form, receives a val
 
 | Area | Key requirements (from the pivot proposal) |
 | --- | --- |
-| Analytics | Framework-independent, asynchronous script (initial budget 10 kB gzip); nothing collected before tracking consent, collection stopped and cleared on withdrawal; page views, sessions, landing page, referrer host, UTM fields, coarse device; no query strings, form values or raw page content; production ingest only for verified websites |
+| Analytics | Built: see [product-analytics.md](product-analytics.md) and `nithly-server/docs/api/analytics.md`. Deferred: custom events, a Nithly consent banner, country and browser, multi-touch models, rollups |
 | Conversion reporting | Counts from accepted server-side responses only; first and latest touch with explicit "unknown"; spam and test excluded; reporting time zone per workspace |
 | Contacts | Deduplicate only by normalised email within the workspace and environment; never by browser or device; keep provenance; never overwrite verified values or consent silently; join personal data requests and deletion |
 | Campaigns | Campaign records, validated UTM links, first/latest-touch reports |
@@ -159,7 +159,8 @@ Real data collection stays off until all of these are done; product development 
 1. The blocking legal and organisational decisions (`nithly-server/docs/legal-responsibilities.md`, decision pack at the workspace root).
 2. The manual browser checklist, and fixes for what it finds.
 3. A production deployment with the approved database, secrets, HTTPS host names, proxy settings and email.
-4. Nithly publishes its Terms and processing agreement (configuration), after which workspaces activate themselves.
+4. Each business has completed its onboarding contracts (service agreement, DPA, SLA) outside Nithly.
+5. **Analytics legal decisions A1–A4** (`Nithly-analytics-decision-pack.md`): tracking consent rules, analytics in the processing agreement, the notice businesses give visitors, and arrival context without consent. Analytics and arrival context are **on by default** (owner decision, 2026-12-26), so these are decided before go-live; each can be switched off (`ANALYTICS`, `ANALYTICS_ARRIVAL_CONTEXT`) if the decisions require it.
 
 ## 10. Decisions needed
 
