@@ -64,11 +64,13 @@ describe('the website’s Analytics panel', () => {
     render(<AnalyticsSection analytics={analytics()} />);
     const section = screen.getByRole('region', { name: 'Analytics' });
     expect(within(section).getByText('Not seen yet')).toBeVisible();
-    expect(within(section).getByLabelText('Tracking code')).toHaveTextContent(
-      `nithly('init','${production}');`,
+    // One tag, with no inline code, so a strict Content Security Policy allows it.
+    expect(trackingSnippet(production, scriptUrl)).toBe(
+      `<script async src="${scriptUrl}" data-tracking-id="${production}"></script>`,
     );
-    expect(trackingSnippet(production, scriptUrl)).toContain(`<script async src="${scriptUrl}">`);
-    expect(trackingSnippet(production, scriptUrl)).not.toContain('consent');
+    expect(within(section).getByLabelText('Tracking code')).toHaveTextContent(
+      trackingSnippet(production, scriptUrl),
+    );
     // Production, and test events from this machine.
     expect(within(section).getAllByText('No events received recently.')).toHaveLength(2);
     expect(within(section).getByText('Connect your consent tool')).toBeVisible();

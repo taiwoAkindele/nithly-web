@@ -25,15 +25,16 @@ const dateTime = new Intl.DateTimeFormat(undefined, {
   minute: '2-digit',
 });
 
-/** The code a business pastes into every page, before its consent tool runs. */
+/**
+ * The code a business pastes into every page: one tag carrying the tracking ID, with no inline
+ * code, so it works under a strict Content Security Policy and in tag managers.
+ */
 export const trackingSnippet = (trackingId: string, scriptUrl: string) =>
-  [
-    '<script>',
-    'window.nithly=window.nithly||function(){(nithly.q=nithly.q||[]).push(arguments)};',
-    `nithly('init','${trackingId}');`,
-    '</script>',
-    `<script async src="${scriptUrl}"></script>`,
-  ].join('\n');
+  `<script async src="${scriptUrl}" data-tracking-id="${trackingId}"></script>`;
+
+/** For consent calls that can run before the tracking code has loaded. */
+const queueLine =
+  'window.nithly = window.nithly || function () { (nithly.q = nithly.q || []).push(arguments); };';
 
 const Code = ({ children }: { children: string }) => (
   <pre className="mt-2 max-w-full overflow-x-auto rounded-md border border-divider bg-raised px-3 py-2 font-mono text-xs whitespace-pre">
@@ -301,8 +302,8 @@ export const AnalyticsSection = ({
               value={trackingSnippet(production.trackingId, analytics.scriptUrl)}
             />
             <p className="text-sm text-muted-foreground">
-              Paste it into every page, before your consent tool. Nothing is collected until your
-              consent tool tells it the visitor agreed.
+              Paste it into the head of every page. Nothing is collected until your consent tool
+              tells it the visitor agreed.
             </p>
             <Usage usage={production.usage} />
             <Recent environment={production} />
@@ -317,14 +318,32 @@ export const AnalyticsSection = ({
                 }
               </Code>
               <p>
-                Withdrawing stops collection and deletes that browser’s visits. Browsers that send
-                Global Privacy Control are never tracked.
+                If your consent tool can run before the tracking code has loaded, add this line
+                first, in your own script:
+              </p>
+              <Code>{queueLine}</Code>
+              <p>
+                Withdrawing stops collection and clears the visitor’s references from their browser.
+                It doesn’t delete their past visits, which expire after the retention period. To let
+                visitors delete them, call <code>nithly(&apos;forget&apos;)</code> from a “Delete my
+                analytics data” choice; it works even after they withdrew. Browsers that send Global
+                Privacy Control are never tracked.
               </p>
               <p className="font-medium">WordPress, Shopify, Wix and other site builders</p>
               <p>
                 Paste the tracking code in your theme’s header or your builder’s custom code
                 setting. In your consent plugin or app, add the two calls above to its “analytics
                 accepted” and “analytics refused” callbacks.
+              </p>
+              <p className="font-medium">Google Tag Manager</p>
+              <p>
+                Add a Custom HTML tag with the tracking code, fired on All Pages. Send the two calls
+                above from your consent tool’s tag or trigger.
+              </p>
+              <p className="font-medium">Sites with a Content Security Policy</p>
+              <p>
+                Add <code>{new URL(analytics.scriptUrl).origin}</code> to <code>script-src</code>{' '}
+                and <code>connect-src</code>. Nothing else is needed.
               </p>
               <p className="font-medium">React, Next.js and other single-page sites</p>
               <p>
@@ -339,15 +358,20 @@ export const AnalyticsSection = ({
                 automatically, once the visitor accepted analytics.
               </p>
               <p>
-                For your own forms sent through the API, read the visit reference on the page and
-                send it with the response from your server. Never put your API key in the page.
+                For your own forms sent through the API, read the visit reference on the page when
+                the form is sent, and send it with the response from your server. Never wait for it,
+                and never put your API key in the page.
               </p>
               <Code>
                 {
-                  '// On your page, when the form is sent:\nnithly(\'session\', (reference) => {\n  form.elements.nithly_session.value = reference ?? \'\';\n});\n\n// On your server, with the response:\n{ "answers": { ... }, "attribution": { "session": "<the reference>" } }'
+                  '// On your page, when the form is sent:\nconst session = typeof window.nithly === \'function\' ? window.nithly(\'session\') : null;\n\n// On your server, with the response (only when there is one):\n{ "answers": { ... }, "attribution": { "session": "<the reference>" } }'
                 }
               </Code>
-              <p>Attribution is optional: a missing or wrong reference never stops a response.</p>
+              <p>
+                Attribution is optional: a missing or wrong reference never stops a response. Use
+                the tracking code from the same environment as your API key: test keys go with the
+                test tracking code.
+              </p>
               {analytics.arrivalContext && (
                 <p>
                   Campaign links (UTM tags) and the referring site are also recorded with each
@@ -378,8 +402,8 @@ export const AnalyticsSection = ({
             {development && (
               <Guide title="Test from your own computer">
                 <p>
-                  Use this code on <code>localhost</code> or your verified domains while you build.
-                  Test visits never appear in reports.
+                  Use this code on <code>localhost</code>, a staging site or your verified domains
+                  while you build. Test visits never appear in reports.
                 </p>
                 <CopyField
                   label="Test tracking code"

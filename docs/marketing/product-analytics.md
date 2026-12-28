@@ -5,7 +5,7 @@ How a business sees its website's visits and where its conversions came from. An
 ## Setting it up (website page → Analytics)
 
 - **Tracking code:** a two-line snippet for every page. There's a separate test code for `localhost`, whose visits never reach reports.
-- **Consent:** the business's own consent tool calls `nithly('consent', 'granted')` or `'denied'`. Nothing is sent or stored before `granted`. Withdrawal stops collection and deletes that browser's visits. Global Privacy Control counts as a refusal. There's no Nithly banner.
+- **Consent:** the business's own consent tool calls `nithly('consent', 'granted')` or `'denied'`. Nothing is sent or stored before `granted`. Withdrawal stops collection and clears the browser's tracking references; deleting past visits is the separate `nithly('forget')`, which also works after withdrawal. Global Privacy Control counts as a refusal. There's no Nithly banner.
 - **Switches** (owners): "Count visits on this website" and "Record campaign links without analytics consent", both on by default. Nithly's deployment settings can switch either off for everyone; a website can't turn on what the deployment has switched off.
 - **Consent call:** `nithly('consent', 'granted' | 'denied')`, or `nithly('consent', { analytics: true | false })` for consent tools with categories.
 - **Status:** "Receiving events" once a production event arrived in the last 7 days, otherwise "Not seen yet".

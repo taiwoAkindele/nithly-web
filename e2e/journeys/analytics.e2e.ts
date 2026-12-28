@@ -3,19 +3,28 @@ import { expect, test, type Page, type Request } from '@playwright/test';
 import { createdApiKey, formDetail, websiteAnalytics } from '../../src/api/contracts/contracts';
 import { apiOrigin, formsOrigin, ownerState, readSeed } from '../stack';
 
-test.use({ storageState: ownerState, trace: 'off', screenshot: 'off' });
+/**
+ * Headless Chromium says so in its user agent, and the server refuses such requests as automated.
+ * The visitor pages present an ordinary, synthetic one; the test also checks that an unmodified
+ * automated browser is still refused by both the script and the server.
+ */
+const visitorAgent =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.0.0 Safari/537.36';
+
+test.use({ storageState: ownerState, trace: 'off', screenshot: 'off', userAgent: visitorAgent });
 
 /**
  * A synthetic business page on the seed's verified domain, served by the test itself: the
- * tracking code, then two buttons standing in for the business's own consent tool.
+ * dashboard's one-tag snippet, then buttons standing in for the business's own consent tool and
+ * its "delete my analytics data" choice.
  */
 const publisherPage = (trackingId: string) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Synthetic shop</title>
-<script>window.nithly=window.nithly||function(){(nithly.q=nithly.q||[]).push(arguments)};nithly('init','${trackingId}');</script>
-<script async src="${formsOrigin}/assets/analytics/v1.js"></script>
+<script async src="${formsOrigin}/assets/analytics/v1.js" data-tracking-id="${trackingId}"></script>
 </head><body><h1>Synthetic shop</h1>
 <button id="accept" onclick="nithly('consent','granted')">Accept analytics</button>
 <button id="refuse" onclick="nithly('consent','denied')">Refuse analytics</button>
+<button id="forget" onclick="nithly('forget')">Delete my analytics data</button>
 </body></html>`;
 
 const analyticsRequests = (page: Page) => {
@@ -26,6 +35,8 @@ const analyticsRequests = (page: Page) => {
   return sent;
 };
 const storedVisitor = (page: Page) => page.evaluate(() => window.localStorage.getItem('nithly:v1'));
+const storedDeletionKeys = (page: Page) =>
+  page.evaluate(() => window.localStorage.getItem('nithly:v1:d'));
 
 test('the tracking script waits for consent, honours withdrawal, and attributes a conversion', async ({
   page,
@@ -33,7 +44,7 @@ test('the tracking script waits for consent, honours withdrawal, and attributes 
   baseURL,
   request,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
   if (!baseURL) throw new Error('The test dashboard origin is required.');
   const seed = readSeed();
   const site = `http://${seed.hostname}`;
@@ -44,10 +55,23 @@ test('the tracking script waits for consent, honours withdrawal, and attributes 
   );
   const production = panel.environments.find(({ environment }) => environment === 'production');
   if (!production || !panel.scriptUrl) throw new Error('Analytics must be on in the e2e stack.');
-  const serve = async (target: Page) =>
-    target.route(`${site}/**`, (route) =>
+  const readProduction = async () => {
+    const read = websiteAnalytics.parse(
+      await (await page.request.get(`${websiteApi}/analytics`, { headers })).json(),
+    );
+    const found = read.environments.find(({ environment }) => environment === 'production');
+    if (!found) throw new Error('Expected the production environment.');
+    return found;
+  };
+  // Automated browsers are never tracked, so each page presents an ordinary one.
+  const serve = async (target: Page) => {
+    await target.addInitScript(() =>
+      Object.defineProperty(navigator, 'webdriver', { get: () => false }),
+    );
+    await target.route(`${site}/**`, (route) =>
       route.fulfill({ contentType: 'text/html', body: publisherPage(production.trackingId) }),
     );
+  };
 
   // Before consent: no request, nothing stored.
   await serve(page);
@@ -71,6 +95,49 @@ test('the tracking script waits for consent, honours withdrawal, and attributes 
   expect(privateSent).toHaveLength(0);
   expect(await storedVisitor(private_)).toBeNull();
   await private_.close();
+
+  // Bot filtering is unchanged: an unmodified automated browser is never tracked by the script,
+  // and one that hides navigator.webdriver is still refused by the server for its user agent.
+  // The test's ordinary user agent applies to every context, so these present headless
+  // Chromium's own.
+  const headlessAgent = visitorAgent.replace(
+    /Chrome\/[\d.]+/u,
+    `HeadlessChrome/${browser.version()}`,
+  );
+  for (const hidesWebdriver of [false, true]) {
+    const automated = await browser.newContext({ userAgent: headlessAgent });
+    const robot = await automated.newPage();
+    if (hidesWebdriver) {
+      await robot.addInitScript(() =>
+        Object.defineProperty(navigator, 'webdriver', { get: () => false }),
+      );
+    }
+    await robot.route(`${site}/**`, (route) =>
+      route.fulfill({ contentType: 'text/html', body: publisherPage(production.trackingId) }),
+    );
+    expect(await robot.evaluate(() => navigator.userAgent)).toContain('Headless');
+    const robotSent = analyticsRequests(robot);
+    const refusedBefore = (await readProduction()).usage.rejected.bot;
+    await robot.goto(`${site}/`);
+    await robot.waitForFunction(
+      () => typeof (window as { nithly?: unknown }).nithly === 'function',
+    );
+    await robot.click('#accept');
+    await robot.evaluate(() => window.history.pushState({}, '', '/robot'));
+    if (hidesWebdriver) {
+      await robot.waitForRequest((sending) => sending.url().endsWith('/events'), {
+        timeout: 10_000,
+      });
+      await expect
+        .poll(async () => (await readProduction()).usage.rejected.bot)
+        .toBeGreaterThan(refusedBefore);
+    } else {
+      await robot.waitForTimeout(6_000);
+      expect(robotSent).toHaveLength(0);
+    }
+    await automated.close();
+  }
+  expect((await readProduction()).recent).toHaveLength(0);
 
   // Consent: a page view, then a single-page navigation, sent in batches.
   await page.click('#accept');
@@ -143,25 +210,41 @@ test('the tracking script waits for consent, honours withdrawal, and attributes 
   const analyticsPanel = dashboard.getByRole('region', { name: 'Analytics' });
   await expect(analyticsPanel).toContainText('Receiving events');
   // The owner can switch this website's visit counting off, and back on.
+  // (Chromium puts a space before the visually hidden part of the button's name.)
   await analyticsPanel
-    .getByRole('button', { name: 'Turn off: Count visits on this website' })
+    .getByRole('button', { name: /^Turn off\s?: Count visits on this website$/u })
     .click();
   await expect(analyticsPanel).toContainText('Visits aren’t counted on this website');
   await analyticsPanel
-    .getByRole('button', { name: 'Turn on: Count visits on this website' })
+    .getByRole('button', { name: /^Turn on\s?: Count visits on this website$/u })
     .click();
   await expect(analyticsPanel).not.toContainText('Visits aren’t counted on this website');
   await dashboard.close();
 
-  // Withdrawal: storage cleared, the server asked to forget, nothing more sent.
-  const forget = page.waitForRequest((sending) => sending.url().endsWith('/forget'));
+  // Withdrawal: tracking identifiers cleared, nothing more sent, and nothing deleted. Only the
+  // restricted deletion key stays.
+  const forgets = () => sent.filter((sending) => sending.url().endsWith('/forget')).length;
   await page.click('#refuse');
-  await forget;
   expect(await storedVisitor(page)).toBeNull();
+  expect(await page.evaluate(() => window.sessionStorage.getItem('nithly:v1:s'))).toBeNull();
+  expect(await storedDeletionKeys(page)).not.toBeNull();
   const after = sent.length;
   await page.evaluate(() => window.history.pushState({}, '', '/after'));
   await page.waitForTimeout(6_000);
-  expect(sent.filter((sending) => sending.url().endsWith('/events'))).toHaveLength(
-    sent.slice(0, after).filter((sending) => sending.url().endsWith('/events')).length,
+  expect(sent).toHaveLength(after);
+  expect(forgets()).toBe(0);
+  expect((await readProduction()).recent.length).toBeGreaterThan(0);
+
+  // Deleting past visits after withdrawal: one request, the visits go, the key is used up, and the
+  // conversion and its attribution stay.
+  const forget = page.waitForRequest((sending) => sending.url().endsWith('/forget'));
+  await page.click('#forget');
+  await forget;
+  expect(await storedDeletionKeys(page)).toBeNull();
+  await expect.poll(async () => (await readProduction()).recent).toHaveLength(0);
+  const attribution = await page.request.get(
+    `${apiOrigin}/api/v1/organizations/${seed.orgId}/reports/attribution?days=7`,
+    { headers },
   );
+  expect(JSON.stringify(await attribution.json())).toContain('e2e_promo');
 });
