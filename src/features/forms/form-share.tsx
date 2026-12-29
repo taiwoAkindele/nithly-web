@@ -169,7 +169,8 @@ const ServerSubmissionGuide = ({
         Your own form is responsible for its privacy notice and spam filtering.
       </p>
       <p className="text-sm text-muted-foreground">
-        You can use a Test key before verifying the domain. Live keys require a verified domain.
+        Verify the website’s domain before sending responses. Use the key from the same Nithly
+        deployment as this endpoint. For a draft, send a test response from Preview.
       </p>
       {keysPath && (
         <Link to={keysPath} className="text-sm font-medium underline">

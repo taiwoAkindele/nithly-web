@@ -35,9 +35,8 @@ test('an owner creates a key, receives an API response, and revokes the key', as
   await page.getByRole('button', { name: 'Create API key' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name').fill(name);
-  await dialog.getByRole('radio', { name: 'Live' }).check();
   await dialog.getByRole('button', { name: 'Create API key' }).click();
-  const code = dialog.locator('code').filter({ hasText: /^nk_live_/ });
+  const code = dialog.locator('code').filter({ hasText: /^nk_[A-Za-z0-9_-]{43}$/ });
   await code.waitFor({ state: 'visible' });
   const secret = await code.textContent();
   if (!secret) throw new Error('Expected the newly created API key.');

@@ -189,7 +189,7 @@ describe('websites directory', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
 
     const dialog = await screen.findByRole('alertdialog', { name: 'Archive Lagos Shop?' });
-    expect(dialog).toHaveTextContent('permanently revokes all Live and Test API keys');
+    expect(dialog).toHaveTextContent('permanently revokes all API keys');
     expect(sent(fetch, archivePath)).toHaveLength(0);
     await user.click(within(dialog).getByRole('button', { name: 'Go back' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
@@ -296,7 +296,7 @@ describe('website API keys', () => {
     id: domainId,
     name: 'CRM integration',
     environment: 'production',
-    prefix: 'nk_live_Abcx',
+    prefix: 'nk_Abcx12345',
     createdAt: '2026-12-01T09:00:00.000Z',
     lastUsedAt: null,
     revokedAt: null,
@@ -328,10 +328,10 @@ describe('website API keys', () => {
     await user.click(screen.getByRole('button', { name: 'Create API key' }));
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByLabelText('Name'), key.name);
-    await user.click(within(dialog).getByRole('radio', { name: 'Live' }));
+    expect(within(dialog).queryByRole('radio')).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Create API key' }));
     expect(await within(dialog).findByText(secret)).toBeVisible();
-    expect(sent(fetch, path)).toEqual([{ name: key.name, environment: 'production' }]);
+    expect(sent(fetch, path)).toEqual([{ name: key.name }]);
     await user.click(within(dialog).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(screen.queryByText(secret)).not.toBeInTheDocument());
     await user.click(await screen.findByRole('button', { name: `Revoke ${key.name}` }));

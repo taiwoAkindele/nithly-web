@@ -369,8 +369,8 @@ export const AnalyticsSection = ({
               </Code>
               <p>
                 Attribution is optional: a missing or wrong reference never stops a response. Use
-                the tracking code from the same environment as your API key: test keys go with the
-                test tracking code.
+                the production tracking code from the same website and deployment as your API key.
+                Older Test keys use the test tracking code.
               </p>
               {analytics.arrivalContext && (
                 <p>

@@ -66,7 +66,7 @@ export const DomainPreview = ({ value }: { value: string }) => {
 };
 
 export const archiveDescription =
-  'Archiving pauses changes and stops production responses. It permanently revokes all Live and Test API keys. If you restore the website, create new keys for your integrations. The domain stays with this workspace unless you release it.';
+  'Archiving pauses changes and stops production responses. It permanently revokes all API keys. If you restore the website, create new keys for your integrations. The domain stays with this workspace unless you release it.';
 
 /**
  * Shows a form's notice once as a toast and runs onDone. Errors are toasts too, unless the form

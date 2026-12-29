@@ -67,10 +67,7 @@ const CreateKey = ({ orgId, websiteId }: Scope) => {
     event.preventDefault();
     if (operation.current) return;
     const fields = new FormData(event.currentTarget);
-    const input = createApiKey.safeParse({
-      name: fields.get('name'),
-      environment: fields.get('environment'),
-    });
+    const input = createApiKey.safeParse({ name: fields.get('name') });
     if (!input.success) {
       setNameError('Enter a name between 1 and 60 characters.');
       return;
@@ -109,7 +106,7 @@ const CreateKey = ({ orgId, websiteId }: Scope) => {
           <DialogDescription>
             {secret
               ? 'Copy this key now. You won’t see it again.'
-              : 'Choose which environment this key can send responses to.'}
+              : 'Use this key on your server for any published form on this website. Accepted responses count as conversions and can trigger team emails.'}
           </DialogDescription>
         </DialogHeader>
         {secret ? (
@@ -134,15 +131,6 @@ const CreateKey = ({ orgId, websiteId }: Scope) => {
                 <Input {...control} name="name" required maxLength={60} disabled={pending} />
               )}
             </Field>
-            <fieldset disabled={pending} className="space-y-2">
-              <legend className="mb-2 text-sm font-medium">Environment</legend>
-              <label className="flex items-center gap-2">
-                <input type="radio" name="environment" value="development" defaultChecked /> Test
-              </label>
-              <label className="flex items-center gap-2">
-                <input type="radio" name="environment" value="production" /> Live
-              </label>
-            </fieldset>
             <DialogFooter>
               <DialogClose asChild>
                 <Button variant="secondary" disabled={pending}>
@@ -173,7 +161,7 @@ const KeysTable = ({ keys, onRevoke }: { keys: KeyView[]; onRevoke?: (key: KeyVi
       <TableRow>
         <TableHead>Name</TableHead>
         <TableHead>Key</TableHead>
-        <TableHead>Environment</TableHead>
+        <TableHead>Submissions</TableHead>
         <TableHead>Created</TableHead>
         <TableHead>Last used</TableHead>
         <TableHead>{onRevoke ? <span className="sr-only">Actions</span> : 'Revoked'}</TableHead>
@@ -186,7 +174,7 @@ const KeysTable = ({ keys, onRevoke }: { keys: KeyView[]; onRevoke?: (key: KeyVi
           <TableCell>
             <code>{key.prefix}…</code>
           </TableCell>
-          <TableCell>{key.environment === 'production' ? 'Live' : 'Test'}</TableCell>
+          <TableCell>{key.environment === 'development' ? 'Legacy test' : 'Full flow'}</TableCell>
           <TableCell>
             {formatDate(key.createdAt)}
             <div className="text-muted-foreground">
