@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { collectionReasons, needsPrivacySetup } from './collection';
-import type { FormDetail } from '@/api/contracts/contracts';
+import { submissionKeys, type FormDetail } from '@/api/contracts/contracts';
 import { CopyField } from '@/components/copy-field';
 
 const attribute = (value: string) =>
@@ -151,6 +151,7 @@ const ServerSubmissionGuide = ({
   guide: NonNullable<FormDetail['apiGuide']>;
   keysPath: string | undefined;
 }) => {
+  const fieldKeys = submissionKeys(guide.fields);
   const example = [
     `curl --request POST "${guide.endpoint}" \\\n`,
     '  --header "Authorization: Bearer $NITHLY_API_KEY" \\\n',
@@ -178,8 +179,12 @@ const ServerSubmissionGuide = ({
       <div className="space-y-4 rounded-md border border-divider bg-surface p-4 sm:p-5">
         <CopyField label="Submission endpoint" value={guide.endpoint} />
         <p className="text-sm text-muted-foreground">
-          Put the following field keys in the JSON <code>answers</code> object for published version{' '}
-          {guide.version}. For choice fields, send option IDs.
+          Use the keys below in <code>answers</code> for published version {guide.version}. For
+          choice fields, send the key beside each option. You can also use the IDs.
+        </p>
+        <p className="text-sm text-muted-foreground">
+          Publishing a renamed label changes its key. Use the ID to keep your integration working
+          across label changes. When labels produce the same key, use their IDs.
         </p>
         <div
           className="overflow-x-auto"
@@ -192,33 +197,46 @@ const ServerSubmissionGuide = ({
             <thead>
               <tr>
                 <th scope="col">Key</th>
+                <th scope="col">ID</th>
                 <th scope="col">Label</th>
                 <th scope="col">Type</th>
                 <th scope="col">Required</th>
               </tr>
             </thead>
             <tbody>
-              {guide.fields.map((field) => (
-                <tr key={field.id} className="border-t border-divider align-top">
-                  <td className="py-2 pr-3">
-                    <code>{field.id}</code>
-                  </td>
-                  <td className="py-2 pr-3">
-                    {field.label}
-                    {field.options && (
-                      <ul className="mt-1 text-muted-foreground">
-                        {field.options.map((option) => (
-                          <li key={option.id}>
-                            {option.label} <code>{option.id}</code>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </td>
-                  <td className="py-2 pr-3">{field.type.replaceAll('_', ' ')}</td>
-                  <td className="py-2">{field.required ? 'Yes' : 'No'}</td>
-                </tr>
-              ))}
+              {guide.fields.map((field) => {
+                const optionKeys = submissionKeys(field.options ?? []);
+                return (
+                  <tr key={field.id} className="border-t border-divider align-top">
+                    <td className="py-2 pr-3">
+                      <code>{fieldKeys.get(field.id) ?? field.id}</code>
+                    </td>
+                    <td className="py-2 pr-3">
+                      <code>{field.id}</code>
+                    </td>
+                    <td className="py-2 pr-3">
+                      {field.label}
+                      {field.options && (
+                        <ul className="mt-1 text-muted-foreground">
+                          {field.options.map((option) => (
+                            <li key={option.id}>
+                              {option.label} <code>{optionKeys.get(option.id) ?? option.id}</code>
+                              {optionKeys.has(option.id) && (
+                                <>
+                                  {' '}
+                                  (<code>{option.id}</code>)
+                                </>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </td>
+                    <td className="py-2 pr-3">{field.type.replaceAll('_', ' ')}</td>
+                    <td className="py-2">{field.required ? 'Yes' : 'No'}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -407,6 +407,49 @@ describe('form editor', () => {
 });
 
 describe('sharing a form', () => {
+  it('shows published label keys, option keys and ID fallbacks for duplicate labels', async () => {
+    const topicId = 'fld_aaaaaaaaaaaaaaaa';
+    const duplicateId = 'fld_bbbbbbbbbbbbbbbb';
+    const otherId = 'fld_cccccccccccccccc';
+    const published = detail({
+      status: 'live',
+      currentVersion: 1,
+      apiGuide: {
+        endpoint: 'https://forms.example.test/api/v1/public/integrations/forms/example/submissions',
+        version: 1,
+        consentWording: null,
+        fields: [
+          { id: emailFieldId, label: 'Work email?', type: 'email', required: true },
+          {
+            id: topicId,
+            label: 'Topic',
+            type: 'single_choice',
+            required: false,
+            options: [
+              { id: 'opt_aaaaaaaaaaaaaaaa', label: 'Product enquiry' },
+              { id: 'opt_bbbbbbbbbbbbbbbb', label: 'Support' },
+            ],
+          },
+          { id: duplicateId, label: 'Full name', type: 'short_text', required: false },
+          { id: otherId, label: 'FULL  NAME', type: 'short_text', required: false },
+        ],
+      },
+    });
+    open(
+      `${editorPath}?tab=share`,
+      api(owner, (path) => (path === apiForm ? Response.json(published) : undefined)),
+    );
+    const table = await screen.findByRole('table', { name: 'Published form fields' });
+    expect(within(table).getByText('work_email?')).toBeVisible();
+    expect(within(table).getByText('product_enquiry')).toBeVisible();
+    expect(within(table).getByText(emailFieldId)).toBeVisible();
+    expect(within(table).queryByText('full_name')).not.toBeInTheDocument();
+    for (const id of [duplicateId, otherId]) {
+      const row = within(table).getByRole('row', { name: new RegExp(id) });
+      expect(within(row).getAllByRole('cell')[0]).toHaveTextContent(id);
+    }
+  });
+
   it('gives the link and embed code, and says why the form takes no responses yet', async () => {
     const fetch = api(owner, (path) =>
       path === apiForm
