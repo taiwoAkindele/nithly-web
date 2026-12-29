@@ -310,7 +310,7 @@ export const ReportsPage = () => {
     <div className="min-w-0">
       <PageHeader
         title="Reports"
-        description="Conversions are responses your forms accepted on verified websites. Spam and test responses are never counted."
+        description="Conversions are responses your forms accepted on verified websites. Spam is never counted."
       />
       <div className="flex flex-wrap items-center gap-2">
         <Select

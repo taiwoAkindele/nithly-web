@@ -1,8 +1,9 @@
+import type { FormDetail } from '@/api/compatible';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { rolePermissions, type FormDetail } from '@/api/contracts/contracts';
+import { rolePermissions } from '@/api/contracts/contracts';
 import { apiOrigin } from '@/test/api-origin';
 import { marketingRoutes } from '@/app/routes';
 
@@ -56,6 +57,7 @@ const detail = (overrides: Partial<FormDetail> = {}): FormDetail => ({
       marketingConsent: null,
     },
   },
+  contactMapping: null,
   draftChanged: true,
   currentVersion: null,
   problems: [],
@@ -319,53 +321,88 @@ describe('form editor', () => {
     expect(screen.getByText('Unsaved changes')).toBeVisible();
   });
 
-  it('sends a test response from Preview and shows answer problems beside the question', async () => {
-    let attempts = 0;
-    const fetch = api(owner, (path, init) => {
-      if (path === `${apiForm}/test-submissions` && init?.method === 'POST') {
-        attempts += 1;
-        return attempts === 1
-          ? Response.json(
-              {
-                code: 'validation_failed',
-                message: 'Check the answers.',
-                requestId,
-                fields: { [emailFieldId]: 'invalid_email' },
-              },
-              { status: 422 },
-            )
-          : Response.json(
-              { submissionId: '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e', replayed: false },
-              { status: 201 },
-            );
-      }
-      if (path === apiForm) return Response.json(detail());
-      return undefined;
-    });
+  it('checks answers in Preview by the server’s rules, sending and keeping nothing', async () => {
+    const fetch = api(owner, (path) => (path === apiForm ? Response.json(detail()) : undefined));
     const { user } = open(`${editorPath}?tab=preview`, fetch);
-    expect(await screen.findByText(/Only your team can see this preview/)).toBeVisible();
+    expect(await screen.findByText(/nothing is sent\s+or saved/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(screen.getByText('Answer this question.')).toBeVisible();
     const email = screen.getByLabelText(/^Email/);
     await user.type(email, 'not-an-email');
-    await user.click(screen.getByRole('button', { name: 'Send test response' }));
-    expect(
-      await screen.findByText('Enter an email address, such as name@example.com.'),
-    ).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(screen.getByText('Enter an email address, such as name@example.com.')).toBeVisible();
 
     await user.clear(email);
-    await user.type(email, 'tester@example.com');
-    await user.click(screen.getByRole('button', { name: 'Send test response' }));
-    expect(await screen.findByText('Test response saved')).toBeVisible();
-
-    const [first, second] = sent(fetch, `${apiForm}/test-submissions`);
-    expect(second).toMatchObject({
-      draftRevision: 1,
-      answers: { [emailFieldId]: 'tester@example.com' },
-      marketingConsent: false,
-    });
-    expect(second?.attemptId).not.toBe(first?.attemptId);
+    await user.type(email, 'preview@example.test');
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Thanks, we’ll be in touch.');
+    expect(screen.getByText('Nothing was sent or saved.')).toBeVisible();
+    // Only the workspace the shell opened was written; no answer left the page.
+    const writes = fetch.mock.calls.filter(([, init]) => (init?.method ?? 'GET') !== 'GET');
+    expect(writes.every(([input]) => String(input).endsWith('/workspace-preference'))).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Fill it in again' }));
+    expect(screen.getByLabelText(/^Email/)).toHaveValue('');
   });
 
-  it('shows members the form without editing or sending tests', async () => {
+  it('saves which questions fill the contact, and shows it beside each question', async () => {
+    let current = detail();
+    const fetch = api(owner, (path, init) => {
+      if (path === `${apiForm}/draft` && init?.method === 'PUT') {
+        // The server gives new questions their real identifiers, in the mapping too.
+        const given = String(init.body).replaceAll(/new_(\w{12})/g, 'fld_$10000');
+        const body = JSON.parse(given) as Pick<FormDetail, 'draft' | 'contactMapping'>;
+        current = {
+          ...current,
+          draft: body.draft,
+          contactMapping: body.contactMapping ?? null,
+          draftRevision: 2,
+        };
+        return Response.json(current);
+      }
+      return path === apiForm ? Response.json(current) : undefined;
+    });
+    const { user } = open(editorPath, fetch);
+    expect(await screen.findByText(/Identifies the person/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Add question' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Company' }));
+    expect(screen.getByText(/Saves to Company/)).toBeVisible();
+    expect(screen.getByRole('combobox', { name: 'Save to contact' })).toHaveTextContent('Company');
+
+    // One question fills each detail: Company is no longer offered.
+    await user.click(screen.getByRole('button', { name: 'Add question' }));
+    expect(await screen.findByRole('menuitem', { name: 'Company' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await user.keyboard('{Escape}');
+
+    await user.click(screen.getByRole('combobox', { name: 'Save to contact' }));
+    await user.click(await screen.findByRole('option', { name: 'Job title' }));
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(await screen.findByText('Draft saved.')).toBeVisible();
+    const [saved] = sent(fetch, `${apiForm}/draft`, 'PUT');
+    expect(Object.values(saved?.contactMapping as Record<string, string>)).toEqual(['jobTitle']);
+  });
+
+  it('works with a server that doesn’t keep contacts yet, sending nothing about them', async () => {
+    const older: Partial<FormDetail> = detail();
+    delete older.contactMapping;
+    const fetch = api(owner, (path, init) => {
+      if (path === `${apiForm}/draft` && init?.method === 'PUT') return Response.json(older);
+      return path === apiForm ? Response.json(older) : undefined;
+    });
+    const { user } = open(editorPath, fetch);
+    await user.type(await screen.findByLabelText('Title'), '!');
+    await user.click(screen.getByRole('button', { name: 'Add question' }));
+    expect(screen.queryByRole('menuitem', { name: 'Company' })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('menuitem', { name: 'Short answer' }));
+    expect(screen.queryByRole('combobox', { name: 'Save to contact' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(await screen.findByText('Draft saved.')).toBeVisible();
+    expect(sent(fetch, `${apiForm}/draft`, 'PUT')[0]).not.toHaveProperty('contactMapping');
+  });
+
+  it('shows members the form without editing', async () => {
     const fetch = api(member, (path) =>
       path === apiForm
         ? Response.json(detail({ status: 'live', currentVersion: 1, draftChanged: false }))
@@ -378,10 +415,7 @@ describe('form editor', () => {
     expect(screen.getByLabelText('Title')).toBeDisabled();
 
     await user.click(screen.getByRole('link', { name: 'Preview' }));
-    expect(await screen.findByRole('button', { name: 'Send test response' })).toBeDisabled();
-    expect(
-      screen.getByText('Only people who can manage forms can send test responses.'),
-    ).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Submit' })).toBeEnabled();
   });
 
   it('asks before leaving with unsaved changes', async () => {
@@ -689,7 +723,7 @@ describe('form responses', () => {
       return undefined;
     });
 
-  it('lists production responses for the last 30 days, with the filters in the address', async () => {
+  it('lists responses for the last 30 days, with the filters in the address', async () => {
     const fetch = responsesApi(owner);
     open(`${editorPath}?tab=responses`, fetch);
     const table = await screen.findByRole('table', { name: 'Responses' });
@@ -705,16 +739,15 @@ describe('form responses', () => {
     expect(days).toBe(30);
   });
 
-  it('reads test responses and spam from the address, with their own empty states', async () => {
+  it('reads spam and the period from the address, and ignores a retired test filter', async () => {
     const fetch = responsesApi(owner, (path) =>
       path.startsWith(`${apiResponses}?`) ? Response.json(page([])) : undefined,
     );
-    open(`${editorPath}?tab=responses&environment=test&period=7`, fetch);
-    expect(
-      await screen.findByText('No test responses in this period. Send one from Preview.'),
-    ).toBeVisible();
+    open(`${editorPath}?tab=responses&environment=test&status=spam&period=7`, fetch);
+    expect(await screen.findByText('No spam in this period.')).toBeVisible();
     const [params] = listCalls(fetch);
-    expect(params?.get('environment')).toBe('development');
+    expect(params?.get('environment')).toBe('production');
+    expect(params?.get('status')).toBe('spam');
     const days =
       (Date.parse(params?.get('to') ?? '') - Date.parse(params?.get('from') ?? '')) / 86_400_000;
     expect(days).toBe(7);
@@ -738,9 +771,7 @@ describe('form responses', () => {
     ).toBeVisible();
     await user.type(search, 'Example.test{Enter}');
     expect(await screen.findByText('ngozi@example.test')).toBeVisible();
-    expect(sent(fetch, searchPath)).toEqual([
-      { email: 'ngozi@example.test', environment: 'production', status: 'accepted' },
-    ]);
+    expect(sent(fetch, searchPath)).toEqual([{ email: 'ngozi@example.test', status: 'accepted' }]);
     expect(router.state.location.search).not.toContain('ngozi');
     expect(fetch.mock.calls.some(([input]) => String(input).includes('ngozi'))).toBe(false);
   });
@@ -791,9 +822,7 @@ describe('form responses', () => {
     const { user } = open(`${editorPath}?tab=responses`, fetch);
     await user.click(await screen.findByRole('button', { name: 'Export CSV' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Export responses' }));
-    expect(
-      dialog.getByText(/A CSV file of 1 response: Production · Accepted · Last 30 days/),
-    ).toBeVisible();
+    expect(dialog.getByText(/A CSV file of 1 response: Accepted · Last 30 days/)).toBeVisible();
     await user.click(dialog.getByRole('button', { name: 'Download CSV' }));
     expect(await dialog.findByText('Choose a shorter period.')).toBeVisible();
     expect(click).not.toHaveBeenCalled();
@@ -1018,8 +1047,6 @@ describe('personal data requests', () => {
     await user.click(screen.getByRole('button', { name: 'Find records' }));
     expect(await screen.findByRole('heading', { name: `Records for ${person}` })).toBeVisible();
     const table = within(screen.getByRole('table'));
-    expect(table.getByText('Production')).toBeVisible();
-    expect(table.getByText('Test')).toBeVisible();
     expect(table.getByText('Restricted')).toBeVisible();
     expect(table.getByText('Not asked')).toBeVisible();
     const [first] = table.getAllByRole('link', { name: 'Contact us' });
@@ -1074,7 +1101,7 @@ describe('personal data requests', () => {
     await user.type(typed, person);
     expect(erase).toBeEnabled();
     await user.click(erase);
-    expect(await screen.findByText('2 records deleted.')).toBeVisible();
+    expect(await screen.findByText('Erased 2 responses.')).toBeVisible();
     expect(
       await screen.findByText('Nothing in this workspace matches this address.'),
     ).toBeVisible();
@@ -1133,6 +1160,7 @@ describe('privacy settings', () => {
       retention: { pageViewDays: 90, sessionDays: 396 },
       defaults: { pageViewDays: 90, sessionDays: 396 },
     },
+    contactRetentionDays: null,
     readiness: { ready: false, blockers: ['retention_unconfirmed'] },
     updatedAt: null,
     updatedBy: null,
@@ -1160,11 +1188,11 @@ describe('privacy settings', () => {
       return undefined;
     });
     const { user } = open(settingsPath, fetch);
-    const warning = (await screen.findByText('Not taking real responses yet')).closest('div');
+    const warning = (await screen.findByText('Not taking responses yet')).closest('div');
     expect(warning).toHaveTextContent('Confirm how long responses are kept.');
     // A privacy policy is optional, so it's never listed as missing.
     expect(warning).not.toHaveTextContent(/privacy policy/i);
-    expect(screen.getAllByText('(default)')).toHaveLength(3);
+    expect(screen.getAllByText('(default)')).toHaveLength(2);
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Confirm retention' }));
     expect(dialog.getByRole('spinbutton', { name: 'Accepted responses (days)' })).toHaveValue(365);
@@ -1172,7 +1200,7 @@ describe('privacy settings', () => {
     expect(await screen.findByText('Retention saved.')).toBeVisible();
     expect(sent(fetch, `${apiPrivacy}/retention`, 'PUT')).toEqual([{ ...defaults, revision: 0 }]);
     // Nothing else is needed: no agreements, no support step.
-    expect(await screen.findByText('Collecting real responses')).toBeVisible();
+    expect(await screen.findByText('Taking responses')).toBeVisible();
     expect(screen.queryByText(/agreement/i)).not.toBeInTheDocument();
   });
 
@@ -1224,6 +1252,30 @@ describe('privacy settings', () => {
     ]);
   });
 
+  it('keeps contacts until deleted unless the business chooses a period', async () => {
+    const fetch = api(owner, (path, init) => {
+      if (path === apiPrivacy) return Response.json({ ...empty, revision: 2, retention: defaults });
+      if (path === `${apiPrivacy}/contact-retention` && init?.method === 'PUT') {
+        return Response.json({ ...empty, revision: 3, contactRetentionDays: 400 });
+      }
+      return undefined;
+    });
+    const { user } = open(settingsPath, fetch);
+    const section = within(await screen.findByRole('region', { name: 'Contact retention' }));
+    expect(section.getByText('Kept until your team deletes them')).toBeVisible();
+    await user.click(section.getByRole('button', { name: 'Edit' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit contact retention' }));
+    await user.click(dialog.getByRole('checkbox'));
+    const days = dialog.getByRole('spinbutton', { name: 'Days without activity' });
+    await user.clear(days);
+    await user.type(days, '400');
+    await user.click(dialog.getByRole('button', { name: 'Save retention' }));
+    expect(await screen.findByText('Contact retention saved.')).toBeVisible();
+    expect(sent(fetch, `${apiPrivacy}/contact-retention`, 'PUT')).toEqual([
+      { days: 400, revision: 2 },
+    ]);
+  });
+
   it('shows a suspension as a status, never with its reason', async () => {
     const fetch = api(owner, (path) =>
       path === apiPrivacy
@@ -1236,7 +1288,7 @@ describe('privacy settings', () => {
     );
     open(settingsPath, fetch);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Real responses are suspended');
+    expect(alert).toHaveTextContent('Responses are suspended');
     expect(alert).toHaveTextContent('Contact Nithly support to find out more.');
     expect(alert).not.toHaveTextContent('Confirm how long');
   });

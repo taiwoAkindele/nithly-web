@@ -163,6 +163,43 @@ export const marketingRoutes: RouteObject[] = [
                 },
               },
               {
+                path: 'organizations/:orgId/contacts',
+                ErrorBoundary: PageError,
+                lazy: async () => {
+                  const [{ ContactsPage }, { loadContacts, manageContacts }] = await Promise.all([
+                    import('@/features/contacts/contacts'),
+                    import('@/features/contacts/contact-route'),
+                  ]);
+                  return { Component: ContactsPage, loader: loadContacts, action: manageContacts };
+                },
+              },
+              {
+                path: 'organizations/:orgId/contacts/import',
+                ErrorBoundary: PageError,
+                lazy: async () => {
+                  const { ContactImportPage, loadImport, manageImport } =
+                    await import('@/features/contacts/contact-import');
+                  return { Component: ContactImportPage, loader: loadImport, action: manageImport };
+                },
+              },
+              {
+                path: 'organizations/:orgId/contacts/:contactId',
+                ErrorBoundary: PageError,
+                lazy: async () => {
+                  const [{ ContactPage }, { keepsContact, loadContact, manageContact }] =
+                    await Promise.all([
+                      import('@/features/contacts/contact-page'),
+                      import('@/features/contacts/contact-route'),
+                    ]);
+                  return {
+                    Component: ContactPage,
+                    loader: loadContact,
+                    action: manageContact,
+                    shouldRevalidate: keepsContact,
+                  };
+                },
+              },
+              {
                 path: 'organizations/:orgId/reports',
                 ErrorBoundary: PageError,
                 lazy: async () => {

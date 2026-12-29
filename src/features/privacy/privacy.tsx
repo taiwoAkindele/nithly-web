@@ -1,3 +1,4 @@
+import type { PrivacySettingsView } from '@/api/compatible';
 import { useState } from 'react';
 import {
   useFetcher,
@@ -23,14 +24,15 @@ import { PageHeader } from '@/layouts/page-header';
 import { ApiFailure, formFailure, requireAuthentication } from '@/api/transport';
 import { privacyApi } from './api';
 import { workspacesApi } from '@/features/workspaces/api';
+import { CheckField } from '@/features/forms/builder-controls';
 import { collectionReasons } from '@/features/forms/collection';
 import {
   analyticsRetention,
+  contactRetentionDays,
   id,
   privacyDetails,
   privacyRetention,
   type PrivacyRetention,
-  type PrivacySettingsView,
 } from '@/api/contracts/contracts';
 import { formatDateTime } from '@/components/dates';
 import { RequestError } from '@/app/layout';
@@ -53,6 +55,7 @@ const privacyIntent = z.discriminatedUnion('intent', [
   z.strictObject({ intent: z.literal('details'), revision: z.number(), values: z.unknown() }),
   z.strictObject({ intent: z.literal('retention'), revision: z.number(), values: z.unknown() }),
   z.strictObject({ intent: z.literal('analytics'), revision: z.number(), values: z.unknown() }),
+  z.strictObject({ intent: z.literal('contacts'), revision: z.number(), values: z.unknown() }),
 ]);
 
 export type PrivacyResult = {
@@ -76,12 +79,13 @@ const detailMessages = {
 const retentionMessages = {
   acceptedDays: 'Enter a number of days from 1 to 3,650.',
   spamDays: 'Enter a number of days from 1 to 90.',
-  testDays: 'Enter a number of days from 1 to 90.',
 };
 const analyticsMessages = {
   pageViewDays: 'Enter a number of days from 1 to 396.',
   sessionDays: 'Enter a number of days from 30 to 760.',
 };
+
+const contactMessage = 'Enter a number of days from 30 to 3,650.';
 
 export const savePrivacy = async ({
   params,
@@ -111,6 +115,14 @@ export const savePrivacy = async ({
         privacyApi.saveAnalyticsRetention(orgId, { ...input.data, revision }, request.signal),
       );
       return { notice: 'Analytics retention saved.' };
+    }
+    if (intent === 'contacts') {
+      const input = contactRetentionDays.safeParse(values);
+      if (!input.success) return { fields: { days: contactMessage } };
+      await requireAuthentication(
+        privacyApi.saveContactRetention(orgId, { days: input.data, revision }, request.signal),
+      );
+      return { notice: 'Contact retention saved.' };
     }
     const input = privacyRetention.safeParse(values);
     if (!input.success) return { fields: fieldMessages(input.error, retentionMessages) };
@@ -200,10 +212,10 @@ const DetailsDialog = ({
   );
 };
 
-const retentionLabels: Record<keyof PrivacyRetention, string> = {
+type RetentionKey = Exclude<keyof PrivacyRetention, 'testDays'>;
+const retentionLabels: Record<RetentionKey, string> = {
   acceptedDays: 'Accepted responses',
   spamDays: 'Spam',
-  testDays: 'Test responses',
 };
 
 const RetentionDialog = ({
@@ -222,10 +234,9 @@ const RetentionDialog = ({
   const [values, setValues] = useState({
     acceptedDays: String(start.acceptedDays),
     spamDays: String(start.spamDays),
-    testDays: String(start.testDays),
   });
   useFeedback(saving, { inlineErrors: true, onDone: () => onOpenChange(false) });
-  const keys = Object.keys(retentionLabels) as (keyof PrivacyRetention)[];
+  const keys = Object.keys(retentionLabels) as RetentionKey[];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -244,7 +255,11 @@ const RetentionDialog = ({
               {
                 intent: 'retention',
                 revision: privacy.revision,
-                values: Object.fromEntries(keys.map((key) => [key, Number(values[key])])),
+                values: {
+                  // Kept as it was: it only covers tests saved before Preview stopped saving them.
+                  testDays: start.testDays,
+                  ...Object.fromEntries(keys.map((key) => [key, Number(values[key])])),
+                },
               },
               submitJson,
             );
@@ -304,10 +319,10 @@ const CollectionStatus = ({
 }) => {
   if (privacy.readiness.ready) {
     return (
-      <Alert variant="success" title="Collecting real responses">
+      <Alert variant="success" title="Taking responses">
         Your setup meets Nithly’s platform requirements, so published forms on verified websites
-        take real responses. This isn’t a legal review: your business stays responsible for its
-        notices, lawful basis and compliance.
+        take responses. This isn’t a legal review: your business stays responsible for its notices,
+        lawful basis and compliance.
       </Alert>
     );
   }
@@ -316,32 +331,27 @@ const CollectionStatus = ({
     return (
       <Alert
         variant="danger"
-        title={
-          privacy.hold === 'suspended' ? 'Real responses are suspended' : 'Real responses stay off'
-        }
+        title={privacy.hold === 'suspended' ? 'Responses are suspended' : 'Responses stay off'}
       >
-        {first} Test responses from Preview keep working.
+        {first}
       </Alert>
     );
   }
   if (privacy.hold === 'review') {
     return (
       <Alert variant="warning" title="Under review">
-        {first} Test responses from Preview keep working.
+        {first}
       </Alert>
     );
   }
   return (
-    <Alert variant="warning" title="Not taking real responses yet">
+    <Alert variant="warning" title="Not taking responses yet">
       <ul className="list-disc space-y-1 pl-5">
         {reasons.map((reason) => (
           <li key={reason}>{reason}</li>
         ))}
       </ul>
-      <p className="mt-2">
-        Real responses start by themselves once these are done. Test responses from Preview keep
-        working meanwhile.
-      </p>
+      <p className="mt-2">Responses start by themselves once these are done.</p>
     </Alert>
   );
 };
@@ -433,13 +443,97 @@ const AnalyticsRetentionDialog = ({
   );
 };
 
+/** Contacts are kept until deleted, unless the business chooses a period without activity. */
+const ContactRetentionDialog = ({
+  privacy,
+  onClose,
+}: {
+  privacy: PrivacySettingsView;
+  onClose: () => void;
+}) => {
+  const saving = useFetcher<PrivacyResult>();
+  const pending = saving.state !== 'idle';
+  const result = pending ? undefined : saving.data;
+  const current = privacy.contactRetentionDays ?? null;
+  const [expires, setExpires] = useState(current !== null);
+  const [value, setValue] = useState(String(current ?? 730));
+  useFeedback(saving, { inlineErrors: true, onDone: onClose });
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Edit contact retention</DialogTitle>
+          <DialogDescription>
+            Contacts with no new responses, notes or changes for this long move to Recently deleted,
+            then are deleted for good 30 days later. This applies to contacts you already have.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saving.submit(
+              {
+                intent: 'contacts',
+                revision: privacy.revision,
+                values: expires ? Number(value) : null,
+              },
+              submitJson,
+            );
+          }}
+        >
+          {result?.error && <RequestError {...result.error} />}
+          <CheckField
+            label="Delete contacts after a time without activity"
+            checked={expires}
+            disabled={pending}
+            onChange={setExpires}
+          />
+          {expires && (
+            <Field
+              label="Days without activity"
+              hint="From 30 to 3,650 days."
+              error={result?.fields?.['days']}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  type="number"
+                  inputMode="numeric"
+                  min={30}
+                  max={3650}
+                  step={1}
+                  value={value}
+                  onChange={(event) => setValue(event.target.value)}
+                  required
+                  readOnly={pending}
+                />
+              )}
+            </Field>
+          )}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="secondary">Cancel</Button>
+            </DialogClose>
+            <Button type="submit" disabled={pending}>
+              {pending ? 'Saving…' : 'Save retention'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
 const days = (count: number) => `${count.toLocaleString()} ${count === 1 ? 'day' : 'days'}`;
 
 const NotSet = () => <span className="text-muted-foreground">Not set</span>;
 
+type Editing = 'details' | 'retention' | 'analytics' | 'contacts';
+
 export const PrivacyPage = () => {
   const { organization, privacy } = useLoaderData<typeof loadPrivacy>();
-  const [editing, setEditing] = useState<'details' | 'retention' | 'analytics' | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
 
   if (!privacy) {
     return (
@@ -454,7 +548,7 @@ export const PrivacyPage = () => {
   }
 
   const canManage = can(organization, 'privacy.manage');
-  const editButton = (what: 'details' | 'retention' | 'analytics', label = 'Edit') =>
+  const editButton = (what: Editing, label = 'Edit') =>
     canManage && (
       <Button size="sm" variant="secondary" onClick={() => setEditing(what)}>
         {label}
@@ -468,7 +562,7 @@ export const PrivacyPage = () => {
     <>
       <PageHeader
         title="Privacy"
-        description={`The privacy policy ${organization.name}’s forms link, and how long responses and analytics are kept.`}
+        description={`The privacy policy ${organization.name}’s forms link, and how long its information is kept.`}
       />
       <div className="space-y-10">
         <CollectionStatus privacy={privacy} reasons={reasons} />
@@ -504,10 +598,10 @@ export const PrivacyPage = () => {
           description={
             retention
               ? 'Responses are deleted for good after these periods.'
-              : 'These are Nithly’s defaults. Confirm them or choose your own before taking real responses.'
+              : 'These are Nithly’s defaults. Confirm them or choose your own before taking responses.'
           }
         >
-          {(Object.keys(retentionLabels) as (keyof PrivacyRetention)[]).map((key, index) => (
+          {(Object.keys(retentionLabels) as RetentionKey[]).map((key, index) => (
             <SettingsRow
               key={key}
               label={retentionLabels[key]}
@@ -518,6 +612,19 @@ export const PrivacyPage = () => {
             </SettingsRow>
           ))}
         </SettingsSection>
+        {privacy.contactRetentionDays !== undefined && (
+          <SettingsSection
+            id="privacy-contacts"
+            title="Contact retention"
+            description="Separate from responses: deleting or expiring a response never deletes its contact."
+          >
+            <SettingsRow label="Contacts" action={editButton('contacts')}>
+              {privacy.contactRetentionDays === null
+                ? 'Kept until your team deletes them'
+                : `Deleted after ${days(privacy.contactRetentionDays)} without activity`}
+            </SettingsRow>
+          </SettingsSection>
+        )}
         <SettingsSection
           id="privacy-analytics"
           title="Analytics retention"
@@ -550,6 +657,9 @@ export const PrivacyPage = () => {
           )}
         </SettingsSection>
       </div>
+      {editing === 'contacts' && (
+        <ContactRetentionDialog privacy={privacy} onClose={() => setEditing(null)} />
+      )}
       {editing === 'details' && (
         <DetailsDialog privacy={privacy} open onOpenChange={() => setEditing(null)} />
       )}

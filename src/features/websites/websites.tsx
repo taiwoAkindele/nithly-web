@@ -248,7 +248,7 @@ const websiteColumns = (orgId: string): DataTableColumn<WebsiteRow>[] => [
   },
   {
     id: 'production',
-    header: 'Production',
+    header: 'Responses',
     cell: ({ productionEligible }) => (
       <StatusBadge status={productionEligible ? 'eligible' : 'not_eligible'} />
     ),

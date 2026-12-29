@@ -1,9 +1,10 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { request, type APIRequestContext } from '@playwright/test';
+import { previewHeaderCsp } from '../../src/api/api-origin.ts';
 import { organization, session, websitePage } from '../../src/api/contracts/contracts';
 import { headerPolicy } from '../headers';
-import { statePath } from '../stack';
+import { accept, statePath } from '../stack';
 
 /**
  * The deployed verification mode (E2E_TARGET=deployed; docs/deployed-testing.md). It reaches the
@@ -80,13 +81,28 @@ export const writeDeployedState = (state: DeployedState) => {
 
 /** The run's records are named with this, and clean-up touches nothing else. */
 export const runPrefix = (runId: string) => `e2e-${runId}`;
+/** The person who answers this run's form. */
+export const runRespondent = (runId: string) => `${runPrefix(runId)}@verify.example.test`;
+
+/**
+ * The header policy this target must send, exactly. Only `vite preview` on this machine differs:
+ * it also names the local stack's plain-HTTP API.
+ */
+export const expectedHeaders = ({ apiOrigin }: Pick<DeployedTarget, 'apiOrigin'>) =>
+  Object.entries(headerPolicy.headers).map(
+    ([name, value]) =>
+      [
+        name,
+        name === 'Content-Security-Policy' ? previewHeaderCsp(value, apiOrigin) : value,
+      ] as const,
+  );
 
 /** An API client for one person, signed in through the product's own sign-in. */
 export const signedIn = async (target: DeployedTarget, email: string) => {
   // The API, as the dashboard calls it: on its own origin, with the dashboard's Origin.
   const api = await request.newContext({
     baseURL: target.apiOrigin,
-    extraHTTPHeaders: { Origin: target.baseUrl },
+    extraHTTPHeaders: { ...accept, Origin: target.baseUrl },
   });
   const signIn = await api.post('/api/v1/auth/password/sign-in', {
     data: { email, password: target.password },
@@ -115,7 +131,7 @@ export const verifyTarget = async (target: DeployedTarget) => {
   const anonymous = await request.newContext();
   await expectOk(anonymous, `${target.apiOrigin}/api/v1/health/ready`);
   const page = await expectOk(anonymous, `${target.baseUrl}/organizations`);
-  for (const [name, value] of Object.entries(headerPolicy.headers)) {
+  for (const [name, value] of expectedHeaders(target)) {
     if (page.headers()[name.toLowerCase()] !== value) {
       throw new Error(`The dashboard does not send the header policy's ${name}.`);
     }

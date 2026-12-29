@@ -32,11 +32,15 @@ type DataTableProps<Row> = {
   rowId: (row: Row) => string;
   search?: { label: string; value: string; onChange: (value: string) => void };
   filters?: Filter[];
+  /** Other controls beside the search and filters. */
+  toolbar?: ReactNode;
   sorting?: { value: DataTableSort; onChange: (sort: DataTableSort) => void };
   pagination: {
     page: number;
     pageSize: number;
     total: number;
+    /** Counting stopped at `total`: there are more. */
+    more?: boolean;
     onPageChange: (page: number) => void;
     onPageSizeChange?: (pageSize: number) => void;
     pageSizes?: number[];
@@ -86,7 +90,7 @@ const DirectorySearch = ({
 
   return (
     <form
-      className="relative min-w-0 flex-1 sm:max-w-80"
+      className="relative min-w-48 flex-1 sm:max-w-80"
       onSubmit={(event) => {
         event.preventDefault();
         dispatch(input.current?.value ?? '');
@@ -149,6 +153,7 @@ export const DataTable = <Row,>({
   rowId,
   search,
   filters,
+  toolbar,
   sorting,
   pagination,
   actions,
@@ -161,6 +166,7 @@ export const DataTable = <Row,>({
   const tableRegion = useRef<HTMLDivElement>(null);
   const {
     total,
+    more = false,
     page,
     pageSize,
     onPageChange,
@@ -183,7 +189,7 @@ export const DataTable = <Row,>({
   const actionColumn = 'sticky right-0 z-10 w-12 bg-surface px-2 text-right';
   const formatNumber = new Intl.NumberFormat();
   const resultText = total
-    ? `${formatNumber.format((page - 1) * pageSize + 1)}–${formatNumber.format(Math.min(total, page * pageSize))} of ${formatNumber.format(total)}`
+    ? `${formatNumber.format((page - 1) * pageSize + 1)}–${formatNumber.format(Math.min(total, page * pageSize))} of ${formatNumber.format(total)}${more ? '+' : ''}`
     : '0 results';
 
   useEffect(() => {
@@ -192,7 +198,7 @@ export const DataTable = <Row,>({
 
   return (
     <div className="min-w-0 space-y-3">
-      {(search || Boolean(filters?.length) || selectedRows.length > 0) && (
+      {(search || Boolean(filters?.length) || toolbar || selectedRows.length > 0) && (
         <div className="flex flex-wrap items-center gap-2">
           {search && <DirectorySearch {...search} />}
           {filters?.map((filter) => (
@@ -213,6 +219,7 @@ export const DataTable = <Row,>({
               </SelectContent>
             </Select>
           ))}
+          {toolbar}
           {selectable && selectedRows.length > 0 && (
             <div className="flex items-center gap-2 text-sm">
               <span>{selectedRows.length} selected on this page</span>

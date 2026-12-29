@@ -1,3 +1,4 @@
+import type { PersonalData } from '@/api/compatible';
 import { useState } from 'react';
 import {
   Link,
@@ -36,13 +37,15 @@ import {
   id,
   personalDataLimit,
   personalDataQuery,
-  type PersonalData,
+  type PersonContact,
   type PersonRecord,
   type ResponseExport,
 } from '@/api/contracts/contracts';
 import { formatDateTime } from '@/components/dates';
 import { useExportDownload } from '@/api/download';
 import { RequestError } from '@/app/layout';
+import { SettingsRow } from '@/app/settings-layout';
+import { contactPath, marketingLabels, plural } from '@/features/contacts/contact-words';
 import { can } from '@/lib/permissions';
 import { StatusBadge } from '@/components/status-badge';
 import { useFeedback } from '@/hooks/use-feedback';
@@ -106,7 +109,7 @@ export const handlePersonalData = async ({
           notice:
             withdrawn > 0
               ? 'Marketing consent withdrawn.'
-              : 'Nothing changed: there was no consent to withdraw.',
+              : 'This address is now unsubscribed from marketing.',
         };
       }
       case 'delete': {
@@ -114,11 +117,11 @@ export const handlePersonalData = async ({
         if (confirm !== email) {
           return { fields: { confirm: 'Type the address again to confirm.' } };
         }
-        const { deleted } = await requireAuthentication(
+        const { deleted, contacts } = await requireAuthentication(
           privacyApi.deletePersonalData(orgId, email, confirm, signal),
         );
         return {
-          notice: `${deleted.toLocaleString()} ${deleted === 1 ? 'record' : 'records'} deleted.`,
+          notice: `Erased ${deleted.toLocaleString()} ${deleted === 1 ? 'response' : 'responses'}${contacts ? ' and the contact' : ''}.`,
         };
       }
     }
@@ -138,10 +141,9 @@ const consentText: Record<NonNullable<PersonRecord['consent']>, string> = {
   not_given: 'Not given',
 };
 
-/** Opens the response on its form, in the environment it was received in. */
+/** Opens the response on its form. */
 const responseLink = (orgId: string, record: PersonRecord) => {
   const params = new URLSearchParams({ tab: 'responses' });
-  if (record.environment === 'development') params.set('environment', 'test');
   if (record.status === 'spam') params.set('status', 'spam');
   params.set('response', record.id);
   return `/organizations/${orgId}/forms/${record.form.id}?${params.toString()}`;
@@ -155,7 +157,6 @@ const RecordsTable = ({ orgId, found }: { orgId: string; found: PersonalData }) 
           <TableHead>Form</TableHead>
           <TableHead>Website</TableHead>
           <TableHead>Received</TableHead>
-          <TableHead>Environment</TableHead>
           <TableHead>Status</TableHead>
           <TableHead>Marketing consent</TableHead>
         </TableRow>
@@ -174,7 +175,6 @@ const RecordsTable = ({ orgId, found }: { orgId: string; found: PersonalData }) 
             </TableCell>
             <TableCell>{record.website?.name ?? 'No website'}</TableCell>
             <TableCell>{formatDateTime(record.receivedAt)}</TableCell>
-            <TableCell>{record.environment === 'development' ? 'Test' : 'Production'}</TableCell>
             <TableCell>
               <span className="flex flex-wrap gap-2">
                 <StatusBadge status={record.status} />
@@ -189,15 +189,47 @@ const RecordsTable = ({ orgId, found }: { orgId: string; found: PersonalData }) 
   </div>
 );
 
+const ContactSummary = ({
+  orgId,
+  contact,
+  canOpen,
+}: {
+  orgId: string;
+  contact: PersonContact;
+  canOpen: boolean;
+}) => (
+  <dl className="divide-y divide-divider border-y border-divider">
+    <SettingsRow label="Contact">
+      <span className="flex flex-wrap items-center gap-2">
+        {canOpen ? (
+          <Link to={contactPath(orgId, contact.id)} className="font-medium wrap-anywhere">
+            {contact.name}
+          </Link>
+        ) : (
+          <span className="font-medium wrap-anywhere">{contact.name}</span>
+        )}
+        {contact.restricted && <StatusBadge status="restricted" />}
+      </span>
+      <p className="text-muted-foreground">
+        Marketing: {marketingLabels[contact.marketing].toLowerCase()} ·{' '}
+        {plural(contact.notes, 'note')}
+        {contact.deleted && ' · in Recently deleted'}
+      </p>
+    </SettingsRow>
+  </dl>
+);
+
 const DeleteAllDialog = ({
   email,
   total,
+  hasContact,
   open,
   onOpenChange,
   onDeleted,
 }: {
   email: string;
   total: number;
+  hasContact: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDeleted: () => void;
@@ -214,9 +246,10 @@ const DeleteAllDialog = ({
         <AlertDialogHeader>
           <AlertDialogTitle>Delete every record for this address?</AlertDialogTitle>
           <AlertDialogDescription>
-            {total.toLocaleString()} {total === 1 ? 'response' : 'responses'}, with their consent
-            records and history, are erased and can’t be brought back. Conversions stay counted,
-            with nothing personal behind them. Backups and copies already exported or emailed aren’t
+            {hasContact && 'Their contact and its notes, and '}
+            {total.toLocaleString()} {total === 1 ? 'response' : 'responses'} with consent records
+            and history, are erased and can’t be brought back. Conversions stay counted, with
+            nothing personal behind them. Backups and copies already exported or emailed aren’t
             affected.
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -283,7 +316,8 @@ const WithdrawAllDialog = ({
           <AlertDialogTitle>Withdraw marketing consent?</AlertDialogTitle>
           <AlertDialogDescription>
             Every consent this address gave in this workspace is marked withdrawn, with your name
-            and the time. The responses themselves are kept.
+            and the time, and the address is unsubscribed from marketing. The responses themselves
+            are kept.
           </AlertDialogDescription>
         </AlertDialogHeader>
         {!pending && withdrawing.data?.error && <RequestError {...withdrawing.data.error} />}
@@ -333,7 +367,11 @@ export const PersonalDataPage = () => {
   const canExport = can(organization, 'submissions.export');
   const canManage = can(organization, 'submissions.manage');
   const canDelete = can(organization, 'submissions.delete');
-  const consentGiven = found?.records.some((record) => record.consent === 'given') ?? false;
+  const contact = found?.contact ?? null;
+  const holdsAnything = Boolean(found && (found.total > 0 || contact));
+  const consentGiven =
+    contact?.marketing === 'subscribed' ||
+    (found?.records.some((record) => record.consent === 'given') ?? false);
 
   return (
     <>
@@ -381,12 +419,13 @@ export const PersonalDataPage = () => {
                   Records for {found.email}
                 </h2>
                 <p className="text-sm text-muted-foreground">
-                  {found.total === 0
-                    ? 'Nothing in this workspace matches this address.'
-                    : `${found.total.toLocaleString()} ${found.total === 1 ? 'response' : 'responses'}, test responses included.`}
+                  {holdsAnything
+                    ? `${contact ? 'A contact and ' : ''}${plural(found.total, 'response')}.`
+                    : 'Nothing in this workspace matches this address.'}
+                  {found.unsubscribed && ' This address has unsubscribed from marketing.'}
                 </p>
               </div>
-              {found.total > 0 && (
+              {holdsAnything && (
                 <div className="flex flex-wrap gap-2">
                   {canExport && (
                     <Button
@@ -426,6 +465,13 @@ export const PersonalDataPage = () => {
                 request.
               </Alert>
             )}
+            {contact && (
+              <ContactSummary
+                orgId={organization.id}
+                contact={contact}
+                canOpen={can(organization, 'contacts.read')}
+              />
+            )}
             {found.total > 0 && <RecordsTable orgId={organization.id} found={found} />}
             <WithdrawAllDialog
               key={`withdraw-${dialog === 'withdraw'}`}
@@ -438,6 +484,7 @@ export const PersonalDataPage = () => {
               key={`delete-${dialog === 'delete'}`}
               email={found.email}
               total={found.total}
+              hasContact={Boolean(contact)}
               open={dialog === 'delete'}
               onOpenChange={(open) => setDialog(open ? 'delete' : null)}
               onDeleted={refresh}

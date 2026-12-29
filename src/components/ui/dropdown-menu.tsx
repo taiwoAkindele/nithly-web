@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { Check } from 'lucide-react';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
 import { cn } from '@/lib/utils';
 
@@ -45,6 +46,28 @@ const DropdownMenuItem = ({
   );
 };
 
+/** An item that is on or off, with a tick while it is on. */
+const DropdownMenuCheckboxItem = ({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem>) => {
+  return (
+    <DropdownMenuPrimitive.CheckboxItem
+      className={cn(
+        'relative flex min-h-11 cursor-pointer items-center gap-2 rounded-md py-2 pr-3 pl-8 text-[0.9375rem] text-foreground outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-hover',
+        className,
+      )}
+      {...props}
+    >
+      <DropdownMenuPrimitive.ItemIndicator className="absolute left-2.5">
+        <Check aria-hidden className="size-4" />
+      </DropdownMenuPrimitive.ItemIndicator>
+      {children}
+    </DropdownMenuPrimitive.CheckboxItem>
+  );
+};
+
 const DropdownMenuLabel = ({
   className,
   ...props
@@ -71,6 +94,7 @@ const DropdownMenuSeparator = ({
 
 export {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,

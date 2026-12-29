@@ -28,7 +28,7 @@ import type { signOut } from '@/features/identity/identity';
 import { Initials, initialsOf } from '@/components/initials';
 import { RequestError } from '@/app/layout';
 import { NewWorkspaceDialog } from './new-workspace-dialog';
-import { can } from '@/lib/permissions';
+import { can, roleLabels } from '@/lib/permissions';
 import { SeatSummary } from './seat-summary';
 export const registerOrganization = async ({ request }: ActionFunctionArgs) => {
   const fields = await request.formData();
@@ -71,8 +71,6 @@ export const resolveEntry = async ({ request }: LoaderFunctionArgs) => {
   return replace(preferred ? `/organizations/${preferred.id}` : '/organizations');
 };
 
-export const roleLabel = (role: 'owner' | 'member') => (role === 'owner' ? 'Owner' : 'Member');
-
 export const OrganizationsPage = () => {
   const { organizations } = useApplicationData();
   const [creating, setCreating] = useState(false);
@@ -104,7 +102,7 @@ export const OrganizationsPage = () => {
                 <span className="min-w-0 flex-1">
                   <span className="block wrap-anywhere font-semibold">{name}</span>
                   <span className="block text-sm text-muted-foreground">
-                    Your role: {roleLabel(role)}
+                    Your role: {roleLabels[role]}
                   </span>
                 </span>
                 <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />

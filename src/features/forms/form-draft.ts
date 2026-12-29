@@ -1,13 +1,18 @@
 // A form draft in the browser: new questions, their defaults, and what blocks publishing.
 import {
+  contactPropertyList,
   formLimits,
+  mappingProblems,
   publishProblems,
+  type ContactProperty,
   type FieldType,
   type FormDraft,
   type FormDraftInput,
   type FormProblem,
 } from '@/api/contracts/contracts';
 
+/** Which question fills which contact property, while editing: questions may be new. */
+export type Mapping = Record<string, ContactProperty>;
 export type DraftField = FormDraftInput['fields'][number];
 export type Draft = FormDraftInput;
 
@@ -35,6 +40,13 @@ export const fieldTypeLabels: Record<FieldType, string> = {
   single_choice: 'Dropdown',
   multiple_choice: 'Checkboxes',
 };
+
+export const propertyLabel = (property: ContactProperty) =>
+  contactPropertyList.find(({ key }) => key === property)?.label ?? property;
+
+/** The contact properties a type of question can fill. */
+export const propertiesFor = (type: FieldType) =>
+  contactPropertyList.filter(({ from }) => from === type);
 
 export const blankField = (type: FieldType): DraftField => {
   const base = { id: newRef(), label: '', required: false };
@@ -67,7 +79,7 @@ const storedLike = (prefix: 'fld' | 'opt', ref: string) =>
  * What stands between this draft and publishing, checked in the browser with the server's own
  * rules. Fields added since the last save are given stand-in identifiers for the check.
  */
-export const problemsFor = (draft: Draft): FormProblem[] => {
+export const problemsFor = (draft: Draft, mapping: Mapping = {}): FormProblem[] => {
   const back = new Map<string, string>();
   const fields = draft.fields.map((field) => {
     const stand = storedLike('fld', field.id);
@@ -85,8 +97,9 @@ export const problemsFor = (draft: Draft): FormProblem[] => {
     fields,
     emailFieldId: draft.emailFieldId === null ? null : storedLike('fld', draft.emailFieldId),
   };
-  return publishProblems(candidate as FormDraft).map((problem) => ({
+  const problems = publishProblems(candidate as FormDraft).map((problem) => ({
     ...problem,
     fieldId: problem.fieldId === null ? null : (back.get(problem.fieldId) ?? problem.fieldId),
   }));
+  return [...problems, ...mappingProblems(mapping, draft.fields)];
 };

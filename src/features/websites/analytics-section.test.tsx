@@ -71,8 +71,8 @@ describe('the website’s Analytics panel', () => {
     expect(within(section).getByLabelText('Tracking code')).toHaveTextContent(
       trackingSnippet(production, scriptUrl),
     );
-    // Production, and test events from this machine.
-    expect(within(section).getAllByText('No events received recently.')).toHaveLength(2);
+    expect(within(section).getAllByText('No events received recently.')).toHaveLength(1);
+    expect(within(section).queryByText(/test tracking/i)).not.toBeInTheDocument();
     expect(within(section).getByText('Connect your consent tool')).toBeVisible();
     expect(within(section).getByText('What this collects')).toBeVisible();
   });
@@ -161,9 +161,7 @@ describe('the website’s Analytics panel', () => {
     );
     expect(screen.getByText('Campaign links aren’t recorded without consent')).toBeVisible();
     expect(screen.getByText('ANALYTICS_ARRIVAL_CONTEXT=off')).toBeVisible();
-    expect(
-      screen.getByText('Production events are refused until the domain is verified'),
-    ).toBeVisible();
+    expect(screen.getByText('Visits aren’t counted until the domain is verified')).toBeVisible();
     expect(screen.getByLabelText('Tracking code')).toBeInTheDocument();
   });
 

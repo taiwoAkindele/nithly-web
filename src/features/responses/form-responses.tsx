@@ -1,3 +1,4 @@
+import type { FormDetail } from '@/api/compatible';
 import { useState, type ReactNode } from 'react';
 import { Ellipsis, Inbox } from 'lucide-react';
 import {
@@ -29,7 +30,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import type {
-  FormDetail,
   Permission,
   ResponseAnswer,
   ResponseDetail,
@@ -38,9 +38,12 @@ import type {
   ResponseRow,
   ResponseSearchResult,
 } from '@/api/contracts/contracts';
-import { id, responseSearch } from '@/api/contracts/contracts';
+import type { z } from 'zod';
+import { id, type responseContact, responseSearch } from '@/api/contracts/contracts';
 import { dateTimeText, formatDateTime } from '@/components/dates';
 import { useExportDownload } from '@/api/download';
+import { AddContactDialog } from '@/features/contacts/contact-dialogs';
+import { contactPath } from '@/features/contacts/contact-words';
 import { CorrectAnswerDialog, deleteResponseKey, ResponseActions } from './response-actions';
 import { statusBadge } from '@/features/forms/form-notifications';
 import { RequestError } from '@/app/layout';
@@ -61,7 +64,6 @@ type Period = (typeof periods)[number]['value'];
 const pageSizes = [20, 50, 100] as const;
 
 export type ResponsesQuery = {
-  environment: 'production' | 'development';
   status: 'accepted' | 'spam';
   period: Period;
   page: number;
@@ -74,7 +76,6 @@ export const readResponsesQuery = (params: URLSearchParams): ResponsesQuery => {
   const page = Number(params.get('page'));
   const pageSize = Number(params.get('pageSize'));
   return {
-    environment: params.get('environment') === 'test' ? 'development' : 'production',
     status: params.get('status') === 'spam' ? 'spam' : 'accepted',
     period,
     page: Number.isInteger(page) && page >= 1 && page <= 500 ? page : 1,
@@ -84,7 +85,7 @@ export const readResponsesQuery = (params: URLSearchParams): ResponsesQuery => {
 
 /** The server's filter for a query: the period ends now. */
 export const responseFilterFor = (query: ResponsesQuery, now = new Date()) => ({
-  environment: query.environment,
+  environment: 'production' as const,
   status: query.status,
   from: new Date(now.getTime() - Number(query.period) * 86_400_000).toISOString(),
   to: now.toISOString(),
@@ -138,7 +139,7 @@ const Notified = ({ value }: { value: ResponseRow['notified'] }) =>
 const sourceText: Record<ResponseDetail['source'], string> = {
   hosted: 'Hosted page',
   embed: 'Embedded form',
-  test: 'Test from Preview',
+  test: 'Earlier test',
   api: 'API',
 };
 const signalText: Record<ResponseDetail['signals'][number], string> = {
@@ -158,6 +159,8 @@ const eventText: Record<ResponseDetail['events'][number]['type'], string> = {
 const personName = (person: { name: string | null; email: string } | null) =>
   person ? (person.name ?? person.email) : 'A former member';
 
+type ResponseContact = z.infer<typeof responseContact>['contact'];
+
 /* ------------------------------------------------------------------ detail */
 
 const DetailList = ({ children }: { children: ReactNode }) => (
@@ -165,19 +168,33 @@ const DetailList = ({ children }: { children: ReactNode }) => (
 );
 
 const ResponseDetailView = ({
+  orgId,
   detail,
+  contact,
+  canCreateContact,
   canManage,
   canDelete,
   busy,
   onReview,
 }: {
+  orgId: string;
   detail: ResponseDetail;
+  contact: ResponseContact | undefined;
+  canCreateContact: boolean;
   canManage: boolean;
   canDelete: boolean;
   busy: boolean;
   onReview: (verdict: 'spam' | 'not-spam') => void;
 }) => {
   const [correcting, setCorrecting] = useState<ResponseAnswer | null>(null);
+  const [creatingContact, setCreatingContact] = useState(false);
+  // Only a response without an email needs someone to say who sent it.
+  const nameable =
+    canCreateContact &&
+    !detail.email &&
+    !detail.restricted &&
+    detail.status === 'accepted' &&
+    detail.source !== 'test';
   // When the panel opened: enough to tell whether a restricted response is past its date.
   const [openedAt] = useState(Date.now);
   const correctable = canManage && !detail.restricted;
@@ -267,6 +284,44 @@ const ResponseDetailView = ({
         </DetailList>
       </section>
 
+      {contact !== undefined && (contact || nameable || detail.email) && (
+        <section aria-labelledby="response-contact" className="space-y-3">
+          <h3 id="response-contact" className="text-sm font-medium">
+            Contact
+          </h3>
+          <DetailList>
+            <SettingsRow
+              label="Sent by"
+              action={
+                !contact &&
+                nameable && (
+                  <Button size="sm" variant="secondary" onClick={() => setCreatingContact(true)}>
+                    Create contact
+                  </Button>
+                )
+              }
+            >
+              {contact ? (
+                <Link to={contactPath(orgId, contact.id)} className="font-medium wrap-anywhere">
+                  {contact.name}
+                </Link>
+              ) : (
+                <span className="text-muted-foreground">
+                  {detail.email ? 'No contact for this response' : 'Nobody is linked to it yet'}
+                </span>
+              )}
+            </SettingsRow>
+          </DetailList>
+        </section>
+      )}
+      {creatingContact && (
+        <AddContactDialog
+          orgId={orgId}
+          submissionId={detail.id}
+          onClose={() => setCreatingContact(false)}
+        />
+      )}
+
       <section aria-labelledby="response-outcome" className="space-y-3">
         <h3 id="response-outcome" className="text-sm font-medium">
           What happened
@@ -283,9 +338,7 @@ const ResponseDetailView = ({
             )}
             {!detail.conversion && (
               <p className="text-muted-foreground">
-                {detail.environment === 'development'
-                  ? 'Test responses never count.'
-                  : 'Spam never counts.'}
+                {detail.source === 'test' ? 'Earlier tests never count.' : 'Spam never counts.'}
               </p>
             )}
           </SettingsRow>
@@ -388,9 +441,7 @@ const ExportDialog = ({
   const pending = exporting.state !== 'idle';
   useExportDownload(exporting, { onDone: () => onOpenChange(false) });
   const period = periods.find(({ value }) => value === query.period)?.label ?? '';
-  const what = `${query.environment === 'production' ? 'Production' : 'Test'} · ${
-    query.status === 'accepted' ? 'Accepted' : 'Spam'
-  } · ${period}`;
+  const what = `${query.status === 'accepted' ? 'Accepted' : 'Spam'} · ${period}`;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -435,11 +486,14 @@ export const FormResponses = ({
   form,
   view,
   detail,
+  contact,
 }: {
-  organization: { permissions: readonly Permission[] };
+  organization: { id: string; permissions: readonly Permission[] };
   form: FormDetail;
   view: ResponsesView;
   detail: ResponseDetail | null;
+  /** Who the open response belongs to; undefined where contacts can't be seen. */
+  contact: ResponseContact | undefined;
 }) => {
   const location = useLocation();
   const navigation = useNavigation();
@@ -475,8 +529,8 @@ export const FormResponses = ({
       else params.delete(key);
     }
     if (resetPage) params.delete('page');
-    // A search answers for one environment and status; a new filter starts over.
-    if ('environment' in changes || 'status' in changes) setEmail('');
+    // A search answers for one status; a new filter starts over.
+    if ('status' in changes) setEmail('');
     setSearchParams(params, { preventScrollReset: true });
   };
   const openLink = (row: ResponseRow) => {
@@ -500,7 +554,6 @@ export const FormResponses = ({
       {
         intent: 'search',
         email: next,
-        environment: query.environment,
         status: query.status,
       },
       { method: 'post', encType: 'application/json' },
@@ -560,9 +613,7 @@ export const FormResponses = ({
   ];
 
   const rows = email ? (searched?.items ?? []) : (result?.items ?? []);
-  const tests = query.environment === 'development';
   const emptyText = (() => {
-    if (tests) return 'No test responses in this period. Send one from Preview.';
     if (query.status === 'spam') return 'No spam in this period.';
     return 'No responses in this period.';
   })();
@@ -577,8 +628,7 @@ export const FormResponses = ({
             Responses
           </h2>
           <p className="text-sm text-muted-foreground">
-            Production and test responses are kept apart. Spam is hidden from the accepted list and
-            never counts as a conversion.
+            Spam is kept out of the accepted list and never counts as a conversion.
           </p>
         </div>
         {canExport && (
@@ -605,7 +655,7 @@ export const FormResponses = ({
         </p>
       )}
       <DataTable
-        label={tests ? 'Test responses' : 'Responses'}
+        label="Responses"
         columns={columns}
         rows={rows}
         rowId={(row) => row.id}
@@ -613,15 +663,6 @@ export const FormResponses = ({
           search: { label: 'Find an exact email', value: email, onChange: search },
         })}
         filters={[
-          {
-            label: 'Environment',
-            value: tests ? 'test' : '',
-            choices: [
-              { value: '', label: 'Production' },
-              { value: 'test', label: 'Test' },
-            ],
-            onChange: (value) => update({ environment: value }),
-          },
           {
             label: 'Status',
             value: query.status === 'spam' ? 'spam' : '',
@@ -712,7 +753,10 @@ export const FormResponses = ({
           {shown && (
             <ResponseDetailView
               key={shown.id}
+              orgId={organization.id}
               detail={shown}
+              contact={contact}
+              canCreateContact={can(organization, 'contacts.create')}
               canManage={canManage}
               canDelete={can(organization, 'submissions.delete')}
               busy={busy}

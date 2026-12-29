@@ -13,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { channelText } from '@/features/reports/acquisition';
+import { channelText } from '@/lib/channels';
 import { formatDate, useFeedback, type FormResult } from './website-shared';
 
 type Environment = WebsiteAnalytics['environments'][number];
@@ -75,8 +75,8 @@ const problemText: Record<AnalyticsProblem, { title: string; text: string; setti
     text: 'An owner switched this off: responses from visitors who didn’t accept analytics have no source. Visits that accepted analytics are still linked.',
   },
   no_verified_domain: {
-    title: 'Production events are refused until the domain is verified',
-    text: 'Visits are accepted only from this website’s verified domains. Verify the domain above; test tracking from your own computer still works.',
+    title: 'Visits aren’t counted until the domain is verified',
+    text: 'Visits are accepted only from this website’s verified domains. Verify the domain above.',
   },
   website_archived: {
     title: 'This website is archived',
@@ -153,12 +153,7 @@ const Recent = ({ environment }: { environment: Environment }) =>
     <p className="text-sm text-muted-foreground">No events received recently.</p>
   ) : (
     <div className="rounded-md border border-divider bg-surface">
-      <Table
-        aria-label={
-          environment.environment === 'production' ? 'Recent events' : 'Recent test events'
-        }
-        className="text-sm"
-      >
+      <Table aria-label="Recent events" className="text-sm">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead scope="col" className="h-10 px-3 sm:px-4">
@@ -267,9 +262,6 @@ export const AnalyticsSection = ({
   canChange?: boolean;
 }) => {
   const production = analytics.environments.find(({ environment }) => environment === 'production');
-  const development = analytics.environments.find(
-    ({ environment }) => environment === 'development',
-  );
   return (
     <section aria-labelledby="website-analytics" className="min-w-0">
       <h2 id="website-analytics" className="text-lg font-semibold">
@@ -369,8 +361,7 @@ export const AnalyticsSection = ({
               </Code>
               <p>
                 Attribution is optional: a missing or wrong reference never stops a response. Use
-                the production tracking code from the same website and deployment as your API key.
-                Older Test keys use the test tracking code.
+                the tracking code from the same website as your API key.
               </p>
               {analytics.arrivalContext && (
                 <p>
@@ -399,19 +390,6 @@ export const AnalyticsSection = ({
                 notice; your consent tool decides when it starts.
               </p>
             </Guide>
-            {development && (
-              <Guide title="Test from your own computer">
-                <p>
-                  Use this code on <code>localhost</code>, a staging site or your verified domains
-                  while you build. Test visits never appear in reports.
-                </p>
-                <CopyField
-                  label="Test tracking code"
-                  value={trackingSnippet(development.trackingId, analytics.scriptUrl)}
-                />
-                <Recent environment={development} />
-              </Guide>
-            )}
           </>
         )}
       </div>

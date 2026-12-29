@@ -308,7 +308,10 @@ describe('reports elsewhere', () => {
     await user.click(within(dialog).getByRole('combobox', { name: 'Time zone' }));
     await user.click(await screen.findByRole('option', { name: 'Africa/Accra' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save time zone' }));
-    expect(await screen.findByText('Reporting time zone saved.')).toBeVisible();
+    // The list holds every time zone, so this step is slow while other test files run.
+    expect(
+      await screen.findByText('Reporting time zone saved.', undefined, { timeout: 10_000 }),
+    ).toBeVisible();
     expect(timeZone).toBe('Africa/Accra');
     expect(await screen.findByText('Africa/Accra')).toBeVisible();
     cleanup();

@@ -2,9 +2,15 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { connectSources } from '../../src/api/api-origin.ts';
 import { expectAccessible } from '../a11y';
-import { expectNoCspViolations, headerPolicy, watchCsp } from '../headers';
+import { expectNoCspViolations, watchCsp } from '../headers';
 import { memberState, ownerState } from '../stack';
-import { deployedTarget, readDeployedState, runPrefix } from './target';
+import {
+  deployedTarget,
+  expectedHeaders,
+  readDeployedState,
+  runPrefix,
+  runRespondent,
+} from './target';
 
 /**
  * A deployed dashboard and forms host, checked as people use them: transport security and
@@ -21,7 +27,7 @@ const target = deployedTarget();
 const state = readDeployedState();
 const prefix = runPrefix(state.runId);
 const formName = `${prefix} Verification form`;
-const respondent = `${prefix}@verify.example.test`;
+const respondent = runRespondent(state.runId);
 const formsPath = `/organizations/${state.orgId}/forms`;
 let formPath = '';
 let formLink = '';
@@ -39,7 +45,7 @@ test('both hosts use HTTPS with HSTS, and the dashboard sends its header policy'
   request,
 }) => {
   const dashboard = await request.get(`${target.baseUrl}/organizations`);
-  for (const [name, value] of Object.entries(headerPolicy.headers)) {
+  for (const [name, value] of expectedHeaders(target)) {
     expect(dashboard.headers()[name.toLowerCase()], name).toBe(value);
   }
   // The build's connect policy, first in <head>: this deployment's API and nothing else.
@@ -67,7 +73,12 @@ test('each host serves only its own surface, and the forms host sets no cookies'
   expect(ready?.ok()).toBe(true);
   // The dashboard's host forwards nothing: the API is reached on its own origin only.
   const forwarded = await page.goto(`${target.baseUrl}/api/v1/session`);
-  expect(forwarded?.status()).toBe(404);
+  if (target.baseUrl.startsWith('https:')) {
+    expect(forwarded?.status()).toBe(404);
+  } else {
+    // `vite preview` answers any address with the app itself: still nothing from the API.
+    expect(await forwarded?.headerValue('content-type')).toContain('text/html');
+  }
   expect(await context.cookies(target.formsOrigin)).toEqual([]);
   await context.close();
 });
@@ -75,7 +86,8 @@ test('each host serves only its own surface, and the forms host sets no cookies'
 test('the API lets only the dashboard’s own origin read its responses', async ({ request }) => {
   const session = `${target.apiOrigin}/api/v1/session`;
   const allowed = await request.get(session, { headers: { Origin: target.baseUrl } });
-  expect(allowed.status()).toBe(401);
+  // Signed in, so there is something to read.
+  expect(allowed.status()).toBe(200);
   expect(allowed.headers()['access-control-allow-origin']).toBe(target.baseUrl);
   expect(allowed.headers()['access-control-allow-credentials']).toBe('true');
   for (const origin of ['https://evil.example', target.formsOrigin, 'null']) {
@@ -174,6 +186,7 @@ test('core pages are accessible and within their Content Security Policy', async
     [`/organizations/${state.orgId}`, 'workspace home'],
     [`/organizations/${state.orgId}/websites`, 'websites'],
     [formsPath, 'forms'],
+    [`/organizations/${state.orgId}/contacts`, 'contacts'],
     [`/organizations/${state.orgId}/settings/privacy`, 'privacy settings'],
   ] as const) {
     await page.goto(path);
@@ -200,6 +213,8 @@ test.describe('signing in and out', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
   test('the session cookie is the API host’s alone, and signing out ends it', async ({ page }) => {
+    // Browsers accept a __Host- cookie over HTTPS only, which every deployment uses.
+    const secure = target.apiOrigin.startsWith('https:');
     await page.goto('/sign-in');
     await page.getByLabel('Email address').fill(target.owner);
     await page.getByLabel('Password', { exact: true }).fill(target.password);
@@ -208,13 +223,13 @@ test.describe('signing in and out', () => {
     await expect(menu).toBeVisible();
     // Host-only on the API's host, never on the dashboard's or the forms host.
     const session = (await page.context().cookies(target.apiOrigin)).find(
-      ({ name }) => name === '__Host-nithly_session',
+      ({ name }) => name === (secure ? '__Host-nithly_session' : 'nithly_session'),
     );
     expect(session).toMatchObject({
       domain: new URL(target.apiOrigin).hostname,
       path: '/',
       httpOnly: true,
-      secure: true,
+      secure,
       sameSite: 'Lax',
     });
     const elsewhere = await page.context().cookies([target.baseUrl, target.formsOrigin]);

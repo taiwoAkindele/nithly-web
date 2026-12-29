@@ -1,3 +1,4 @@
+import type { FormDetail } from '@/api/compatible';
 // The form page: the editor shell, its tabs, publishing and the form's lifecycle.
 import { useEffect, useMemo, useState } from 'react';
 import { Ellipsis } from 'lucide-react';
@@ -33,14 +34,14 @@ import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/layouts/page-header';
 import { cn } from '@/lib/utils';
 import {
-  type FormDetail,
+  effectiveMapping,
   type FormNotifications,
   type FormDraftInput,
   type ResponseDetail,
 } from '@/api/contracts/contracts';
 import { FormBuilder } from './form-builder';
-import { problemsFor } from './form-draft';
-import { FormPreview, answerMessage, type PreviewAnswers } from './form-preview';
+import { problemsFor, type Mapping } from './form-draft';
+import { FormPreview } from './form-preview';
 import { FormResponses, type ResponsesView } from '@/features/responses/form-responses';
 import { FormShare } from './form-share';
 import { archiveDescription } from './forms';
@@ -139,10 +140,14 @@ const intakeNote = (form: FormDetail) => {
     return `${form.website.name}’s domain isn’t verified yet, so this form takes no responses until it is.`;
   }
   if (!form.collection.ready) {
-    return 'This form takes no real responses until your workspace’s privacy setup is complete and Nithly approves it. The Share tab says what’s left.';
+    return 'This form takes no responses until your workspace’s privacy setup is complete. The Share tab says what’s left.';
   }
   return null;
 };
+
+/** A draft and its mapping as one comparable text; the mapping's order means nothing. */
+const serialise = (draft: FormDraftInput, mapping: Mapping | null) =>
+  JSON.stringify([draft, mapping && Object.entries(mapping).sort(([a], [b]) => (a < b ? -1 : 1))]);
 
 const FormEditor = ({
   form,
@@ -150,12 +155,14 @@ const FormEditor = ({
   notifications,
   responses,
   detail,
+  contact,
 }: {
   form: FormDetail;
   organization: ReturnType<typeof useLoaderData<typeof loadForm>>['organization'];
   notifications: FormNotifications;
   responses: ResponsesView | null;
   detail: ResponseDetail | null;
+  contact: ReturnType<typeof useLoaderData<typeof loadForm>>['contact'];
 }) => {
   const location = useLocation();
   const canReadResponses = can(organization, 'submissions.read');
@@ -168,11 +175,19 @@ const FormEditor = ({
   const archived = form.status === 'archived';
   const editable = canManage && !archived;
   const saved = form.draft as FormDraftInput;
+  // Null while the server doesn't keep contacts yet; then nothing about them is shown or sent.
+  const savedMapping: Mapping | null =
+    form.contactMapping === undefined
+      ? null
+      : effectiveMapping(form.draft, form.contactMapping ?? undefined);
+  const savedJson = serialise(saved, savedMapping);
   const [draft, setDraft] = useState<FormDraftInput>(saved);
+  const [mapping, setMapping] = useState(savedMapping);
+  const draftJson = serialise(draft, mapping);
   const [sentDraft, setSentDraft] = useState<string | null>(null);
   const [base, setBase] = useState(() => ({
     revision: form.draftRevision,
-    json: JSON.stringify(form.draft),
+    json: savedJson,
   }));
   const saving = useFetcher<typeof manageForm>();
   // When the saved draft moves on, take it, with the identifiers the server gave new questions:
@@ -180,27 +195,25 @@ const FormEditor = ({
   // counts as saved only if the save succeeded: refused because someone else saved first, the
   // page keeps its edits and says so, instead of quietly taking theirs.
   if (base.revision !== form.draftRevision) {
-    const local = JSON.stringify(draft);
-    const sentWasSaved = local === sentDraft && saving.data?.notice !== undefined;
-    if (local === base.json || sentWasSaved) setDraft(saved);
-    setBase({ revision: form.draftRevision, json: JSON.stringify(form.draft) });
+    const sentWasSaved = draftJson === sentDraft && saving.data?.notice !== undefined;
+    if (draftJson === base.json || sentWasSaved) {
+      setDraft(saved);
+      setMapping(savedMapping);
+    }
+    setBase({ revision: form.draftRevision, json: savedJson });
   }
   const [openField, setOpenField] = useState<string | null>(null);
-  const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(saved), [draft, saved]);
-  const problems = useMemo(() => problemsFor(draft), [draft]);
+  const dirty = draftJson !== savedJson;
+  const problems = useMemo(() => problemsFor(draft, mapping ?? {}), [draft, mapping]);
 
   const publishing = useFetcher<typeof manageForm>();
   const lifecycle = useFetcher<typeof manageForm>();
-  const testing = useFetcher<typeof manageForm>();
   const notifying = useFetcher<typeof manageForm>();
   const [renaming, setRenaming] = useState(false);
   const [confirming, setConfirming] = useState<'publish' | 'archive' | null>(null);
-  const [attemptId, setAttemptId] = useState(() => crypto.randomUUID());
-  const [testKey, setTestKey] = useState(0);
   useFeedback(saving);
   useFeedback(publishing, { onDone: () => setConfirming(null) });
   useFeedback(lifecycle, { onDone: () => setConfirming(null) });
-  useFeedback(testing);
   useFeedback(notifying);
   const busy = [saving, publishing, lifecycle].some((fetcher) => fetcher.state !== 'idle');
 
@@ -216,10 +229,14 @@ const FormEditor = ({
   }, [dirty]);
 
   const save = () => {
-    const json = JSON.stringify(draft);
-    setSentDraft(json);
+    setSentDraft(draftJson);
     void saving.submit(
-      { intent: 'save', draftRevision: form.draftRevision, draft: json },
+      {
+        intent: 'save',
+        draftRevision: form.draftRevision,
+        draft: JSON.stringify(draft),
+        ...(mapping && { contactMapping: JSON.stringify(mapping) }),
+      },
       { method: 'post', encType: 'application/json' },
     );
   };
@@ -233,21 +250,6 @@ const FormEditor = ({
     (form.currentVersion !== null && !form.draftChanged);
   const firstPublish = form.currentVersion === null;
   const note = intakeNote(form);
-  const testReason = (() => {
-    if (!canManage) return 'Only people who can manage forms can send test responses.';
-    if (archived) return 'Restore this form to send test responses.';
-    if (dirty) return 'Save your changes to send a test response.';
-    if (problems.length > 0) return 'Fix the problems listed under Build to send a test response.';
-    return undefined;
-  })();
-  const testErrors = Object.fromEntries(
-    Object.entries(testing.data?.testErrors ?? {}).flatMap(([fieldId, code]) => {
-      const field = draft.fields.find((item) => item.id === fieldId);
-      return field ? [[fieldId, answerMessage(field, code)]] : [];
-    }),
-  );
-  const tested = testing.state === 'idle' ? testing.data?.tested : undefined;
-
   const actions = editable ? (
     <div className="flex flex-wrap items-center gap-2">
       <Button size="sm" variant="secondary" disabled={!dirty || busy} onClick={save}>
@@ -382,7 +384,11 @@ const FormEditor = ({
             )}
             <FormBuilder
               draft={draft}
-              onChange={setDraft}
+              mapping={mapping}
+              onChange={(next, nextMapping) => {
+                setDraft(next);
+                if (nextMapping) setMapping(nextMapping);
+              }}
               problems={problems}
               disabled={!editable}
               openField={openField}
@@ -397,12 +403,7 @@ const FormEditor = ({
               Live preview
             </h2>
             <div className="rounded-md border border-divider bg-surface p-4 sm:p-5">
-              <FormPreview
-                draft={draft}
-                policyUrl={draft.privacy.policyUrl}
-                disabledReason="Send test responses from Preview."
-                headingLevel="h3"
-              />
+              <FormPreview draft={draft} policyUrl={draft.privacy.policyUrl} headingLevel="h3" />
             </div>
           </section>
         </div>
@@ -411,54 +412,12 @@ const FormEditor = ({
       {tab === 'preview' && (
         <div className="mx-auto max-w-2xl space-y-4">
           <p className="text-sm text-muted-foreground">
-            Only your team can see this preview. A test response is saved as test data and never
-            counts as a conversion.
+            Only your team can see this preview. Try the questions and their checks: nothing is sent
+            or saved. To follow a real response from start to finish, publish the form and send one
+            from its link.
           </p>
-          <div aria-live="polite">
-            {tested && (
-              <Alert variant="success" title="Test response saved">
-                <p>It’s kept as test data, separate from real responses.</p>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className="mt-3"
-                  onClick={() => {
-                    setTestKey((key) => key + 1);
-                    setAttemptId(crypto.randomUUID());
-                  }}
-                >
-                  Send another
-                </Button>
-              </Alert>
-            )}
-            {testing.data?.error && testing.state === 'idle' && (
-              <RequestError {...testing.data.error} />
-            )}
-          </div>
           <div className="rounded-md border border-divider bg-surface p-4 sm:p-5">
-            <FormPreview
-              key={testKey}
-              draft={draft}
-              policyUrl={draft.privacy.policyUrl}
-              pending={testing.state !== 'idle'}
-              errors={testErrors}
-              submitLabel="Send test response"
-              disabledReason={tested ? 'Sent. Choose Send another to send a new one.' : testReason}
-              onSubmit={(answers: PreviewAnswers, marketingConsent: boolean) => {
-                const nextAttempt = testing.data?.testErrors ? crypto.randomUUID() : attemptId;
-                setAttemptId(nextAttempt);
-                void testing.submit(
-                  {
-                    intent: 'test',
-                    attemptId: nextAttempt,
-                    draftRevision: form.draftRevision,
-                    answers,
-                    marketingConsent,
-                  },
-                  { method: 'post', encType: 'application/json' },
-                );
-              }}
-            />
+            <FormPreview draft={draft} policyUrl={draft.privacy.policyUrl} />
           </div>
         </div>
       )}
@@ -473,7 +432,13 @@ const FormEditor = ({
       )}
 
       {tab === 'responses' && responses && (
-        <FormResponses organization={organization} form={form} view={responses} detail={detail} />
+        <FormResponses
+          organization={organization}
+          form={form}
+          view={responses}
+          detail={detail}
+          contact={contact}
+        />
       )}
 
       {tab === 'settings' && (
@@ -571,7 +536,8 @@ const FormEditor = ({
 
 /** One form: build, preview and settings. */
 export const FormPage = () => {
-  const { organization, form, notifications, responses, detail } = useLoaderData<typeof loadForm>();
+  const { organization, form, notifications, responses, detail, contact } =
+    useLoaderData<typeof loadForm>();
   return (
     <FormEditor
       key={form.id}
@@ -580,6 +546,7 @@ export const FormPage = () => {
       notifications={notifications}
       responses={responses}
       detail={detail}
+      contact={contact}
     />
   );
 };

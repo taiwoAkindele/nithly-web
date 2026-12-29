@@ -4,7 +4,7 @@ How a business sees its conversions: what the Reports page shows, where else cou
 
 ## What a conversion is
 
-A response one of the business's forms accepted on a verified website. It is counted by the server when the response is stored, whichever way it arrived: the hosted page, the embedded form or the API. Spam and test responses are never counted. Deleting a response, at the person's request or when its retention runs out, keeps its conversion counted, with nothing personal behind it.
+A response one of the business's forms accepted on a verified website. It is counted by the server when the response is stored, whichever way it arrived: the hosted page, the embedded form or the API. Spam is never counted. Deleting a response, at the person's request or when its retention runs out, keeps its conversion counted, with nothing personal behind it.
 
 ## The Reports page
 

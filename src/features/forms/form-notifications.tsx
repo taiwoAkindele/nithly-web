@@ -187,7 +187,6 @@ export const FormNotificationsSection = ({
                   <span className="font-medium">
                     {delivery.recipient ? personName(delivery.recipient) : 'A former member'}
                   </span>
-                  {delivery.test && <span className="text-muted-foreground"> · Test</span>}
                   {reason && <span className="block text-muted-foreground">{reason}</span>}
                 </span>
                 <span className="flex items-center gap-2">

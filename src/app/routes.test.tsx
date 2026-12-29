@@ -798,7 +798,98 @@ describe('marketing foundation', () => {
       within(removeRow)
         .getAllByText(/allowed/i)
         .map((cell) => cell.textContent),
-    ).toEqual(['Allowed', 'Not allowed']);
+    ).toEqual(['Allowed', 'Allowed', 'Not allowed']);
+  });
+
+  it('gives a member contact access, and lets only owners choose administrators', async () => {
+    const base = `${apiOrigin}/api/v1/organizations/${organization.id}`;
+    const memberId = '4b8e2c1d-7f6a-4e5b-8d9c-0a1b2c3d4e5f';
+    const row = {
+      id: memberId,
+      email: 'bola@example.test',
+      name: 'Bola Ade',
+      role: 'member',
+      joinedAt: null,
+      contactAccess: null as string[] | null,
+    };
+    let workspace: typeof organization = organization;
+    const bodies: unknown[] = [];
+    const fetch = withAccount(async (path, options) => {
+      const { origin, pathname } = new URL(String(path));
+      const endpoint = `${origin}${pathname}`;
+      switch (endpoint) {
+        case `${apiOrigin}/api/v1/organizations`:
+          return Response.json([workspace]);
+        case base:
+          return Response.json(workspace);
+        case `${base}/seats`:
+          return Response.json(seats);
+        case `${base}/members/page`:
+          return Response.json({ items: [row], page: 1, pageSize: 20, total: 1 });
+        case `${base}/members/${memberId}/access`: {
+          const body = JSON.parse(String(options?.body)) as { contactAccess: string[] };
+          bodies.push(body);
+          row.contactAccess = body.contactAccess;
+          return Response.json({ id: memberId, ...body });
+        }
+        default:
+          throw new Error(`Unexpected request ${endpoint}`);
+      }
+    });
+    const user = open(`/organizations/${organization.id}/team`, fetch);
+    const tableRow = await screen.findByRole('row', { name: /Bola Ade/ });
+    expect(within(tableRow).getByText('None')).toBeVisible();
+    await user.click(within(tableRow).getByRole('button', { name: /Actions for/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Change access' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Change access' }));
+    // Editing needs to see contacts, so choosing one chooses both.
+    await user.click(dialog.getByRole('checkbox', { name: /Edit contacts/ }));
+    expect(dialog.getByRole('checkbox', { name: 'View contacts' })).toBeChecked();
+    await user.click(dialog.getByRole('button', { name: 'Save access' }));
+    expect(await screen.findByText('Access changed.')).toBeVisible();
+    expect(bodies).toEqual([{ role: 'member', contactAccess: ['contacts.read', 'contacts.edit'] }]);
+    expect(await screen.findByText('Custom')).toBeVisible();
+    cleanup();
+
+    // An administrator who can't export can't give export, and sees no role choice.
+    workspace = {
+      ...organization,
+      role: 'administrator',
+      permissions: rolePermissions.administrator.filter((name) => name !== 'contacts.export'),
+    };
+    const administrator = open(`/organizations/${organization.id}/team`, fetch);
+    await administrator.click(await screen.findByRole('button', { name: /Actions for/ }));
+    await administrator.click(await screen.findByRole('menuitem', { name: 'Change access' }));
+    const limited = within(await screen.findByRole('dialog', { name: 'Change access' }));
+    expect(limited.queryByRole('combobox', { name: 'Role' })).not.toBeInTheDocument();
+    expect(limited.getByRole('checkbox', { name: 'Export contacts' })).toBeDisabled();
+  });
+
+  it('reads answers from a newer server: unknown permissions, roles and fields grant nothing', async () => {
+    const newer = {
+      ...organization,
+      role: 'auditor',
+      permissions: ['workspace.read', 'members.read', 'billing.manage'],
+      plan: 'pro',
+    };
+    const fetch = withAccount(async (path, options) => {
+      expect(new Headers(options?.headers).get('Accept')).toBe('application/json;v=2');
+      const { origin, pathname } = new URL(String(path));
+      switch (`${origin}${pathname}`) {
+        case `${apiOrigin}/api/v1/organizations`:
+          return Response.json([newer]);
+        case `${apiOrigin}/api/v1/organizations/${organization.id}`:
+          return Response.json(newer);
+        case `${apiOrigin}/api/v1/organizations/${organization.id}/seats`:
+          return Response.json({ ...seats, trial: true });
+        default:
+          throw new Error(`Unexpected request ${String(path)}`);
+      }
+    });
+    open(`/organizations/${organization.id}/settings/general`, fetch);
+    expect(await screen.findByRole('heading', { name: 'General' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Forms' })).not.toBeInTheDocument();
   });
 
   it('edits the name in place and changes the password in a dialog without leaving errors behind', async () => {

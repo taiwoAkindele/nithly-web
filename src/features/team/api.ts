@@ -1,28 +1,32 @@
 import type { z } from 'zod';
+import { readable } from '@/api/compatible';
 import { directoryParams, request } from '@/api/transport';
 import {
   acknowledged,
   createdInvitation,
   invitationPreview,
-  invitationPage,
   invitationResponsePreview,
-  memberPage,
-  organization,
+  memberAccess,
   type inviteMember,
   type invitationProof,
   type joinInvitedOrganization,
   type InvitationPageQuery,
   type MemberPageQuery,
+  type setMemberAccess,
 } from '@/api/contracts/contracts';
 
 /** The team endpoints. */
 export const teamApi = {
   membersPage: (id: string, query: MemberPageQuery, signal: AbortSignal) =>
-    request(`/organizations/${id}/members/page?${directoryParams(query)}`, memberPage, signal),
+    request(
+      `/organizations/${id}/members/page?${directoryParams(query)}`,
+      readable.memberPage,
+      signal,
+    ),
   invitationsPage: (id: string, query: InvitationPageQuery, signal: AbortSignal) =>
     request(
       `/organizations/${id}/invitations/page?${directoryParams(query)}`,
-      invitationPage,
+      readable.invitationPage,
       signal,
     ),
   invite: (id: string, body: z.infer<typeof inviteMember>, signal: AbortSignal) =>
@@ -39,10 +43,17 @@ export const teamApi = {
     ),
   removeMember: (id: string, memberId: string, signal: AbortSignal) =>
     request(`/organizations/${id}/members/${memberId}`, acknowledged, signal, undefined, 'DELETE'),
+  setAccess: (
+    id: string,
+    memberId: string,
+    body: z.infer<typeof setMemberAccess>,
+    signal: AbortSignal,
+  ) =>
+    request(`/organizations/${id}/members/${memberId}/access`, memberAccess, signal, body, 'PUT'),
   invitation: (id: string, signal: AbortSignal) =>
     request(`/invitations/${id}`, invitationPreview, signal),
   acceptInvitation: (id: string, signal: AbortSignal) =>
-    request(`/invitations/${id}/accept`, organization, signal, {}),
+    request(`/invitations/${id}/accept`, readable.organization, signal, {}),
   previewInvitationResponse: (
     id: string,
     body: z.infer<typeof invitationProof>,
@@ -54,5 +65,5 @@ export const teamApi = {
     id: string,
     body: z.infer<typeof joinInvitedOrganization>,
     signal: AbortSignal,
-  ) => request(`/invitations/${id}/join`, organization, signal, body),
+  ) => request(`/invitations/${id}/join`, readable.organization, signal, body),
 };

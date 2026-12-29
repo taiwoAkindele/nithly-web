@@ -14,11 +14,11 @@ export const collectionReasons = (
   return blockers.map((blocker) => {
     switch (blocker) {
       case 'suspended':
-        return 'Real responses are suspended for this workspace. Contact Nithly support to find out more.';
+        return 'Responses are suspended for this workspace. Contact Nithly support to find out more.';
       case 'review_rejected':
-        return 'After a review, real responses stay off for this workspace. Contact Nithly support to find out more.';
+        return 'After a review, responses stay off for this workspace. Contact Nithly support to find out more.';
       case 'under_review':
-        return 'Nithly is reviewing this workspace, so real responses are paused. We’ll contact the workspace owners if we need anything.';
+        return 'Nithly is reviewing this workspace, so responses are paused. We’ll contact the workspace owners if we need anything.';
       case 'retention_unconfirmed':
         return `Confirm how long responses are kept${where}.`;
     }

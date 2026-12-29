@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import snapshot from '../../../contract/api-contract.json';
 import * as web from './contracts';
+import webAnswerCases from './answers.cases.json';
 import webCases from './hostname.cases.json';
 import { normalizeHostname } from './hostname';
 
@@ -20,6 +21,7 @@ const contract = z
     permissions: z.array(z.string()),
     rolePermissions: z.record(z.string(), z.array(z.string())),
     hostnameCases: z.array(z.unknown()),
+    answerCases: z.unknown(),
     schemas: z.record(z.string(), z.unknown()),
   })
   .parse(snapshot);
@@ -51,6 +53,16 @@ describe('browser contracts', () => {
     expect(web.apiBase).toBe(contract.apiBase);
     expect(web.permissions).toEqual(contract.permissions);
     expect(web.rolePermissions).toEqual(contract.rolePermissions);
+  });
+
+  it('check answers by the same rules as the server', () => {
+    expect(webAnswerCases, 'answers.cases.json differs from the server’s').toEqual(
+      contract.answerCases,
+    );
+    const definition = web.formDefinition.parse(webAnswerCases.definition);
+    for (const { answers, result } of webAnswerCases.cases) {
+      expect(JSON.parse(JSON.stringify(web.checkAnswers(definition, answers)))).toEqual(result);
+    }
   });
 
   it('read host names by the same rules as the server', () => {

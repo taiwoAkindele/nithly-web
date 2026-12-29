@@ -1,7 +1,8 @@
+import type { FormDetail } from '@/api/compatible';
 // A form's Settings tab: privacy, team notifications, details and published versions.
 import { Link, type useFetcher } from 'react-router';
 import { Button } from '@/components/ui/button';
-import type { FormDetail, FormDraftInput, FormNotifications } from '@/api/contracts/contracts';
+import type { FormDraftInput, FormNotifications } from '@/api/contracts/contracts';
 import { SettingsRow, SettingsSection } from '@/app/settings-layout';
 import { StatusBadge } from '@/components/status-badge';
 import { PrivacyEditor } from './privacy-editor';

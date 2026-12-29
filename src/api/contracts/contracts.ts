@@ -10,17 +10,43 @@ import {
   privacyDetails,
   privacyRetention,
 } from './form-contracts';
+import {
+  contactMapping,
+  contactMappingInput,
+  contactRetentionDays,
+  personContact,
+} from './contact-contracts';
 
+export * from './answers';
+export * from './contact-contracts';
 export * from './form-contracts';
 
 export const apiBase = '/api/v1';
 export const id = z.uuid();
 const email = z.email().max(254);
-export const role = z.enum(['owner', 'member']);
+export const role = z.enum(['owner', 'administrator', 'member']);
 
 /**
- * Every workspace capability has a name. Code checks permissions, never roles, so a new
- * role (such as Administrator) is a change to `rolePermissions` alone.
+ * What a person may do with contacts, each granted on its own. A role gives a starting set
+ * (`rolePermissions`); a person's own contact access, when set, replaces that set entirely.
+ */
+export const contactPermissions = [
+  'contacts.read',
+  'contacts.create',
+  'contacts.edit',
+  'contacts.assign',
+  'contacts.import',
+  'contacts.export',
+  'contacts.delete',
+  'contacts.settings',
+] as const;
+export const contactPermission = z.enum(contactPermissions);
+/** Null: the role's own set. */
+export const contactAccess = z.array(contactPermission).max(contactPermissions.length).nullable();
+
+/**
+ * Every workspace capability has a name. Code checks permissions, never roles, so a new role is a
+ * change to `rolePermissions` alone. Permissions a client doesn't recognise grant it nothing.
  */
 export const permissions = [
   'workspace.read',
@@ -28,6 +54,10 @@ export const permissions = [
   'members.read',
   'members.invite',
   'members.remove',
+  /** Set a member's contact access. */
+  'members.access',
+  /** Make someone an administrator, or a member again. */
+  'members.roles',
   'invitations.read',
   'invitations.manage',
   'websites.read',
@@ -45,14 +75,24 @@ export const permissions = [
   'privacy.read',
   'privacy.manage',
   'reports.read',
+  ...contactPermissions,
 ] as const;
 export const permission = z.enum(permissions);
 export type Role = z.infer<typeof role>;
 export type Permission = z.infer<typeof permission>;
+export type ContactPermission = z.infer<typeof contactPermission>;
+
+/** Kept with owners: permanent erasure, retention, and who is an administrator. */
+const ownerOnly = ['submissions.delete', 'privacy.manage', 'members.roles'] as const;
+type OwnerOnly = (typeof ownerOnly)[number];
 export const rolePermissions = {
   owner: permissions,
-  // Members see form definitions and conversion counts but no personal data. Reading, exporting
-  // and deleting responses, and privacy settings, stay with owners until the role model grows.
+  administrator: permissions.filter(
+    (name): name is Exclude<Permission, OwnerOnly> =>
+      !(ownerOnly as readonly string[]).includes(name),
+  ),
+  // Members see form definitions and conversion counts but no personal data. Contacts are personal
+  // data, so a member has no contact access until someone who may grant it does.
   member: ['workspace.read', 'members.read', 'websites.read', 'forms.read', 'reports.read'],
 } as const satisfies Record<Role, readonly Permission[]>;
 
@@ -89,12 +129,15 @@ export const memberDirectoryRow = z.strictObject({
   role,
   name: z.string().min(1).nullable(),
   joinedAt: z.iso.datetime().nullable(),
+  /** The person's own contact access; null while they have their role's. */
+  contactAccess,
 });
 
 export const invitationDirectoryRow = z.strictObject({
   id,
   email,
-  role: z.literal('member'),
+  role: role.exclude(['owner']),
+  contactAccess,
   status: invitationStatus,
   inviter: z.string().min(1).nullable(),
   sentAt: z.iso.datetime().nullable(),
@@ -145,6 +188,11 @@ export const apiError = z.strictObject({
     'export_too_large',
     'response_restricted',
     'too_many_records',
+    'stale_contact',
+    'contact_exists',
+    'contact_restricted',
+    'import_running',
+    'import_invalid',
     'rate_limited',
     'unavailable',
     'internal',
@@ -225,7 +273,17 @@ export const organization = z.strictObject({
 });
 export const organizations = z.array(organization);
 export const members = z.array(z.strictObject({ id, email, role }));
-export const inviteMember = z.strictObject({ email: accountEmail });
+/** Omitted: a member with the member's contact access, which is none. */
+export const inviteMember = z.strictObject({
+  email: accountEmail,
+  role: role.exclude(['owner']).optional(),
+  contactAccess: contactAccess.optional(),
+});
+export const setMemberAccess = z.strictObject({
+  role: role.exclude(['owner']),
+  contactAccess,
+});
+export const memberAccess = setMemberAccess.extend({ id });
 export const invitation = z.strictObject({ id, email, expiresAt: z.iso.datetime() });
 export const invitations = z.array(invitation);
 export const createdInvitation = invitation.extend({ url: z.url(), delivered: z.boolean() });
@@ -414,6 +472,8 @@ export const formDetail = z.strictObject({
   /** The workspace's privacy readiness for this form, with its own policy link counted. */
   collection: collectionReadiness,
   draft: formDraft,
+  /** Which questions save to a contact; null while the form was never asked. */
+  contactMapping: contactMapping.nullable(),
   /** True when the draft differs from the published version, or nothing is published. */
   draftChanged: z.boolean(),
   currentVersion: z.number().int().positive().nullable(),
@@ -446,6 +506,8 @@ export const renameForm = z.strictObject({ revision: expectedRevision, name: for
 export const saveFormDraft = z.strictObject({
   draftRevision: expectedRevision,
   draft: formDraftInput,
+  /** Omitted by dashboards that don't know it: questions that stay keep what they save to. */
+  contactMapping: contactMappingInput.nullable().optional(),
 });
 export const publishForm = z.strictObject({ draftRevision: expectedRevision });
 const testAnswer = z.union([z.string().max(20_000), z.array(z.string().max(64)).max(50)]);
@@ -709,12 +771,19 @@ export const personalData = z.strictObject({
   /** Every record found; more than the limit can't be handled here. */
   total: z.number().int().nonnegative(),
   records: z.array(personRecord).max(personalDataLimit),
+  /** Their contact, for people who may see contacts and responses. */
+  contact: personContact.nullable(),
+  /** They unsubscribed from marketing. Kept when everything else is deleted. */
+  unsubscribed: z.boolean(),
 });
 /** Deleting everything for one address: the address is typed again to confirm. */
 export const deletePersonalData = personalDataQuery.extend({
   confirm: z.string().trim().toLowerCase().max(254),
 });
-export const personalDataDeleted = z.strictObject({ deleted: z.number().int().nonnegative() });
+export const personalDataDeleted = z.strictObject({
+  deleted: z.number().int().nonnegative(),
+  contacts: z.number().int().nonnegative(),
+});
 export const responseExportRequest = responseFilter;
 /** A single-use download code: 32 random bytes, base64url. */
 export const exportTicket = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
@@ -767,6 +836,8 @@ export const privacySettings = z.strictObject({
   hold: collectionHold.nullable(),
   /** Analytics retention in force (the defaults until an owner saves it), and the defaults. */
   analytics: z.strictObject({ retention: analyticsRetention, defaults: analyticsRetention }),
+  /** Days without activity after which contacts are deleted. Null: kept until deleted. */
+  contactRetentionDays,
   readiness: collectionReadiness,
   updatedAt: z.iso.datetime().nullable(),
   updatedBy: websitePerson.nullable(),
@@ -779,6 +850,11 @@ export const savePrivacyRetention = privacyRetention.extend({
 });
 /** Applies to analytics received afterwards; what is stored keeps its own expiry. */
 export const saveAnalyticsRetention = analyticsRetention.extend({
+  revision: z.number().int().nonnegative(),
+});
+/** Applies to contacts already stored: the next sweep moves the inactive ones to deleted. */
+export const saveContactRetention = z.strictObject({
+  days: contactRetentionDays,
   revision: z.number().int().nonnegative(),
 });
 export type PrivacySettingsView = z.infer<typeof privacySettings>;

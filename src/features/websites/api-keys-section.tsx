@@ -161,7 +161,6 @@ const KeysTable = ({ keys, onRevoke }: { keys: KeyView[]; onRevoke?: (key: KeyVi
       <TableRow>
         <TableHead>Name</TableHead>
         <TableHead>Key</TableHead>
-        <TableHead>Submissions</TableHead>
         <TableHead>Created</TableHead>
         <TableHead>Last used</TableHead>
         <TableHead>{onRevoke ? <span className="sr-only">Actions</span> : 'Revoked'}</TableHead>
@@ -170,11 +169,17 @@ const KeysTable = ({ keys, onRevoke }: { keys: KeyView[]; onRevoke?: (key: KeyVi
     <TableBody>
       {keys.map((key) => (
         <TableRow key={key.id}>
-          <TableCell className="whitespace-normal wrap-anywhere font-medium">{key.name}</TableCell>
+          <TableCell className="whitespace-normal wrap-anywhere font-medium">
+            {key.name}
+            {key.environment === 'development' && (
+              <div className="font-normal text-muted-foreground">
+                No longer works. Revoke it and create a new key.
+              </div>
+            )}
+          </TableCell>
           <TableCell>
             <code>{key.prefix}…</code>
           </TableCell>
-          <TableCell>{key.environment === 'development' ? 'Legacy test' : 'Full flow'}</TableCell>
           <TableCell>
             {formatDate(key.createdAt)}
             <div className="text-muted-foreground">

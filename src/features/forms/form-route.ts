@@ -3,9 +3,14 @@ import { type ActionFunctionArgs, type LoaderFunctionArgs } from 'react-router';
 import { ApiFailure, formFailure, requireAuthentication } from '@/api/transport';
 import { formsApi } from './api';
 import { responsesApi } from '@/features/responses/api';
+import { contactsApi } from '@/features/contacts/api';
 import { workspacesApi } from '@/features/workspaces/api';
-import { formDraftInput, formName, type ResponseFilter } from '@/api/contracts/contracts';
-import { type PreviewAnswers } from './form-preview';
+import {
+  contactMappingInput,
+  formDraftInput,
+  formName,
+  type ResponseFilter,
+} from '@/api/contracts/contracts';
 import {
   openedResponse,
   readResponsesQuery,
@@ -13,6 +18,7 @@ import {
   type ResponsesResult,
   type ResponsesView,
 } from '@/features/responses/form-responses';
+import { can } from '@/lib/permissions';
 import { routeIds } from './forms';
 
 export const tabs = [
@@ -72,20 +78,28 @@ export const loadForm = async ({ params, request }: LoaderFunctionArgs) => {
         : Promise.resolve([null, null] as const),
     ]),
   );
-  return { organization, form, notifications, responses, detail };
+  // Optional: the response still opens if its contact can't be read.
+  const contact =
+    detail && can(organization, 'contacts.read')
+      ? await contactsApi.forResponse(orgId, detail.id, signal).then(
+          (found) => found.contact,
+          (error: unknown) => {
+            if (signal.aborted) throw error;
+            return undefined;
+          },
+        )
+      : undefined;
+  return { organization, form, notifications, responses, detail, contact };
 };
 
 export type FormResult = ResponsesResult & {
   notice?: string;
   error?: ReturnType<typeof formFailure>;
   fields?: Record<string, string>;
-  /** Answer problems from a test response, by field. */
-  testErrors?: Record<string, string>;
-  tested?: { submissionId: string };
 };
 
 type Intent =
-  | { intent: 'save'; draftRevision: number; draft: string }
+  | { intent: 'save'; draftRevision: number; draft: string; contactMapping?: string }
   | { intent: 'publish'; draftRevision: number }
   | { intent: 'rename'; revision: number; name: unknown }
   | { intent: 'notifications'; revision: number; userIds: string[] }
@@ -95,19 +109,7 @@ type Intent =
   | { intent: 'restrict'; submissionId: string; restricted: boolean }
   | { intent: 'withdraw' | 'delete'; submissionId: string }
   | ({ intent: 'export' } & ResponseFilter)
-  | {
-      intent: 'search';
-      email: string;
-      environment: ResponseFilter['environment'];
-      status: ResponseFilter['status'];
-    }
-  | {
-      intent: 'test';
-      attemptId: string;
-      draftRevision: number;
-      answers: PreviewAnswers;
-      marketingConsent: boolean;
-    };
+  | { intent: 'search'; email: string; status: ResponseFilter['status'] };
 
 const notices = {
   close: 'Form closed. It no longer takes responses.',
@@ -139,14 +141,23 @@ export const manageForm = async ({ params, request }: ActionFunctionArgs): Promi
     switch (body.intent) {
       case 'save': {
         const draft = formDraftInput.safeParse(parseJson(body.draft));
-        if (!draft.success) {
+        const mapping = contactMappingInput
+          .optional()
+          .safeParse(
+            body.contactMapping === undefined ? undefined : parseJson(body.contactMapping),
+          );
+        if (!draft.success || !mapping.success) {
           return { error: { message: 'Check the form and try again.', requestId: undefined } };
         }
         await requireAuthentication(
           formsApi.saveFormDraft(
             orgId,
             formId,
-            { draftRevision: body.draftRevision, draft: draft.data },
+            {
+              draftRevision: body.draftRevision,
+              draft: draft.data,
+              ...(mapping.data && { contactMapping: mapping.data }),
+            },
             signal,
           ),
         );
@@ -176,22 +187,6 @@ export const manageForm = async ({ params, request }: ActionFunctionArgs): Promi
           ),
         );
         return { notice: 'Notifications saved.' };
-      }
-      case 'test': {
-        const result = await requireAuthentication(
-          formsApi.sendTestSubmission(
-            orgId,
-            formId,
-            {
-              attemptId: body.attemptId,
-              draftRevision: body.draftRevision,
-              answers: body.answers,
-              marketingConsent: body.marketingConsent,
-            },
-            signal,
-          ),
-        );
-        return { tested: { submissionId: result.submissionId } };
       }
       case 'review': {
         const reviewed = await requireAuthentication(
@@ -236,21 +231,21 @@ export const manageForm = async ({ params, request }: ActionFunctionArgs): Promi
         return { notice: 'Response deleted.' };
       }
       case 'export': {
-        const { environment, status, from, to } = body;
+        const { status, from, to } = body;
         const download = await requireAuthentication(
           responsesApi.createResponseExport(
             orgId,
             formId,
-            { environment, status, ...(from && { from }), ...(to && { to }) },
+            { environment: 'production', status, ...(from && { from }), ...(to && { to }) },
             signal,
           ),
         );
         return { download };
       }
       case 'search': {
-        const { email, environment, status } = body;
+        const { email, status } = body;
         const result = await requireAuthentication(
-          responsesApi.searchResponses(orgId, formId, { email, environment, status }, signal),
+          responsesApi.searchResponses(orgId, formId, { email, status }, signal),
         );
         return { search: { ...result, email } };
       }
@@ -260,7 +255,6 @@ export const manageForm = async ({ params, request }: ActionFunctionArgs): Promi
     }
   } catch (error) {
     if (error instanceof ApiFailure && error.status === 422 && error.fields) {
-      if (body.intent === 'test') return { testErrors: error.fields };
       if (
         body.intent === 'rename' ||
         body.intent === 'notifications' ||

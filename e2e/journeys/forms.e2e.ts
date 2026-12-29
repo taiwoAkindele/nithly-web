@@ -97,14 +97,17 @@ test('an owner builds a form, keeps it safe from conflicts and publishes it', as
   await expect(page.getByText('Version 1 published.').first()).toBeVisible();
 });
 
-test('Preview sends a test response, with problems beside their questions', async ({ page }) => {
+test('Preview checks answers beside their questions, and sends nothing', async ({ page }) => {
   await page.goto(`${formPath}?tab=preview`);
-  await page.getByRole('button', { name: 'Send test response' }).click();
+  const preview = page.getByRole('form', { name: 'Preview of Shop enquiries' });
+  await preview.getByRole('button', { name: 'Submit' }).click();
   await expect(page.getByText('Answer this question.').first()).toBeVisible();
   await page.getByLabel('Email address').fill(`preview.${run}@e2e.example.test`);
   await page.getByLabel('Full name').fill('Preview Person');
-  await page.getByRole('button', { name: 'Send test response' }).click();
-  await expect(page.getByText('Test response saved').first()).toBeVisible();
+  await preview.getByRole('button', { name: 'Submit' }).click();
+  await expect(page.getByText('Answer this question.')).toHaveCount(0);
+  await page.goto(`${formPath}?tab=responses`);
+  await expect(page.getByText('No responses in this period.')).toBeVisible();
 });
 
 test('Share gives the link and embed code, with nothing left to set up', async ({ page }) => {
@@ -276,6 +279,8 @@ test('personal data: found by address, copied, and the address never in the page
   await page.getByLabel('Email address').fill(person.email);
   await page.getByRole('button', { name: 'Find records' }).click();
   await expect(page.getByRole('heading', { name: `Records for ${person.email}` })).toBeVisible();
+  // The person's contact, made from the response, is part of what the workspace holds.
+  await expect(page.getByText('A contact and 1 response.')).toBeVisible();
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download a copy' }).click();
   const copy = JSON.parse(readFileSync(await (await downloaded).path(), 'utf8')) as {
@@ -289,7 +294,7 @@ test('privacy settings show the workspace collecting, with retention set and no 
   page,
 }) => {
   await page.goto(`/organizations/${seed.orgId}/settings/privacy`);
-  await expect(page.getByText('Collecting real responses').first()).toBeVisible();
+  await expect(page.getByText('Taking responses').first()).toBeVisible();
   await expect(page.getByText(/This isn’t a legal review/).first()).toBeVisible();
   await expect(page.getByText('https://riverbend.e2e.test/privacy').first()).toBeVisible();
   await expect(page.getByRole('region', { name: 'Analytics retention' })).toContainText('90 days');

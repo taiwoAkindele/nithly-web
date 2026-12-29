@@ -1,8 +1,7 @@
 import type { z } from 'zod';
+import { readable } from '@/api/compatible';
 import { request } from '@/api/transport';
 import {
-  organization,
-  organizations,
   reportingSettings,
   seatUsage,
   workspacePreference,
@@ -13,13 +12,14 @@ import {
 
 /** The workspaces endpoints. */
 export const workspacesApi = {
-  listOrganizations: (signal: AbortSignal) => request('/organizations', organizations, signal),
+  listOrganizations: (signal: AbortSignal) =>
+    request('/organizations', readable.organizations, signal),
   createOrganization: (body: z.infer<typeof createOrganization>, signal: AbortSignal) =>
-    request('/organizations', organization, signal, body),
+    request('/organizations', readable.organization, signal, body),
   organization: (id: string, signal: AbortSignal) =>
-    request(`/organizations/${id}`, organization, signal),
+    request(`/organizations/${id}`, readable.organization, signal),
   renameOrganization: (id: string, body: z.infer<typeof renameOrganization>, signal: AbortSignal) =>
-    request(`/organizations/${id}`, organization, signal, body, 'PATCH'),
+    request(`/organizations/${id}`, readable.organization, signal, body, 'PATCH'),
   workspacePreference: (signal: AbortSignal) =>
     request('/account/workspace-preference', workspacePreference, signal),
   setWorkspacePreference: (organizationId: string, signal: AbortSignal) =>

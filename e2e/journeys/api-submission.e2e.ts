@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { formDetail } from '../../src/api/contracts/contracts';
-import { apiOrigin, formsOrigin, ownerState, readSeed } from '../stack';
+import { accept, apiOrigin, formsOrigin, ownerState, readSeed } from '../stack';
 
 test.use({ storageState: ownerState, trace: 'off', screenshot: 'off' });
 
@@ -14,7 +14,7 @@ test('an owner creates a key, receives an API response, and revokes the key', as
   const { orgId, websiteId } = readSeed();
   const forms = `/organizations/${orgId}/forms`;
   const name = `API integration ${randomUUID().slice(0, 8)}`;
-  const headers = { Origin: new URL(baseURL).origin };
+  const headers = { ...accept, Origin: new URL(baseURL).origin };
   const created = await page.request.post(`${apiOrigin}/api/v1${forms}`, {
     headers,
     data: { name, websiteId, operationId: randomUUID() },

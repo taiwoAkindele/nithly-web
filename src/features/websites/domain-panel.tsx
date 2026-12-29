@@ -33,7 +33,7 @@ const checkMessages: Record<
   verified: {
     variant: 'success',
     title: 'Domain verified',
-    body: 'Production is eligible while this website is active.',
+    body: 'Forms can take responses while this website is active.',
   },
   not_found: {
     variant: 'info',
@@ -110,7 +110,7 @@ const ReleaseDialog = ({
           <AlertDialogTitle className="wrap-anywhere">Release {domain.hostname}?</AlertDialogTitle>
           <AlertDialogDescription>
             {domain.status === 'verified'
-              ? 'Production stops being eligible for this website, and another workspace could then verify this domain. You can set a domain again later and verify it with a new code.'
+              ? 'This website’s forms stop taking responses, and another workspace could then verify this domain. You can set a domain again later and verify it with a new code.'
               : 'Its verification code stops working. You can set a domain again at any time.'}
           </AlertDialogDescription>
         </AlertDialogHeader>

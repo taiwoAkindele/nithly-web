@@ -4,6 +4,7 @@ import {
   Check,
   ChevronsUpDown,
   ClipboardList,
+  ContactRound,
   Globe,
   House,
   LayoutGrid,
@@ -54,7 +55,7 @@ import { AuthErrorToast } from '@/features/identity/auth-error-toast';
 import type { signOut } from '@/features/identity/identity';
 import { displayName, Initials, initialsOf } from '@/components/initials';
 import { NewWorkspaceDialog } from '@/features/workspaces/new-workspace-dialog';
-import { can } from '@/lib/permissions';
+import { can, roleLabels } from '@/lib/permissions';
 import type { ShellContext } from './settings-layout';
 
 const workspaceAt = (pathname: string) =>
@@ -139,9 +140,7 @@ const WorkspaceSwitcher = ({
             {id === active?.id ? (
               <Check aria-label="Current workspace" className="text-link" />
             ) : (
-              <span className="text-xs text-muted-foreground">
-                {role === 'owner' ? 'Owner' : 'Member'}
-              </span>
+              <span className="text-xs text-muted-foreground">{roleLabels[role]}</span>
             )}
           </Link>
         </DropdownMenuItem>
@@ -223,6 +222,16 @@ const Sidebar = ({
                       path: `${workspacePath}/forms`,
                       text: 'Forms',
                       icon: ClipboardList,
+                      end: false,
+                    },
+                  ]
+                : []),
+              ...(can(active, 'contacts.read')
+                ? [
+                    {
+                      path: `${workspacePath}/contacts`,
+                      text: 'Contacts',
+                      icon: ContactRound,
                       end: false,
                     },
                   ]
@@ -357,6 +366,7 @@ export const ApplicationShell = () => {
     if (matchPath('/organizations/:orgId/settings/*', pathname)) return 'Settings';
     if (matchPath('/organizations/:orgId/websites/*', pathname)) return 'Websites';
     if (matchPath('/organizations/:orgId/forms/*', pathname)) return 'Forms';
+    if (matchPath('/organizations/:orgId/contacts/*', pathname)) return 'Contacts';
     if (matchPath('/organizations/:orgId/reports', pathname)) return 'Reports';
     if (matchPath('/organizations/:orgId/team', pathname)) return 'Team';
     return 'Home';

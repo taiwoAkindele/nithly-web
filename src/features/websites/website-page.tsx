@@ -229,7 +229,7 @@ export const WebsitePage = () => {
         {!active && (
           <Alert variant="warning" title="This website is archived">
             <p>
-              Production isn’t eligible and changes are paused.
+              Its forms take no responses and changes are paused.
               {domain?.status === 'verified' && ' Its domain stays verified for this workspace.'}
             </p>
             {permissions.lifecycle && (
@@ -258,9 +258,9 @@ export const WebsitePage = () => {
                 }),
               },
               {
-                label: 'Production eligible',
+                label: 'Ready to take responses',
                 ready: readiness.productionEligible,
-                state: readiness.productionEligible ? 'Eligible' : 'Not eligible',
+                state: readiness.productionEligible ? 'Ready' : 'Not ready',
                 ...(!readiness.productionEligible && {
                   detail: readiness.blockers.map((blocker) => blockerText[blocker]).join(' '),
                 }),

@@ -59,7 +59,7 @@ Statements are marked **Built**, **Planned** or **Decision needed**.
 
 **Rules** (Built; each enforced by lint or a test):
 
-- The bounded contexts are identity, websites, forms, responses, notifications, privacy and integrations. Across contexts, a folder is used only through its `index.ts`.
+- The bounded contexts are identity, websites, forms, responses, contacts, suppressions, notifications, privacy, analytics and integrations. Across contexts, a folder is used only through its `index.ts`.
 - Only repositories reach collections. Tenant collections are handed out only for a **scope** issued by the access check, or a reviewed system or cross-tenant reason.
 - Indexes are created by migrations.
 - The module graph has no cycles (`form-catalog` and `core` exist to keep it so). Controllers require a session through `SessionGuard` and read the person through `@CurrentUser()`; permission checks are in services because they lock inside transactions. Request and response shapes are Zod contracts shared with the dashboard.
@@ -68,7 +68,7 @@ Statements are marked **Built**, **Planned** or **Decision needed**.
 
 One MongoDB database per deployment, under any name. The name is configuration and decides nothing else.
 
-There are 27 collections, each owned by one repository and declared in a collection manifest, with its tenancy, personal data and erasure behaviour. A migration history and lock are added to them. The full list, fields and indexes are in `nithly-server/docs/architecture.md`.
+There are 40 collections, each owned by one repository and declared in a collection manifest, with its tenancy, personal data and erasure behaviour. A migration history and lock are added to them. The full list, fields and indexes are in `nithly-server/docs/architecture.md`.
 
 **Migrations** (Built) run automatically at startup: validate configuration, connect, lock, apply pending, ready, serve and run jobs.
 
@@ -84,6 +84,8 @@ There are 27 collections, each owned by one repository and declared in a collect
 | Integrations | API key verifiers and revocation history | Keys remain as metadata after revocation |
 | Forms | forms, form versions | While the workspace exists; versions never change |
 | Responses | submissions, receipts, history, conversions, consent records, team email deliveries | Responses by retention; receipts 7 days; conversions never deleted |
+| Contacts | contacts, timeline, notes, tags, saved views, imports and their rows | Until deleted, or the workspace's own period; 30 days in Recently deleted; imported rows 7 days |
+| Marketing opt-outs | A digest of workspace and address | Until the person opts in again |
 | Operations | jobs, job attempts, audit events, rate limits, export tickets, privacy settings | Jobs 90 days after finishing; audit 365 days; tickets 60 seconds |
 
 Timestamps are stored in UTC. Lists use indexed, workspace-scoped queries with bounded pages and date ranges.
@@ -94,12 +96,14 @@ Timestamps are stored in UTC. Lists use indexed, workspace-scoped queries with b
 2. **Domain verification:** issue a TXT code → the server looks up DNS outside any transaction → commits only if nothing changed meanwhile.
 3. **Publishing:** the draft at the previewed revision becomes an immutable version; the form points at it.
 4. **Intake** (public host): attempt token issued with the page → answers checked against that version → one transaction writes the form, website, verified domain, workspace and privacy settings (so a concurrent close, release or support hold conflicts), stores the response, receipt, conversion, consent record and notification job → only then success.
-   Server-to-server intake authenticates a website key on the public host and uses an environment-scoped receipt. New responses use the current published version. Test keys use the development environment and skip domain verification, conversions, consent evidence and team email.
+   Server-to-server intake authenticates a website key on the public host and uses a website-scoped receipt. New responses use the current published version.
 5. **Team email:** a job per response sends one email per recipient with the provider's idempotency key, re-checking permission per recipient.
 6. **Export:** a single-use code (stored as a digest) → `POST /exports/download` with the code in the body → permission checked again → streamed CSV or JSON.
 7. **Deletion:** one transaction runs every registered erasure participant: answers, consent, history and receipts (responses), and delivery records (notifications). It cancels waiting jobs and marks the conversion. A job already running finds the response gone and stops.
 8. **Collection activation:** eligibility is one function shared by the server and the dashboard (`collectionBlockers`): a support hold first, then retention. Workspaces activate themselves; support only places or lifts holds through an audited script that dry-runs first and keeps a decision history on the workspace. Legal agreements are completed at business onboarding, outside Nithly.
-9. **Retention:** an hourly job, one per hour across servers, erases expired responses in bounded batches, holding restricted ones.
+9. **Retention:** hourly jobs, one per hour across servers, erase expired responses and long-deleted contacts in bounded batches, holding restricted ones.
+10. **Contacts:** a stored response publishes `submission.changed` → a background job makes the contact match the response as it is now, in its own transaction. It writes to the response as a lock, so an erasure at the same moment wins and nothing is recreated. A unique index on workspace and email makes simultaneous first responses one contact. An hourly check finds any response whose contact was never made.
+11. **Import:** the file becomes staged rows and is discarded → the person matches columns and sees what would happen → a job commits each row with its result, so an interruption repeats nothing.
 
 ## 6. Cross-cutting design
 
@@ -108,6 +112,7 @@ Timestamps are stored in UTC. Lists use indexed, workspace-scoped queries with b
 - **Errors:** one error shape (`code`, `message`, `requestId`, optional `fields`); no input echoed; request IDs in logs.
 - **Rate limits:** stored counters keyed by digests; per client, per email and per form where relevant.
 - **Configuration:** validated at startup into typed sections, the same rules for every deployment. `NODE_ENV` is never read, and nothing follows from a deployment's name. Local allowances follow from addresses (loopback, container network) only.
+- **Compatibility:** the dashboard and server deploy in either order. The dashboard names the contract it reads in its `Accept` header, and earlier dashboards get answers without what they can't read. Unknown permissions grant nothing.
 - **Events:** work that follows an accepted outcome is a durable event on the job queue, one job per subscriber, committed with its cause.
 - **Logging:** JSON lines with a fixed set of fields (codes, identifiers, route templates, numbers), correlation IDs, health and readiness endpoints. No provider is required.
 
@@ -143,10 +148,10 @@ The provider-neutral hosting contract is `nithly-server/docs/deployment.md`.
 
 | Level | Tooling | Count | Scope |
 | --- | --- | --- | --- |
-| Unit and component | Vitest, Testing Library (web) | 138 | Pages, components, contract parity with the server's exported contract |
-| Integration | Node test runner against a real replica set (server) | 132 | Every API, permissions per route, cross-tenant access, scopes and boundaries, migrations, configuration, tooling, events, erasure, concurrency, idempotency, privacy, and an end-to-end journey with a leak check |
-| Browser | Playwright (Chromium) with axe (web) | 36 | Journeys at desktop size; WCAG 2.2 AA, layout and the header policy (no CSP violations) at three sizes in light and dark |
-| Deployed | Playwright, `E2E_TARGET=deployed` (web) | 10 | Headers and HSTS, host separation, publishing, no-JavaScript intake, framing, counting, CSV safety, accessibility, member limits and sign-out against a running deployment |
+| Unit and component | Vitest, Testing Library (web) | 195 | Pages, components, contract parity with the server's exported contract |
+| Integration | Node test runner against a real replica set (server) | 224 | Every API, permissions per route, cross-tenant access, scopes and boundaries, migrations, configuration, tooling, events, erasure, concurrency, idempotency, privacy, and an end-to-end journey with a leak check |
+| Browser | Playwright (Chromium) with axe (web) | 57 | Journeys at desktop size; WCAG 2.2 AA, layout and the header policy (no CSP violations) at three sizes in light and dark |
+| Deployed | Playwright, `E2E_TARGET=deployed` (web) | 11 | Headers and HSTS, host separation, publishing, no-JavaScript intake, framing, counting, CSV safety, accessibility, member limits and sign-out against a running deployment |
 
 Each repository's CI runs lint, format, typecheck, tests and the build. The server's CI also runs the contract check and the production image check, and the web's CI runs the header check. Browser tests run against an isolated stack (own database in memory, own mail catcher, synthetic secrets, no `.env`) seeded with synthetic data by a script that refuses any other database.
 
@@ -154,7 +159,7 @@ Each repository's CI runs lint, format, typecheck, tests and the build. The serv
 
 - **Analytics (Built, on by default):** a dependency-free tracking script on the public host; a plain-text batch ingest on the public host, checked against the tracking ID's verified domains; sessions and page views in their own collections with TTL expiry; attribution resolved before intake and kept as a snapshot without identifiers. See `nithly-server/docs/api/analytics.md`.
 - **Conversion reporting:** reads conversions and their acquisition snapshot; capped date ranges; indexed queries first, rollups only if measured load requires them.
-- **Contacts:** a contacts module owning contacts, fields, tags and activity; linked from responses by normalised email within workspace and environment; joins the personal data operations.
+- **Contacts (Built):** see `nithly-server/docs/api/contacts.md`. Custom properties would add entries to the same property list.
 - **Campaigns and automation:** their own modules; automation reuses the job queue.
 
 ## 10. Open architecture decisions

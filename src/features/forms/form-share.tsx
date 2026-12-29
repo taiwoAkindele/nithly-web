@@ -1,9 +1,10 @@
+import type { FormDetail } from '@/api/compatible';
 import { ExternalLink } from 'lucide-react';
 import { Link } from 'react-router';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { collectionReasons, needsPrivacySetup } from './collection';
-import { submissionKeys, type FormDetail } from '@/api/contracts/contracts';
+import { submissionKeys } from '@/api/contracts/contracts';
 import { CopyField } from '@/components/copy-field';
 
 const attribute = (value: string) =>
@@ -65,14 +66,7 @@ export const FormShare = ({
   return (
     <div className="space-y-10">
       {reasons.length > 0 && (
-        <Alert
-          variant="warning"
-          title={
-            form.apiGuide && form.collection.ready && form.website.status === 'active'
-              ? 'Production responses are unavailable'
-              : 'Not taking responses yet'
-          }
-        >
+        <Alert variant="warning" title="Not taking responses yet">
           <ul className="list-disc space-y-1 pl-5">
             {reasons.map((reason) => (
               <li key={reason}>{reason}</li>
@@ -116,6 +110,11 @@ export const FormShare = ({
             <span className="sr-only">(opens in a new tab)</span>
           </a>
         </div>
+        <p className="text-sm text-muted-foreground">
+          To check everything end to end, open the form and send a response as a customer would. It
+          arrives under Responses, emails your team and counts as a conversion, like any other. Use
+          an address you own.
+        </p>
       </section>
       <section aria-labelledby="share-embed" className="space-y-3">
         <h2 id="share-embed" className="text-lg font-semibold">
@@ -170,7 +169,7 @@ const ServerSubmissionGuide = ({
       </p>
       <p className="text-sm text-muted-foreground">
         Verify the website’s domain before sending responses. Use the key from the same Nithly
-        deployment as this endpoint. For a draft, send a test response from Preview.
+        deployment as this endpoint.
       </p>
       {keysPath && (
         <Link to={keysPath} className="text-sm font-medium underline">

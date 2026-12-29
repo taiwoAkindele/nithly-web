@@ -152,7 +152,7 @@ describe('websites directory', () => {
     const tableRow = screen.getByRole('row', { name: /Lagos Shop/ });
     expect(within(tableRow).getByText('lagosshop.ng')).toBeVisible();
     expect(within(tableRow).getByText('Verified')).toBeVisible();
-    expect(within(tableRow).getByText('Eligible')).toBeVisible();
+    expect(within(tableRow).getByText('Ready')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Active' })).toHaveAttribute('aria-current', 'page');
     expect(
       screen.getByRole('navigation', { name: /Riverbend Studio navigation/ }),
@@ -490,7 +490,7 @@ describe('website detail', () => {
     const { user } = open(detailPath, fetch);
     await screen.findByText(/Verified/, { selector: 'p' });
     expect(
-      within(screen.getByRole('list', { name: 'Website readiness' })).getByText('Eligible'),
+      within(screen.getByRole('list', { name: 'Website readiness' })).getByText('Ready'),
     ).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: 'Release domain' }));
@@ -582,12 +582,17 @@ describe('roles', () => {
       within(lifecycle)
         .getAllByText(/allowed/i)
         .map((cell) => cell.textContent),
-    ).toEqual(['Allowed', 'Not allowed']);
+    ).toEqual(['Allowed', 'Allowed', 'Not allowed']);
     const read = screen.getByRole('row', { name: /View websites/ });
     expect(
       within(read)
         .getAllByText(/allowed/i)
         .map((cell) => cell.textContent),
-    ).toEqual(['Allowed', 'Allowed']);
+    ).toEqual(['Allowed', 'Allowed', 'Allowed']);
+    // Permanent erasure stays with owners, and members start with no contact access.
+    const erase = screen.getByRole('row', { name: /Delete form responses/ });
+    expect(within(erase).getAllByText('Not allowed')).toHaveLength(2);
+    const contacts = screen.getByRole('row', { name: /View contacts/ });
+    expect(within(contacts).getAllByText('Not allowed')).toHaveLength(1);
   });
 });

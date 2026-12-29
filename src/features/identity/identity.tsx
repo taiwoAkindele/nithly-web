@@ -9,6 +9,7 @@ import { identityApi } from './api';
 import { passwordSignIn } from '@/api/contracts/contracts';
 import { authPath, invitationPath, invitationReference } from '@/features/team/invitation-path';
 import { RequestError } from '@/app/layout';
+import { pageMemory } from '@/lib/page-memory';
 
 export const startSignIn = async ({ request }: ActionFunctionArgs) => {
   const fields = await request.formData();
@@ -86,6 +87,7 @@ export const SignInPage = () => {
 export const signOut = async ({ request }: ActionFunctionArgs) => {
   try {
     await identityApi.signOut(request.signal);
+    pageMemory.clear();
     return replace('/sign-in');
   } catch (error) {
     return formFailure(error);

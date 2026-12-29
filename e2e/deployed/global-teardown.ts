@@ -1,16 +1,24 @@
 import { formPage, responsePage } from '../../src/api/contracts/contracts';
-import { deployedTarget, readDeployedState, runPrefix, signedIn } from './target';
+import { deployedTarget, readDeployedState, runPrefix, runRespondent, signedIn } from './target';
 
 /**
- * Removes what this run made, through the product's own endpoints: the responses to its forms are
- * deleted (erased, as a person's request would), then its forms are archived. Records of other
- * runs, and anything else in the workspace, are left alone.
+ * Removes what this run made, through the product's own endpoints: the person who answered its form
+ * is erased, with their contact, as their own request would be; any response left on its forms is
+ * deleted; then the forms are archived. Records of other runs, and anything else in the workspace,
+ * are left alone.
  */
 const globalTeardown = async () => {
   const target = deployedTarget();
   const { runId, orgId } = readDeployedState();
   const prefix = runPrefix(runId);
   const api = await signedIn(target, target.owner);
+  const email = runRespondent(runId);
+  const erased = await api.post(`/api/v1/organizations/${orgId}/personal-data/delete`, {
+    data: { email, confirm: email },
+  });
+  if (!erased.ok()) {
+    throw new Error(`Erasing the run's respondent failed (${erased.status()}).`);
+  }
   const forms = formPage.parse(
     await (
       await api.get(
@@ -20,12 +28,7 @@ const globalTeardown = async () => {
   );
   for (const form of forms.items.filter(({ name }) => name.startsWith(prefix))) {
     const base = `/api/v1/organizations/${orgId}/forms/${form.id}`;
-    for (const filter of [
-      'environment=production&status=accepted',
-      'environment=production&status=spam',
-      'environment=development&status=accepted',
-      'environment=development&status=spam',
-    ]) {
+    for (const filter of ['status=accepted', 'status=spam']) {
       for (;;) {
         const page = responsePage.parse(
           await (await api.get(`${base}/submissions?pageSize=100&${filter}`)).json(),

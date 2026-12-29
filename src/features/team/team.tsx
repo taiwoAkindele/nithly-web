@@ -46,19 +46,28 @@ import { useToast } from '@/components/ui/toast';
 import { PageHeader } from '@/layouts/page-header';
 import { cn } from '@/lib/utils';
 import { ApiFailure, formFailure, requireAuthentication } from '@/api/transport';
+import type { InvitationRow, MemberRow } from '@/api/compatible';
 import { teamApi } from './api';
+import { accessSummary } from './contact-access';
+import {
+  AccessFields,
+  AccessInputs,
+  currentAccess,
+  MemberAccessDialog,
+  type Access,
+} from './member-access';
 import {
   id,
   invitationPageQuery,
   inviteMember,
   memberPageQuery,
-  type InvitationDirectoryRow,
-  type MemberDirectoryRow,
+  setMemberAccess,
 } from '@/api/contracts/contracts';
 import { Initials, initialsOf } from '@/components/initials';
 import { RequestError } from '@/app/layout';
 import { loadWorkspaceOverview } from '@/features/workspaces/organizations';
-import { can } from '@/lib/permissions';
+import { can, roleContactAccess, roleLabels } from '@/lib/permissions';
+import { useApplicationData } from '@/app/application-shell';
 import { SeatSummary } from '@/features/workspaces/seat-summary';
 
 const paramsFor = (params: URLSearchParams) =>
@@ -69,7 +78,12 @@ const paramsFor = (params: URLSearchParams) =>
     }),
   );
 
-const emptyPage = (pageSize: number) => ({ items: [], total: 0, page: 1, pageSize });
+const emptyPage = <Row,>(pageSize: number) => ({
+  items: [] as Row[],
+  total: 0,
+  page: 1,
+  pageSize,
+});
 
 export const loadOrganization = async (args: LoaderFunctionArgs) => {
   const { organization, seats } = await loadWorkspaceOverview(args);
@@ -91,7 +105,7 @@ export const loadOrganization = async (args: LoaderFunctionArgs) => {
         tab: 'invitations' as const,
         organization,
         seats,
-        result: emptyPage(query.pageSize),
+        result: emptyPage<InvitationRow>(query.pageSize),
         query,
         error: error.message,
       };
@@ -109,7 +123,7 @@ export const loadOrganization = async (args: LoaderFunctionArgs) => {
       tab: 'members' as const,
       organization,
       seats,
-      result: emptyPage(query.pageSize),
+      result: emptyPage<MemberRow>(query.pageSize),
       query,
       error: error.message,
     };
@@ -120,7 +134,18 @@ type TeamResult = {
   notice?: string;
   error?: ReturnType<typeof formFailure>;
   invitationCreated?: boolean;
+  accessChanged?: boolean;
 };
+/** The role and contact access a dialog sent, read back from its fields. */
+const accessFrom = (fields: FormData) => {
+  const contactAccess = fields.get('contactAccess');
+  return {
+    role: fields.get('role'),
+    contactAccess:
+      typeof contactAccess === 'string' ? (JSON.parse(contactAccess) as unknown) : undefined,
+  };
+};
+
 type TeamAction = { id: string; email: string; intent: 'resend' | 'cancel' | 'remove' };
 
 const invalidTeamEntry = () => ({
@@ -162,8 +187,20 @@ export const manageTeam = async ({ params, request }: ActionFunctionArgs): Promi
           };
     }
 
+    if (intent === 'access') {
+      const target = id.safeParse(fields.get('target'));
+      const access = setMemberAccess.safeParse(accessFrom(fields));
+      if (!target.success || !access.success) return { error: invalidTeamEntry() };
+      await requireAuthentication(teamApi.setAccess(org, target.data, access.data, signal));
+      return { notice: 'Access changed.', accessChanged: true };
+    }
+
     if (intent !== 'invite') return { error: invalidTeamEntry() };
-    const input = inviteMember.safeParse({ email: fields.get('email') });
+    const input = inviteMember.safeParse({
+      email: fields.get('email'),
+      // Sent only when this person may choose them: a server from before roles refuses them.
+      ...(fields.has('role') && accessFrom(fields)),
+    });
     if (!input.success) {
       return { error: { message: 'Enter a valid email address.', requestId: undefined } };
     }
@@ -195,7 +232,7 @@ const dateCell = (value: string | null) =>
     <span className="text-muted-foreground">Unavailable</span>
   );
 
-const memberColumns: DataTableColumn<MemberDirectoryRow>[] = [
+const memberColumns: DataTableColumn<MemberRow>[] = [
   {
     id: 'name',
     header: 'Name',
@@ -215,9 +252,7 @@ const memberColumns: DataTableColumn<MemberDirectoryRow>[] = [
     header: 'Role',
     sortKey: 'role',
     cell: ({ role }) => (
-      <Badge variant={role === 'owner' ? 'outline' : 'neutral'}>
-        {role === 'owner' ? 'Owner' : 'Member'}
-      </Badge>
+      <Badge variant={role === 'owner' ? 'outline' : 'neutral'}>{roleLabels[role]}</Badge>
     ),
   },
   {
@@ -239,6 +274,12 @@ const memberColumns: DataTableColumn<MemberDirectoryRow>[] = [
   },
 ];
 
+const contactsColumn: DataTableColumn<MemberRow> = {
+  id: 'contacts',
+  header: 'Contacts',
+  cell: (row) => <span className="text-muted-foreground">{accessSummary(currentAccess(row))}</span>,
+};
+
 const statusChoices = [
   { value: 'all', label: 'All statuses' },
   { value: 'pending', label: 'Pending' },
@@ -248,7 +289,7 @@ const statusChoices = [
   { value: 'expired', label: 'Expired' },
 ];
 
-const invitationColumns: DataTableColumn<InvitationDirectoryRow>[] = [
+const invitationColumns: DataTableColumn<InvitationRow>[] = [
   {
     id: 'email',
     header: 'Recipient',
@@ -277,7 +318,7 @@ const invitationColumns: DataTableColumn<InvitationDirectoryRow>[] = [
       </div>
     ),
   },
-  { id: 'role', header: 'Role', cell: () => <Badge>Member</Badge> },
+  { id: 'role', header: 'Role', cell: ({ role }) => <Badge>{roleLabels[role]}</Badge> },
   {
     id: 'inviter',
     header: 'Invited by',
@@ -303,6 +344,10 @@ const invitationColumns: DataTableColumn<InvitationDirectoryRow>[] = [
   },
 ];
 
+const memberColumnsWithContacts = memberColumns.toSpliced(2, 0, contactsColumn);
+
+type RowIntent = TeamAction['intent'] | 'access';
+
 const RowActions = ({
   email,
   actions,
@@ -310,8 +355,8 @@ const RowActions = ({
   disabled,
 }: {
   email: string;
-  actions: { intent: TeamAction['intent']; label: string }[];
-  onAction: (intent: TeamAction['intent']) => void;
+  actions: { intent: RowIntent; label: string }[];
+  onAction: (intent: RowIntent) => void;
   disabled: boolean;
 }) => (
   <DropdownMenu>
@@ -336,6 +381,9 @@ const RowActions = ({
   </DropdownMenu>
 );
 
+/** Where an invitation starts. */
+const asMember: Access = { role: 'member', contacts: roleContactAccess('member') };
+
 /** Home links here with { invite: true } in the navigation state to open the invite dialog. */
 const isInviteRequest = (state: unknown) =>
   typeof state === 'object' && state !== null && 'invite' in state && state.invite === true;
@@ -349,24 +397,37 @@ export const OrganizationPage = () => {
   const revalidator = useRevalidator();
   const [searchParams, setSearchParams] = useSearchParams();
   const canInvite = can(organization, 'members.invite');
+  const choosesAccess = can(organization, 'members.access');
+  const choosesRoles = can(organization, 'members.roles');
   // Home's "Invite member" arrives here with this state so the dialog opens straight away.
   const inviteRequested = canInvite && isInviteRequest(location.state);
   const [inviteOpen, setInviteOpen] = useState(inviteRequested);
+  const [inviting, setInviting] = useState<Access>(asMember);
+  const [changing, setChanging] = useState<MemberRow | null>(null);
+  const { profile } = useApplicationData();
   const [confirmation, setConfirmation] = useState<TeamAction | null>(null);
   const notify = useToast();
   const actionBusy = team.state !== 'idle';
   const tableBusy =
     revalidator.state === 'loading' ||
     (navigate.state === 'loading' && navigate.location?.pathname === location.pathname);
+  const canRemove = can(organization, 'members.remove');
+  // A server from before roles says nothing about contact access.
+  const showsAccess =
+    data.tab === 'members' &&
+    (data.query.role === 'administrator' ||
+      data.result.items.some(({ contactAccess }) => contactAccess !== undefined));
   const title = tab === 'members' ? 'Members' : 'Invitations';
   const lastFeedback = useRef<TeamResult | undefined>(undefined);
   const showFeedback = useEffectEvent((feedback: TeamResult) => {
     if (feedback.invitationCreated) {
       setInviteOpen(false);
+      setInviting(asMember);
       setSearchParams({ tab: 'invitations' }, { preventScrollReset: true });
     }
+    if (feedback.accessChanged) setChanging(null);
     if (feedback.notice) notify({ title: feedback.notice, variant: 'success' });
-    if (feedback.error && (feedback.invitationCreated || !inviteOpen)) {
+    if (feedback.error && (feedback.invitationCreated || !(inviteOpen || changing))) {
       notify({
         title: feedback.error.message,
         variant: 'danger',
@@ -448,8 +509,7 @@ export const OrganizationPage = () => {
                 <DialogHeader>
                   <DialogTitle>Invite member</DialogTitle>
                   <DialogDescription>
-                    Invite someone to {organization.name} as a member. Pending invitations reserve
-                    one seat.
+                    Invite someone to {organization.name}. Pending invitations reserve one seat.
                   </DialogDescription>
                 </DialogHeader>
                 <team.Form method="post" className="space-y-4">
@@ -470,6 +530,17 @@ export const OrganizationPage = () => {
                       />
                     )}
                   </Field>
+                  {choosesAccess && (
+                    <>
+                      <AccessInputs value={inviting} />
+                      <AccessFields
+                        organization={organization}
+                        value={inviting}
+                        onChange={setInviting}
+                        disabled={actionBusy}
+                      />
+                    </>
+                  )}
                   {seats.available === 0 && (
                     <p className="text-sm text-muted-foreground">
                       Free a seat by removing a member or cancelling a pending invitation.
@@ -515,7 +586,7 @@ export const OrganizationPage = () => {
         <DataTable
           key="members"
           {...tableProps}
-          columns={memberColumns}
+          columns={showsAccess ? memberColumnsWithContacts : memberColumns}
           rows={data.result.items}
           rowId={(row) => row.id}
           filters={[
@@ -525,21 +596,36 @@ export const OrganizationPage = () => {
               choices: [
                 { value: '', label: 'All roles' },
                 { value: 'owner', label: 'Owner' },
+                ...(showsAccess ? [{ value: 'administrator', label: 'Administrator' }] : []),
                 { value: 'member', label: 'Member' },
               ],
               onChange: (role) => update({ role }),
             },
           ]}
-          {...(can(organization, 'members.remove') && {
-            actions: (row: MemberDirectoryRow) =>
-              row.role === 'member' && (
+          {...((canRemove || choosesAccess) && {
+            actions: (row: MemberRow) => {
+              // Only owners change or remove administrators, and nobody changes themselves.
+              const reachable =
+                row.role === 'member' || (row.role === 'administrator' && choosesRoles);
+              if (!reachable || row.email === profile.email) return null;
+              return (
                 <RowActions
                   email={row.email}
                   disabled={actionBusy}
-                  actions={[{ intent: 'remove', label: 'Remove member' }]}
-                  onAction={(intent) => setConfirmation({ id: row.id, email: row.email, intent })}
+                  actions={[
+                    ...(choosesAccess
+                      ? [{ intent: 'access', label: 'Change access' } as const]
+                      : []),
+                    ...(canRemove ? [{ intent: 'remove', label: 'Remove member' } as const] : []),
+                  ]}
+                  onAction={(intent) =>
+                    intent === 'access'
+                      ? setChanging(row)
+                      : setConfirmation({ id: row.id, email: row.email, intent })
+                  }
                 />
-              ),
+              );
+            },
           })}
           empty={
             <>
@@ -576,6 +662,7 @@ export const OrganizationPage = () => {
                   { intent: 'cancel', label: 'Cancel invitation' },
                 ]}
                 onAction={(intent) => {
+                  if (intent === 'access') return;
                   const action = { id: row.id, email: row.email, intent };
                   if (intent === 'resend') submit(action);
                   else setConfirmation(action);
@@ -597,6 +684,15 @@ export const OrganizationPage = () => {
               onClear: () => update({ q: '', status: 'all' }),
             },
           })}
+        />
+      )}
+      {changing && (
+        <MemberAccessDialog
+          key={changing.id}
+          organization={organization}
+          member={changing}
+          team={team}
+          onClose={() => setChanging(null)}
         />
       )}
       <AlertDialog

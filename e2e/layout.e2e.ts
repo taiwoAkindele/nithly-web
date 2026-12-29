@@ -39,6 +39,9 @@ test('workspace pages', async ({ page }) => {
     [`/organizations/${seed.orgId}/websites`, 'websites'],
     [`/organizations/${seed.orgId}/websites/${seed.websiteId}`, 'website'],
     [`/organizations/${seed.orgId}/forms`, 'forms'],
+    [`/organizations/${seed.orgId}/contacts`, 'contacts'],
+    [`/organizations/${seed.orgId}/contacts?deleted=1`, 'deleted contacts'],
+    [`/organizations/${seed.orgId}/contacts/import`, 'contact import'],
     [`/organizations/${seed.orgId}/reports`, 'reports'],
     [`/organizations/${seed.orgId}/settings/general`, 'general settings'],
     [`/organizations/${seed.orgId}/settings/privacy`, 'privacy settings'],
@@ -86,6 +89,31 @@ test('form editor tabs and a response', async ({ page }) => {
   await page.getByRole('table', { name: 'Responses' }).getByRole('link').first().click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await check(page, 'response detail');
+});
+
+test('a contact, its dialogs, and the list’s filters', async ({ page }) => {
+  await page.goto(`/organizations/${seed.orgId}/contacts`);
+  // Room to type at every size, whatever stands beside it.
+  const search = await page.getByPlaceholder('Search name, email, phone…').boundingBox();
+  expect(search?.width).toBeGreaterThan(180);
+  await page.getByRole('button', { name: 'Filters' }).click();
+  await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible();
+  await check(page, 'contact filters');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Columns' }).click();
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Company' })).toBeVisible();
+  await check(page, 'contact columns');
+  await page.keyboard.press('Escape');
+  await page.getByRole('table', { name: 'Contacts' }).getByRole('link').first().click();
+  await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
+  await check(page, 'contact');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Edit contact' })).toBeVisible();
+  await check(page, 'edit contact');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Change tags' }).click();
+  await expect(page.getByRole('dialog', { name: /^Tags for/ })).toBeVisible();
+  await check(page, 'contact tags');
 });
 
 test('the hosted form', async ({ page }) => {

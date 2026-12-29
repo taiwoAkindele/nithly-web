@@ -5,9 +5,23 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { formLimits } from '@/api/contracts/contracts';
-import { setOptional, newRef, fieldTypeLabels, type DraftField } from './form-draft';
-import { CheckField, NumberField } from './builder-controls';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { formLimits, type ContactProperty } from '@/api/contracts/contracts';
+import {
+  fieldTypeLabels,
+  newRef,
+  propertiesFor,
+  propertyLabel,
+  setOptional,
+  type DraftField,
+} from './form-draft';
+import { CheckField, NumberField, selectClass } from './builder-controls';
 
 const OptionsEditor = ({
   field,
@@ -185,6 +199,87 @@ const FieldRules = ({
   }
 };
 
+/** Where an answer goes on the person's contact, if anywhere. */
+export type SavesTo = {
+  /** For an email question: whether it identifies the person. */
+  identifies: boolean;
+  onIdentifies: (identifies: boolean) => void;
+  property: ContactProperty | null;
+  /** Null while the server doesn't keep contacts yet. */
+  onProperty: ((property: ContactProperty | null) => void) | null;
+  /** Properties other questions already fill. */
+  taken: ReadonlySet<ContactProperty>;
+};
+
+const notSaved = '__none__';
+
+const SavesToField = ({
+  field,
+  savesTo,
+  disabled,
+}: {
+  field: DraftField;
+  savesTo: SavesTo;
+  disabled: boolean;
+}) => {
+  if (field.type === 'email') {
+    return (
+      <div className="space-y-2">
+        <CheckField
+          label="Use this email to identify the person"
+          checked={savesTo.identifies}
+          disabled={disabled}
+          onChange={savesTo.onIdentifies}
+        />
+        <p className="text-sm text-muted-foreground">
+          Their responses are kept together under this address, and found by it when they ask.
+        </p>
+      </div>
+    );
+  }
+  const choices = propertiesFor(field.type);
+  const { onProperty } = savesTo;
+  if (choices.length === 0 || !onProperty) return null;
+  return (
+    <Field
+      label="Save to contact"
+      hint="Fills this detail on the person’s contact. It never replaces what your team entered."
+    >
+      {(control) => (
+        <Select
+          value={savesTo.property ?? notSaved}
+          disabled={disabled}
+          onValueChange={(value) =>
+            onProperty(choices.find(({ key }) => key === value)?.key ?? null)
+          }
+        >
+          <SelectTrigger {...control} className={selectClass}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={notSaved}>Not saved to the contact</SelectItem>
+            {choices.map(({ key, label }) => {
+              const taken = key !== savesTo.property && savesTo.taken.has(key);
+              return (
+                <SelectItem key={key} value={key} disabled={taken}>
+                  {label}
+                  {taken && ' (another question)'}
+                </SelectItem>
+              );
+            })}
+          </SelectContent>
+        </Select>
+      )}
+    </Field>
+  );
+};
+
+/** Said under the question's name, so what a form collects can be read without opening it. */
+const savesToText = (savesTo: SavesTo) => {
+  if (savesTo.identifies) return ' · Identifies the person';
+  return savesTo.property ? ` · Saves to ${propertyLabel(savesTo.property)}` : '';
+};
+
 export const FieldEditor = ({
   field,
   index,
@@ -197,6 +292,7 @@ export const FieldEditor = ({
   problems,
   disabled,
   roomForOptions,
+  savesTo,
 }: {
   field: DraftField;
   index: number;
@@ -209,6 +305,7 @@ export const FieldEditor = ({
   problems: string[];
   disabled: boolean;
   roomForOptions: boolean;
+  savesTo: SavesTo;
 }) => {
   const bodyId = useId();
   const name = field.label || 'Untitled question';
@@ -241,6 +338,7 @@ export const FieldEditor = ({
             <span className="text-xs text-muted-foreground">
               {fieldTypeLabels[field.type]}
               {field.required && ' · Required'}
+              {savesToText(savesTo)}
               {problems.length > 0 && ' · Needs attention'}
             </span>
           </span>
@@ -337,6 +435,7 @@ export const FieldEditor = ({
             disabled={disabled}
             onChange={(required) => onChange({ ...field, required })}
           />
+          <SavesToField field={field} savesTo={savesTo} disabled={disabled} />
           <FieldRules
             field={field}
             onChange={onChange}

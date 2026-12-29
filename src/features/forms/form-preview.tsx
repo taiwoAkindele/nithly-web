@@ -13,13 +13,16 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { answerMessage, type FormDraftInput } from '@/api/contracts/contracts';
+import { Alert } from '@/components/ui/alert';
+import {
+  answerMessage,
+  checkAnswers,
+  type FormDefinition,
+  type FormDraftInput,
+} from '@/api/contracts/contracts';
 
 type DraftField = FormDraftInput['fields'][number];
-export type PreviewAnswers = Record<string, string | string[]>;
-
-/** What the server's answer codes mean; shared with the hosted page. */
-export { answerMessage };
+type PreviewAnswers = Record<string, string | string[]>;
 
 const textValue = (value: string | string[] | undefined) =>
   typeof value === 'string' ? value : '';
@@ -28,13 +31,11 @@ const PreviewField = ({
   field,
   value,
   error,
-  disabled,
   onChange,
 }: {
   field: DraftField;
   value: string | string[] | undefined;
   error: string | undefined;
-  disabled: boolean;
   onChange: (value: string | string[]) => void;
 }) => {
   const groupId = useId();
@@ -71,7 +72,6 @@ const PreviewField = ({
             <Checkbox
               id={`${groupId}-${option.id}`}
               checked={chosen.includes(option.id)}
-              disabled={disabled}
               {...(error && { 'aria-invalid': true })}
               onCheckedChange={(checked) =>
                 onChange(
@@ -110,13 +110,12 @@ const PreviewField = ({
                 value={textValue(value)}
                 placeholder={placeholder}
                 maxLength={field.maxLength}
-                disabled={disabled}
                 onChange={(event) => onChange(event.target.value)}
               />
             );
           case 'single_choice':
             return (
-              <Select value={textValue(value)} onValueChange={onChange} disabled={disabled}>
+              <Select value={textValue(value)} onValueChange={onChange}>
                 <SelectTrigger
                   {...control}
                   className="h-(--control-min-height) w-full border-input text-base"
@@ -138,7 +137,6 @@ const PreviewField = ({
                 {...control}
                 value={textValue(value)}
                 placeholder={placeholder}
-                disabled={disabled}
                 {...(field.type === 'email' && { type: 'email', autoComplete: 'email' })}
                 {...(field.type === 'phone' && { type: 'tel', autoComplete: 'tel' })}
                 {...(field.type === 'number' && { inputMode: 'decimal' as const })}
@@ -154,43 +152,69 @@ const PreviewField = ({
 
 /**
  * The form as people will see it, drawn from a draft. It is only ever shown inside the dashboard:
- * a draft never becomes public to be previewed. With `onSubmit` it sends test responses.
+ * a draft never becomes public to be previewed. Submitting checks the answers by the server's own
+ * rules, in the browser, and shows what people would see next. Nothing is sent or kept.
  */
 export const FormPreview = ({
   draft,
   policyUrl,
-  onSubmit,
-  pending = false,
-  errors = {},
-  submitLabel = 'Submit',
-  disabledReason,
   headingLevel = 'h2',
 }: {
   draft: FormDraftInput;
   /** The privacy policy the form links to, if any is known. */
   policyUrl: string | null;
-  onSubmit?: (answers: PreviewAnswers, marketingConsent: boolean) => void;
-  pending?: boolean;
-  /** Messages by field id, from the last test response. */
-  errors?: Record<string, string>;
-  submitLabel?: string;
-  /** Why sending isn't possible right now, shown beside the button. */
-  disabledReason?: string | undefined;
   /** h3 where the preview sits inside a titled section. */
   headingLevel?: 'h2' | 'h3';
 }) => {
   const [answers, setAnswers] = useState<PreviewAnswers>({});
   const [consent, setConsent] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitted, setSubmitted] = useState(false);
   const consentId = useId();
-  const reasonId = useId();
   const marketing = draft.privacy.marketingConsent;
   const Heading = headingLevel;
-  const canSend = Boolean(onSubmit) && !disabledReason && !pending;
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (canSend) onSubmit?.(answers, consent);
+    // Only this draft's questions: one removed since it was answered isn't part of the form.
+    const given = Object.fromEntries(
+      draft.fields.flatMap(({ id }) => (answers[id] === undefined ? [] : [[id, answers[id]]])),
+    );
+    const checked = checkAnswers(draft as FormDefinition, given);
+    const problems = 'errors' in checked ? checked.errors : {};
+    setErrors(
+      Object.fromEntries(
+        draft.fields.flatMap((field) => {
+          const code = problems[field.id];
+          return code ? [[field.id, answerMessage(field, code)]] : [];
+        }),
+      ),
+    );
+    setSubmitted(checked.ok);
   };
+  const startAgain = () => {
+    setAnswers({});
+    setConsent(false);
+    setSubmitted(false);
+  };
+
+  if (submitted) {
+    return (
+      <div className="space-y-4">
+        <div role="status" className="space-y-2">
+          <Heading className="text-lg font-semibold whitespace-pre-line wrap-anywhere">
+            {draft.successMessage}
+          </Heading>
+        </div>
+        <Alert variant="info" title="This was a preview">
+          Nothing was sent or saved.
+        </Alert>
+        <Button size="sm" variant="secondary" onClick={startAgain}>
+          Fill it in again
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <form
@@ -214,7 +238,6 @@ export const FormPreview = ({
           field={field}
           value={answers[field.id]}
           error={errors[field.id]}
-          disabled={pending}
           onChange={(value) => setAnswers((current) => ({ ...current, [field.id]: value }))}
         />
       ))}
@@ -223,7 +246,6 @@ export const FormPreview = ({
           <Checkbox
             id={consentId}
             checked={consent}
-            disabled={pending}
             className="mt-0.5"
             onCheckedChange={(checked) => setConsent(checked === true)}
           />
@@ -232,20 +254,7 @@ export const FormPreview = ({
           </Label>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          type="submit"
-          disabled={!canSend}
-          {...(disabledReason && { 'aria-describedby': reasonId })}
-        >
-          {pending ? 'Sending…' : submitLabel}
-        </Button>
-        {disabledReason && (
-          <p id={reasonId} className="text-sm text-muted-foreground">
-            {disabledReason}
-          </p>
-        )}
-      </div>
+      <Button type="submit">Submit</Button>
       {/* One small line under the button, as on the hosted page, when there's a policy to link. */}
       {policyUrl && (
         <p className="-mt-3 text-sm text-muted-foreground">

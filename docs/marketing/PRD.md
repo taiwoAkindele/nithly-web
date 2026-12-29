@@ -28,12 +28,12 @@ Nithly is a web-first marketing and customer acquisition platform for businesses
 | Who | What they do | Status |
 | --- | --- | --- |
 | **Owner** | Everything in a workspace: team, websites, forms, responses, exports, personal data requests, privacy settings | Built |
-| **Member** | Sees the workspace, team, websites, forms (including embed code) and conversion reports; nothing personal: no responses, exports or privacy settings | Built |
-| **Administrator** | Manages websites, forms and members below owner, without ownership | Planned |
+| **Member** | Sees the workspace, team, websites, forms (including embed code) and conversion reports. No responses, exports or privacy settings. Contacts only when given access | Built |
+| **Administrator** | Everything except permanent erasure, privacy settings and choosing administrators, which stay with owners | Built |
 | **Respondent** | A member of the public who answers a form; never signs in | Built |
 | **Nithly support** | Handles exceptions: reviews, rejections and suspensions of a workspace's collection, and domain recovery, through audited scripts only. Ordinary workspaces never need support to start | Built |
 
-Changing a person's role and transferring ownership: Planned. Roles are workspace-wide; per-website roles: Decision needed.
+Contact access is set for each person, separately from their role: view, create, edit, assign, import, export, delete and settings. Transferring ownership: Planned. Roles are workspace-wide; per-website roles: Decision needed.
 
 ## 3. The pilot outcome
 
@@ -46,7 +46,7 @@ An authorised business user verifies a website, publishes a form, receives a val
 | Build, preview and publish a form; share it as a link or embed | Built |
 | Receive a valid response, once, without the analytics script | Built |
 | View, search and export responses; handle personal data requests | Built |
-| Server-confirmed conversion **recorded** for each accepted production response | Built |
+| Server-confirmed conversion **recorded** for each accepted response | Built |
 | Conversion **reporting**: counts by period, website, form and entry point | Built |
 | Conversion **sources**: channel, campaign, landing page; first touch and converting visit | Built (real tracking waits on decisions A1–A4) |
 | Team email about each new response | Built (sending switched on per deployment) |
@@ -56,16 +56,16 @@ An authorised business user verifies a website, publishes a form, receives a val
 
 | Area | Status | Summary |
 | --- | --- | --- |
-| Identity and workspaces | Built | Password and OpenID Connect sign-in, sessions, workspaces, invitations, seats, owner/member permissions |
-| Websites | Built | Several websites per workspace, DNS TXT verification, production and development environments, archive and release |
-| Forms | Built | Builder, draft and immutable versions, preview and test responses, hosted page, iframe embed, lifecycle |
+| Identity and workspaces | Built | Password and OpenID Connect sign-in, sessions, workspaces, invitations, seats, owner, administrator and member roles, contact access per person |
+| Websites | Built | Several websites per workspace, DNS TXT verification, archive and release |
+| Forms | Built | Builder, draft and immutable versions, preview, contact mapping, hosted page, iframe embed, lifecycle |
 | Intake | Built | Server validation, replay protection, spam signals, rate limits, consent evidence, conversions |
 | Responses and personal data | Built | List, search, detail, spam review, CSV export, correct, restrict, withdraw consent, delete, a person's copy |
-| Privacy and collection activation | Built | Workspace privacy policy link, response and analytics retention, self-service activation, support reviews and suspensions, automatic retention |
+| Privacy and collection activation | Built | Workspace privacy policy link, response, contact and analytics retention, self-service activation, support reviews and suspensions, automatic retention |
 | Team notifications | Built | One email per recipient per response, without answers |
 | Analytics | Built (on by default; configurable) | Consent-gated tracking script, visits, page views, sources, UTM tags, devices; usage limits; Analytics panel per website |
 | Conversion reporting | Built | Counts of server-confirmed conversions by period, website, form and entry point, and where they came from (first touch or converting visit) for hosted, embedded and API forms |
-| Contacts | Planned | Leads built from responses, deduplicated by email, with tags, activity and consent |
+| Contacts | Built | One contact per email, from forms, by hand or a CSV; search, filters, saved views, bulk changes, owners, tags, notes, timeline, sources, marketing preference, import and export |
 | Campaigns | Planned | Campaign records and UTM link builder |
 | Automation | Planned | Acknowledgements to respondents where permitted, contact tagging |
 | Integrations | Built | Scoped website API keys, server submissions and setup guidance |
@@ -76,11 +76,11 @@ An authorised business user verifies a website, publishes a form, receives a val
 - People sign in with a password (or a configured OpenID Connect provider); sessions last 12 hours and end on password change.
 - A person can belong to several workspaces and returns to the last one they used.
 - Owners invite by email; an invitation is accepted only by the intended verified person; seats are limited per workspace.
-- **Acceptance:** the access test calls every workspace route as owner, member and outsider and fails on any route not listed; cross-workspace access answers 404.
+- **Acceptance:** the access test calls every workspace route as owner, administrator, member and outsider and fails on any route not listed; cross-workspace access answers 404.
 
 ### 5.2 Websites
 - A website has a name and a domain; ownership is proved by a TXT record (`_nithly-verification.<host>`) that expires after 7 days. A domain verified by one workspace can't be verified by another; support recovers it after review.
-- Each website has production and development environments. Production is eligible for real responses only while the website is active and its domain verified.
+- A website takes responses only while it is active and its domain is verified. There are no test environments (owner decision, 2026-12-29).
 - **Acceptance:** website journey and concurrency tests; DNS outcomes (found, missing, mismatch, failure) are shown in plain words.
 
 ### 5.3 Forms
@@ -97,7 +97,7 @@ An authorised business user verifies a website, publishes a form, receives a val
 - **Acceptance:** replay, concurrency and spam tests; the end-to-end journey test.
 
 ### 5.5 Responses and personal data
-- Production and test responses are kept apart; filters by status and period; exact email search sent in the request body, never in the address; paging with totals up to 10,000 rows.
+- Filters by status and period; exact email search sent in the request body, never in the address; paging with totals up to 10,000 rows.
 - Spam review voids and restores conversions; corrections are checked against the question and recorded without the old value; restriction keeps a response but leaves it out of exports and emails and holds it past retention.
 - CSV export: single-use, for the member who asked, formulas neutralised, restricted responses left out, at most 10,000 rows.
 - Personal data: find by exact address across forms, a JSON copy, withdraw consent, delete everything after typing the address again (up to 500 records).
@@ -105,7 +105,7 @@ An authorised business user verifies a website, publishes a form, receives a val
 - **Acceptance:** server tests and browser journeys for search, review, correction, restriction, export, deletion and the personal data copy.
 
 ### 5.6 Privacy and collection activation
-- Each workspace may set a privacy policy link (or one per form), and sets retention for accepted, spam and test responses (product defaults 365 / 30 / 30 days). Nithly asks for no business name or privacy email (owner decision, 2026-12-23).
+- Each workspace may set a privacy policy link (or one per form), and sets retention for accepted and spam responses (product defaults 365 / 30 days) and, if it wants, for contacts without activity. Nithly asks for no business name or privacy email (owner decision, 2026-12-23).
 - A workspace activates real responses by itself, with no contact with Nithly, once its retention is confirmed. The form must be live and the website verified. Otherwise the form shows as closed and the dashboard says what's left. Legal agreements are completed at business onboarding, outside Nithly, so the product neither asks for nor records them (owner decision, 2026-12-26); acceptances recorded before then are kept as history.
 - Activation confirms Nithly's platform requirements only. It isn't legal certification or approval of the business's compliance; the business stays responsible for the accuracy of its information and its legal obligations.
 - Owners set analytics retention (page views 1–396 days, default 90; visits 30–760, default 396) and, per website, whether visits are counted and whether campaign links are recorded without analytics consent.
@@ -118,21 +118,32 @@ An authorised business user verifies a website, publishes a form, receives a val
 - **Acceptance:** notification tests (idempotency, retries, permission changes), and the browser journey reading the email in a test mail catcher.
 
 ### 5.8 Conversion reports
-- Owners and members see counts of server-confirmed conversions: in total, by day (by month past 92 days), by website, by form and by entry point (hosted page, embed, API). Spam and tests are never counted; deleted responses stay counted.
+- Owners and members see counts of server-confirmed conversions: in total, by day (by month past 92 days), by website, by form and by entry point (hosted page, embed, API). Spam is never counted; deleted responses stay counted.
 - Periods: the last 7, 30 or 90 days, the last 12 months, or custom dates up to a year, in the workspace's reporting time zone (default Africa/Lagos, set by owners in General).
 - Home shows the last 30 days.
 - **Acceptance:** report tests (what counts, spam review, deletion, time zone edges and daylight saving, buckets, limits, scope), the access and tenancy tests, the end-to-end journey, Vitest for the page, and browser checks.
+
+### 5.9 Contacts
+- A contact is a person the business is in touch with: one per email address in a workspace, never merged by phone, name, browser or device. A contact without an email is allowed. It is separate from the responses, which stay the record of what was sent.
+- Hosted, embedded and API responses make or update a contact in the background, after the response is stored. A form says which questions fill which details; labels are never read to guess.
+- A value a person entered or imported is never replaced by a response: a different answer appears as a suggestion. Every value shows where it came from.
+- The list has search, filters, sorting, columns, saved views and bulk changes. Search text never appears in the address. The page shows details, sources, marketing preference and a timeline with notes.
+- Import takes a CSV of up to 10,000 rows, shows what will happen before it runs, never adds the same address twice and never lifts an opt-out. Export neutralises formulas and leaves restricted contacts out.
+- Deleting a contact keeps it for 30 days in Recently deleted and keeps its responses. Erasing personal data removes the person's contact, notes and responses for good.
+- An opt-out outlives the response, the contact and an erasure, as a digest.
+- Contacts are kept until deleted unless the workspace sets a period. Response, contact and analytics retention are independent.
+- **Acceptance:** server tests for matching, order, concurrency, precedence, spam review, erasure races, imports and permissions; the browser journey; accessibility at three sizes. Details: [product-contacts.md](product-contacts.md).
 
 ## 6. Planned areas
 
 | Area | Key requirements (from the pivot proposal) |
 | --- | --- |
 | Analytics | Built: see [product-analytics.md](product-analytics.md) and `nithly-server/docs/api/analytics.md`. Deferred: custom events, a Nithly consent banner, country and browser, multi-touch models, rollups |
-| Conversion reporting | Counts from accepted server-side responses only; first and latest touch with explicit "unknown"; spam and test excluded; reporting time zone per workspace |
-| Contacts | Deduplicate only by normalised email within the workspace and environment; never by browser or device; keep provenance; never overwrite verified values or consent silently; join personal data requests and deletion |
+| Conversion reporting | Counts from accepted server-side responses only; first and latest touch with explicit "unknown"; spam excluded; reporting time zone per workspace |
+| Contacts, later | Custom properties, merging two contacts, more sources |
 | Campaigns | Campaign records, validated UTM links, first/latest-touch reports |
 | Automation | Acknowledgement emails only where enabled and permitted; contact tagging; durable jobs with history |
-| Integrations | Owners manage website- and environment-scoped API keys stored as verifiers. Server submissions use the published form and appear with source API. Archiving the website revokes its keys. The dashboard includes setup guidance. |
+| Integrations | Owners manage website-scoped API keys stored as verifiers. Server submissions use the published form and appear with source API. Archiving the website revokes its keys. The dashboard includes setup guidance. |
 
 Detailed requirements for each are written when that area is planned for approval.
 
@@ -164,4 +175,4 @@ Real data collection stays off until all of these are done; product development 
 
 ## 10. Decisions needed
 
-Listed with options and recommendations in `Nithly-privacy-decision-pack.md` (workspace root). Product decisions beyond privacy: the Administrator role and its permissions, per-website roles, languages, and the first analytics scope.
+Listed with options and recommendations in `Nithly-privacy-decision-pack.md` (workspace root). Product decisions beyond privacy: per-website roles, languages, and the first analytics scope.

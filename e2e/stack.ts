@@ -7,6 +7,8 @@ export const stackServices = ['api-e2e', 'mongo-e2e', 'mongo-e2e-init', 'mailpit
 /** The stack's API, which the built dashboard calls directly (VITE_API_ORIGIN), as deployed. */
 export const apiOrigin = 'http://localhost:3100';
 export const formsOrigin = 'http://forms.localhost:3100';
+/** Asks for the contract the dashboard reads (src/api/transport.ts). */
+export const accept = { Accept: 'application/json;v=2' };
 export const mailpit = 'http://127.0.0.1:8026';
 
 /** Files the run keeps for itself: the seed, signed-in sessions, results. Never committed. */

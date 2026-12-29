@@ -6,22 +6,20 @@ import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import {
+  contactPropertyList,
   formLimits,
   sensitiveDataGuidance,
+  type ContactProperty,
   type FieldType,
   type FormProblem,
 } from '@/api/contracts/contracts';
@@ -31,8 +29,9 @@ import {
   setOptional,
   type Draft,
   type DraftField,
+  type Mapping,
 } from './form-draft';
-import { panel, selectClass } from './builder-controls';
+import { panel } from './builder-controls';
 import { FieldEditor } from './field-editor';
 
 const Section = ({
@@ -60,6 +59,7 @@ const Section = ({
 /** Editing the questions and wording of a draft. Nothing here is saved until Save draft. */
 export const FormBuilder = ({
   draft,
+  mapping,
   onChange,
   problems,
   disabled,
@@ -67,7 +67,9 @@ export const FormBuilder = ({
   onOpenField,
 }: {
   draft: Draft;
-  onChange: (draft: Draft) => void;
+  /** What questions save to on a contact; null while the server doesn't keep contacts yet. */
+  mapping: Mapping | null;
+  onChange: (draft: Draft, mapping?: Mapping) => void;
   problems: FormProblem[];
   disabled: boolean;
   openField: string | null;
@@ -77,7 +79,26 @@ export const FormBuilder = ({
     (total, field) => total + ('options' in field ? field.options.length : 0),
     0,
   );
-  const emailFields = draft.fields.filter((field) => field.type === 'email');
+  const taken = new Set(Object.values(mapping ?? {}));
+  /** The mapping with one question's property changed, or cleared. */
+  const mapped = (fieldId: string, property: ContactProperty | null): Mapping => {
+    const rest = Object.entries(mapping ?? {}).filter(([key]) => key !== fieldId);
+    return Object.fromEntries(property ? [...rest, [fieldId, property]] : rest);
+  };
+  const add = (field: DraftField, property: ContactProperty | null) => {
+    onChange(
+      {
+        ...draft,
+        fields: [...draft.fields, field],
+        ...(field.type === 'email' && draft.emailFieldId === null && { emailFieldId: field.id }),
+      },
+      mapping && property ? mapped(field.id, property) : undefined,
+    );
+    onOpenField(field.id);
+  };
+  const addOfType = (type: FieldType) =>
+    // A phone question holds the person's phone number; its type alone says so.
+    add(blankField(type), type === 'phone' && !taken.has('phone') ? 'phone' : null);
   const setField = (index: number, field: DraftField) =>
     onChange({ ...draft, fields: draft.fields.map((item, at) => (at === index ? field : item)) });
 
@@ -158,12 +179,24 @@ export const FormBuilder = ({
                   onChange({ ...draft, fields });
                 }}
                 onRemove={() =>
-                  onChange({
-                    ...draft,
-                    fields: draft.fields.filter((item) => item.id !== field.id),
-                    emailFieldId: draft.emailFieldId === field.id ? null : draft.emailFieldId,
-                  })
+                  onChange(
+                    {
+                      ...draft,
+                      fields: draft.fields.filter((item) => item.id !== field.id),
+                      emailFieldId: draft.emailFieldId === field.id ? null : draft.emailFieldId,
+                    },
+                    mapping ? mapped(field.id, null) : undefined,
+                  )
                 }
+                savesTo={{
+                  identifies: draft.emailFieldId === field.id,
+                  onIdentifies: (identifies) =>
+                    onChange({ ...draft, emailFieldId: identifies ? field.id : null }),
+                  property: mapping?.[field.id] ?? null,
+                  onProperty:
+                    mapping && ((property) => onChange(draft, mapped(field.id, property))),
+                  taken,
+                }}
                 problems={problems
                   .filter((problem) => problem.fieldId === field.id)
                   .map(({ message }) => message)}
@@ -186,56 +219,45 @@ export const FormBuilder = ({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
-              {(Object.keys(fieldTypeLabels) as FieldType[]).map((type) => (
-                <DropdownMenuItem
-                  key={type}
-                  onSelect={() => {
-                    const field = blankField(type);
-                    onChange({
-                      ...draft,
-                      fields: [...draft.fields, field],
-                      ...(type === 'email' &&
-                        draft.emailFieldId === null && { emailFieldId: field.id }),
-                    });
-                    onOpenField(field.id);
-                  }}
-                >
-                  {fieldTypeLabels[type]}
-                </DropdownMenuItem>
-              ))}
+              {mapping && (
+                <>
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>Contact details</DropdownMenuLabel>
+                    <DropdownMenuItem
+                      disabled={draft.emailFieldId !== null}
+                      onSelect={() =>
+                        add(
+                          { ...blankField('email'), label: 'Email address', required: true },
+                          null,
+                        )
+                      }
+                    >
+                      Email address
+                    </DropdownMenuItem>
+                    {contactPropertyList.map(({ key, label, from }) => (
+                      <DropdownMenuItem
+                        key={key}
+                        disabled={taken.has(key)}
+                        onSelect={() => add({ ...blankField(from), label }, key)}
+                      >
+                        {label}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuGroup>
+                  <DropdownMenuSeparator />
+                </>
+              )}
+              <DropdownMenuGroup>
+                {mapping && <DropdownMenuLabel>Other questions</DropdownMenuLabel>}
+                {(Object.keys(fieldTypeLabels) as FieldType[]).map((type) => (
+                  <DropdownMenuItem key={type} onSelect={() => addOfType(type)}>
+                    {fieldTypeLabels[type]}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-      </Section>
-      <Section id="form-respondent" title="Who responded">
-        <div className={panel}>
-          <Field
-            label="Email question"
-            hint="The answer that identifies the person, used to find their responses when they ask. Only Email questions can be chosen."
-          >
-            {(control) => (
-              <Select
-                value={draft.emailFieldId ?? '__none__'}
-                disabled={disabled}
-                onValueChange={(value) =>
-                  onChange({ ...draft, emailFieldId: value === '__none__' ? null : value })
-                }
-              >
-                <SelectTrigger {...control} className={selectClass}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">None</SelectItem>
-                  {emailFields.map((field) => (
-                    <SelectItem key={field.id} value={field.id}>
-                      {field.label || 'Untitled question'}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </Field>
-        </div>
       </Section>
     </div>
   );

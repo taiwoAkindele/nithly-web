@@ -24,7 +24,8 @@ Before anything signs in to the browser, it confirms all of the following and st
 
 Each run creates one form named `e2e-<run id> Verification form` and sends one response to it. Afterwards it:
 
-- deletes the run's responses, which erases them as a person's request would;
+- erases the person who answered, with their responses and contact, as their own request would;
+- deletes any response left on the run's forms;
 - archives the run's forms;
 - signs out.
 
@@ -67,9 +68,9 @@ The checks:
    It prints the workspace ID, which you need for `E2E_WORKSPACE_ID`.
 
 2. **Add and verify a website, by hand.** Sign in to the dashboard as the synthetic owner and add a website on a domain you control, such as `verify.staging.example.com`.
-   Publish the DNS TXT record the dashboard shows, then run the domain check until the domain is verified. The website can then collect production responses: the fixture tool already confirmed the workspace's retention. Legal agreements are completed at business onboarding, outside Nithly.
+   Publish the DNS TXT record the dashboard shows, then run the domain check until the domain is verified. The website can then take responses: the fixture tool already confirmed the workspace's retention. Legal agreements are completed at business onboarding, outside Nithly.
 
-   The run uses the first website in the workspace that can collect production responses. No tool creates or verifies websites automatically, because ownership needs a real DNS record.
+   The run uses the first website in the workspace that can take responses. No tool creates or verifies websites automatically, because ownership needs a real DNS record.
 
 ## Running it
 

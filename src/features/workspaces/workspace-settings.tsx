@@ -43,14 +43,12 @@ import {
   id,
   permissions,
   renameOrganization,
-  rolePermissions,
   saveReportingSettings,
   type Permission,
-  type Role,
 } from '@/api/contracts/contracts';
 import { RequestError } from '@/app/layout';
-import { loadWorkspaceOverview, roleLabel } from './organizations';
-import { can } from '@/lib/permissions';
+import { loadWorkspaceOverview } from './organizations';
+import { can, contactPermissionLabels, granted, roleLabels } from '@/lib/permissions';
 import { SettingsRow, SettingsSection } from '@/app/settings-layout';
 
 /**
@@ -252,7 +250,7 @@ export const WorkspaceGeneralPage = () => {
           <span className="wrap-anywhere font-medium">{organization.name}</span>
         </SettingsRow>
         <SettingsRow label="Your role">
-          {roleLabel(organization.role)}
+          {roleLabels[organization.role]}
           <p className="text-muted-foreground">
             {canRename && canManageTeam
               ? 'You can rename this workspace and manage its team.'
@@ -341,6 +339,8 @@ const permissionLabels: Record<Permission, string> = {
   'members.read': 'View the team',
   'members.invite': 'Invite people and resend invitations',
   'members.remove': 'Remove members',
+  'members.access': 'Change what members can do with contacts',
+  'members.roles': 'Choose administrators',
   'invitations.read': 'View invitations',
   'invitations.manage': 'Cancel invitations',
   'websites.read': 'View websites and their verification status',
@@ -359,10 +359,8 @@ const permissionLabels: Record<Permission, string> = {
   'privacy.read': 'View privacy settings',
   'privacy.manage': 'Change privacy settings',
   'reports.read': 'View conversion reports',
+  ...contactPermissionLabels,
 };
-
-const granted = (role: Role, permission: Permission) =>
-  (rolePermissions[role] as readonly Permission[]).includes(permission);
 
 const Allowed = ({ allowed }: { allowed: boolean }) =>
   allowed ? (
@@ -377,44 +375,46 @@ const Allowed = ({ allowed }: { allowed: boolean }) =>
     </>
   );
 
+const shownRoles = ['owner', 'administrator', 'member'] as const;
+
 export const WorkspaceRolesPage = () => {
   const organization = useLoaderData<typeof loadWorkspaceRoles>();
   return (
     <>
       <PageHeader
         title="Roles and permissions"
-        description={`Each person has one role in ${organization.name}. Your role here is ${roleLabel(organization.role)}.`}
+        description={`Each person has one role in ${organization.name}, and contact access can be set for each person in Team. Your role here is ${roleLabels[organization.role]}.`}
       />
       <div className="rounded-md border border-divider bg-surface">
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Permission</TableHead>
-              <TableHead className="w-24 text-center">Owner</TableHead>
-              <TableHead className="w-24 text-center">Member</TableHead>
+              {shownRoles.map((role) => (
+                <TableHead key={role} className="w-24 text-center">
+                  {roleLabels[role]}
+                </TableHead>
+              ))}
             </TableRow>
           </TableHeader>
           <TableBody>
             {permissions.map((permission) => (
               <TableRow key={permission}>
                 <TableCell className="whitespace-normal">{permissionLabels[permission]}</TableCell>
-                <TableCell>
-                  <span className="flex justify-center">
-                    <Allowed allowed={granted('owner', permission)} />
-                  </span>
-                </TableCell>
-                <TableCell>
-                  <span className="flex justify-center">
-                    <Allowed allowed={granted('member', permission)} />
-                  </span>
-                </TableCell>
+                {shownRoles.map((role) => (
+                  <TableCell key={role}>
+                    <span className="flex justify-center">
+                      <Allowed allowed={granted(role, permission)} />
+                    </span>
+                  </TableCell>
+                ))}
               </TableRow>
             ))}
           </TableBody>
         </Table>
       </div>
       <p className="mt-4 text-sm text-muted-foreground">
-        Owners can’t be removed from a workspace. Roles can’t be changed yet.
+        Owners can’t be removed from a workspace. Only owners choose administrators.
       </p>
     </>
   );

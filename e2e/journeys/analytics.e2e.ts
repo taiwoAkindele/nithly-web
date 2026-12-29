@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { createdApiKey, formDetail, websiteAnalytics } from '../../src/api/contracts/contracts';
-import { apiOrigin, formsOrigin, ownerState, readSeed } from '../stack';
+import { accept, apiOrigin, formsOrigin, ownerState, readSeed } from '../stack';
 
 /**
  * Headless Chromium says so in its user agent, and the server refuses such requests as automated.
@@ -48,7 +48,7 @@ test('the tracking script waits for consent, honours withdrawal, and attributes 
   if (!baseURL) throw new Error('The test dashboard origin is required.');
   const seed = readSeed();
   const site = `http://${seed.hostname}`;
-  const headers = { Origin: new URL(baseURL).origin };
+  const headers = { ...accept, Origin: new URL(baseURL).origin };
   const websiteApi = `${apiOrigin}/api/v1/organizations/${seed.orgId}/websites/${seed.websiteId}`;
   const panel = websiteAnalytics.parse(
     await (await page.request.get(`${websiteApi}/analytics`, { headers })).json(),

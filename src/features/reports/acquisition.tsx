@@ -6,21 +6,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import type { AnalyticsChannel, AttributionReport, TrafficReport } from '@/api/contracts/contracts';
+import type { AttributionReport, TrafficReport } from '@/api/contracts/contracts';
+import { channelText } from '@/lib/channels';
 import { CountTable, Section } from './report-parts';
 
 export type AttributionModel = AttributionReport['model'];
 
-export const channelText: Record<AnalyticsChannel, string> = {
-  paid: 'Paid',
-  email: 'Email',
-  campaign: 'Campaign',
-  search: 'Search',
-  social: 'Social',
-  referral: 'Referral',
-  direct: 'Direct',
-  unknown: 'Unknown',
-};
 const deviceText = { mobile: 'Mobile', tablet: 'Tablet', desktop: 'Desktop' } as const;
 const models: { value: AttributionModel; label: string }[] = [
   { value: 'converting', label: 'Converting visit' },

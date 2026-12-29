@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { createdApiKey, formDetail } from '../../src/api/contracts/contracts';
-import { apiOrigin, ownerState, readSeed } from '../stack';
+import { accept, apiOrigin, ownerState, readSeed } from '../stack';
 
 test.use({ storageState: ownerState, trace: 'off', screenshot: 'off' });
 
@@ -14,7 +14,7 @@ test('an accepted response appears in Reports under its form and entry point', a
   const { orgId, websiteId } = readSeed();
   const forms = `/organizations/${orgId}/forms`;
   const name = `Reported form ${randomUUID().slice(0, 8)}`;
-  const headers = { Origin: new URL(baseURL).origin };
+  const headers = { ...accept, Origin: new URL(baseURL).origin };
   const created = await page.request.post(`${apiOrigin}/api/v1${forms}`, {
     headers,
     data: { name, websiteId, operationId: randomUUID() },
