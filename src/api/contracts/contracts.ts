@@ -16,10 +16,12 @@ import {
   contactRetentionDays,
   personContact,
 } from './contact-contracts';
+import { automationAccess, automationPermissions } from './automation-contracts';
 import { currencyCode } from './money';
 import { attributionModel, periodRules, reportFields, visitAvailability } from './periods';
 
 export * from './answers';
+export * from './automation-contracts';
 export * from './campaign-contracts';
 export * from './contact-contracts';
 export * from './form-contracts';
@@ -102,6 +104,7 @@ export const permissions = [
   'reports.read',
   ...contactPermissions,
   ...campaignPermissions,
+  ...automationPermissions,
 ] as const;
 export const permission = z.enum(permissions);
 export type Role = z.infer<typeof role>;
@@ -120,7 +123,7 @@ export const rolePermissions = {
   ),
   // Members see form definitions and conversion counts but no personal data. Contacts are personal
   // data, so a member has no contact access until someone who may grant it does. Campaigns hold
-  // plans and money, so the same goes for them.
+  // plans and money, and automation writes to the public, so the same goes for them.
   member: ['workspace.read', 'members.read', 'websites.read', 'forms.read', 'reports.read'],
 } as const satisfies Record<Role, readonly Permission[]>;
 
@@ -160,6 +163,7 @@ export const memberDirectoryRow = z.strictObject({
   /** The person's own contact access; null while they have their role's. */
   contactAccess,
   campaignAccess,
+  automationAccess,
 });
 
 export const invitationDirectoryRow = z.strictObject({
@@ -168,6 +172,7 @@ export const invitationDirectoryRow = z.strictObject({
   role: role.exclude(['owner']),
   contactAccess,
   campaignAccess,
+  automationAccess,
   status: invitationStatus,
   inviter: z.string().min(1).nullable(),
   sentAt: z.iso.datetime().nullable(),
@@ -227,6 +232,13 @@ export const apiError = z.strictObject({
     'campaign_archived',
     'campaign_name_taken',
     'campaign_link_exists',
+    'stale_workflow',
+    'workflow_archived',
+    'workflow_incomplete',
+    'workflow_limit',
+    'confirmation_exists',
+    'reply_address_in_use',
+    'email_unavailable',
     'rate_limited',
     'unavailable',
     'internal',
@@ -307,20 +319,22 @@ export const organization = z.strictObject({
 });
 export const organizations = z.array(organization);
 export const members = z.array(z.strictObject({ id, email, role }));
-/** Omitted: a member with the member's contact and campaign access, which is none. */
+/** Omitted: a member with the member's contact, campaign and automation access, which is none. */
 export const inviteMember = z.strictObject({
   email: accountEmail,
   role: role.exclude(['owner']).optional(),
   contactAccess: contactAccess.optional(),
   campaignAccess: campaignAccess.optional(),
+  automationAccess: automationAccess.optional(),
 });
 export const setMemberAccess = z.strictObject({
   role: role.exclude(['owner']),
   contactAccess,
-  /** Omitted by dashboards from before campaigns: it stays as it is. */
+  /** Omitted by dashboards from before campaigns, or automation: it stays as it is. */
   campaignAccess: campaignAccess.optional(),
+  automationAccess: automationAccess.optional(),
 });
-export const memberAccess = setMemberAccess.extend({ id, campaignAccess });
+export const memberAccess = setMemberAccess.extend({ id, campaignAccess, automationAccess });
 export const invitation = z.strictObject({ id, email, expiresAt: z.iso.datetime() });
 export const invitations = z.array(invitation);
 export const createdInvitation = invitation.extend({ url: z.url(), delivered: z.boolean() });
@@ -942,8 +956,10 @@ export const reportWebsitesLimit = 500;
 
 /** Every report can be of one campaign, for people who can see campaigns. */
 const reportQuery = { ...reportFields, campaignId: id.optional() };
+/** Conversions are also counted for one form. Visits aren't: they belong to a website. */
+const conversionQuery = { ...reportQuery, formId: id.optional() };
 /** With a campaign: conversions credited to it by the visit they were sent in. */
-export const conversionReportQuery = z.strictObject(reportQuery).superRefine(periodRules);
+export const conversionReportQuery = z.strictObject(conversionQuery).superRefine(periodRules);
 /** Where a conversion's response came in. `unknown`: counted before the entry point was kept. */
 export const conversionSource = z.enum(['hosted', 'embed', 'api', 'unknown']);
 const conversionCount = z.number().int().nonnegative();
@@ -1136,7 +1152,7 @@ export const trafficReport = z.strictObject({
 });
 
 export const attributionReportQuery = z
-  .strictObject({ ...reportQuery, model: attributionModel.default('converting') })
+  .strictObject({ ...conversionQuery, model: attributionModel.default('converting') })
   .superRefine(periodRules);
 /** Counted conversions by where they came from, under one model. */
 export const attributionReport = z.strictObject({

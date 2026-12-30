@@ -26,6 +26,7 @@ Search finds the start of a name, company, job title, email or phone number. Fil
 - **Status:** New · Contacted · Qualified · Customer · Not a fit. **Owner** and **tags**.
 - **Where they came from:** the first and the latest source recorded with their responses. It says so when none was recorded. Browsing history is never shown.
 - **Marketing:** Subscribed, Unsubscribed or Not asked, with the evidence. Marking someone as subscribed asks how the business knows. Someone who unsubscribed stays unsubscribed, even after an import or a new form, until a person confirms otherwise.
+- **Automation:** for people with automation access, what workflows did for this person.
 - **Activity:** responses, notes and changes, newest first. Only a note's author can edit it.
 
 ## Import

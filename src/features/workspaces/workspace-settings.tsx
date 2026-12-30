@@ -50,6 +50,7 @@ import { RequestError } from '@/app/layout';
 import { loadWorkspaceOverview } from './organizations';
 import { currencyChoices } from '@/lib/money';
 import {
+  automationPermissionLabels,
   campaignPermissionLabels,
   can,
   contactPermissionLabels,
@@ -435,7 +436,7 @@ const permissionLabels: Record<Permission, string> = {
   'members.read': 'View the team',
   'members.invite': 'Invite people and resend invitations',
   'members.remove': 'Remove members',
-  'members.access': 'Change what members can do with contacts and campaigns',
+  'members.access': 'Change what members can do with contacts, campaigns and automation',
   'members.roles': 'Choose administrators',
   'invitations.read': 'View invitations',
   'invitations.manage': 'Cancel invitations',
@@ -457,6 +458,7 @@ const permissionLabels: Record<Permission, string> = {
   'reports.read': 'View conversion reports',
   ...contactPermissionLabels,
   ...campaignPermissionLabels,
+  ...automationPermissionLabels,
 };
 
 const Allowed = ({ allowed }: { allowed: boolean }) =>
@@ -480,7 +482,7 @@ export const WorkspaceRolesPage = () => {
     <>
       <PageHeader
         title="Roles and permissions"
-        description={`Each person has one role in ${organization.name}, and access to contacts and campaigns can be set for each person in Team. Your role here is ${roleLabels[organization.role]}.`}
+        description={`Each person has one role in ${organization.name}, and access to contacts, campaigns and automation can be set for each person in Team. Your role here is ${roleLabels[organization.role]}.`}
       />
       <div className="rounded-md border border-divider bg-surface">
         <Table>

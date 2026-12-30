@@ -19,6 +19,7 @@ import {
   Sun,
   UserRound,
   Users,
+  Workflow,
 } from 'lucide-react';
 import {
   Link,
@@ -247,6 +248,16 @@ const Sidebar = ({
                     },
                   ]
                 : []),
+              ...(can(active, 'automation.read')
+                ? [
+                    {
+                      path: `${workspacePath}/automation`,
+                      text: 'Automation',
+                      icon: Workflow,
+                      end: false,
+                    },
+                  ]
+                : []),
               ...(can(active, 'reports.read')
                 ? [
                     {
@@ -379,6 +390,7 @@ export const ApplicationShell = () => {
     if (matchPath('/organizations/:orgId/forms/*', pathname)) return 'Forms';
     if (matchPath('/organizations/:orgId/contacts/*', pathname)) return 'Contacts';
     if (matchPath('/organizations/:orgId/campaigns/*', pathname)) return 'Campaigns';
+    if (matchPath('/organizations/:orgId/automation/*', pathname)) return 'Automation';
     if (matchPath('/organizations/:orgId/reports', pathname)) return 'Reports';
     if (matchPath('/organizations/:orgId/team', pathname)) return 'Team';
     return 'Home';

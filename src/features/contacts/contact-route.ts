@@ -22,6 +22,7 @@ import {
 } from '@/api/contracts/contracts';
 import type { ContactActivityPage } from '@/api/compatible';
 import { campaignsApi } from '@/features/campaigns/api';
+import { loadRunsAbout } from '@/features/automation/automation-route';
 import { workspacesApi } from '@/features/workspaces/api';
 import { can } from '@/lib/permissions';
 import { pageMemory } from '@/lib/page-memory';
@@ -214,7 +215,8 @@ export const loadContact = async ({ params, request }: LoaderFunctionArgs) => {
       contactsApi.options(orgId, signal),
     ]),
   );
-  return { organization, contact, activity, options };
+  const runs = await loadRunsAbout(organization, { contactId }, signal);
+  return { organization, contact, activity, options, runs };
 };
 
 const text = contactNoteInput.shape.text;

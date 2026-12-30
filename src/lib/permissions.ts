@@ -1,7 +1,9 @@
 import {
+  automationPermissions,
   campaignPermissions,
   contactPermissions,
   rolePermissions,
+  type AutomationPermission,
   type CampaignPermission,
   type ContactPermission,
   type Permission,
@@ -28,6 +30,14 @@ export const roleContactAccess = (role: Role) =>
   contactPermissions.filter((name) => granted(role, name));
 export const roleCampaignAccess = (role: Role) =>
   campaignPermissions.filter((name) => granted(role, name));
+export const roleAutomationAccess = (role: Role) =>
+  automationPermissions.filter((name) => granted(role, name));
+
+export const automationPermissionLabels: Record<AutomationPermission, string> = {
+  'automation.read': 'View workflows and what they did',
+  'automation.manage': 'Create, change and pause workflows',
+  'automation.publish': 'Turn workflows on and choose reply addresses',
+};
 
 export const campaignPermissionLabels: Record<CampaignPermission, string> = {
   'campaigns.read': 'View campaigns and their results',

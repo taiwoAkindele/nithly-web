@@ -46,6 +46,117 @@ const Listed = ({
     <p className="mt-3 text-sm text-muted-foreground">{empty}</p>
   );
 
+/** Where counted conversions came from, under one model: of a workspace, or of one form. */
+export const ConversionSources = ({
+  attribution,
+  model,
+  onModel,
+  campaignPath,
+  children,
+}: {
+  attribution: AttributionReport;
+  model: AttributionModel;
+  onModel: (model: AttributionModel) => void;
+  campaignPath: (campaignId: string) => string;
+  /** What the visits say about these conversions, where visits are counted. */
+  children?: ReactNode;
+}) => {
+  const attributed = attribution.channels.reduce((sum, { count }) => sum + count, 0);
+  const { noSource, notRecorded } = attribution.unattributed;
+  return (
+    <Section
+      id="report-attribution"
+      title="Where conversions came from"
+      action={
+        <Select value={model} onValueChange={(value) => onModel(value as AttributionModel)}>
+          <SelectTrigger aria-label="Attribution model">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {models.map(({ value, label }) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
+    >
+      <p className="mt-3 text-sm text-muted-foreground">
+        {model === 'first'
+          ? 'First touch: how each visitor first found your website.'
+          : 'Converting visit: the visit in which each form was sent.'}{' '}
+        {attribution.total > 0 &&
+          `${plural(attributed, 'conversion has', 'conversions have')} a source.`}
+        {noSource > 0 &&
+          ` ${plural(noSource, 'has', 'have')} none: no analytics consent or campaign link.`}
+        {notRecorded > 0 &&
+          ` ${plural(notRecorded, 'was', 'were')} counted before sources were kept.`}
+      </p>
+      {children}
+      {attributed === 0 ? (
+        <p className="mt-3 text-sm text-muted-foreground">
+          No conversions with a source in this period.
+        </p>
+      ) : (
+        <div className="grid gap-x-10 lg:grid-cols-2">
+          <Listed
+            label="Channel"
+            valueLabel="Conversions"
+            empty="No channels."
+            rows={attribution.channels.map(({ channel, count }) => ({
+              key: channel,
+              name: channelText[channel],
+              count,
+            }))}
+          />
+          <Listed
+            label="Campaign"
+            valueLabel="Conversions"
+            empty="No campaign links."
+            rows={attribution.campaigns.map(({ campaign, count, record }) => ({
+              key: campaign,
+              name: record ? (
+                <span className="flex min-w-0 flex-col">
+                  <Link to={campaignPath(record.id)} className="wrap-anywhere">
+                    {record.name}
+                  </Link>
+                  <span className="text-xs font-normal text-muted-foreground wrap-anywhere">
+                    {campaign}
+                  </span>
+                </span>
+              ) : (
+                campaign
+              ),
+              count,
+            }))}
+          />
+          <Listed
+            label="Source"
+            valueLabel="Conversions"
+            empty="No sources."
+            rows={attribution.sources.map(({ source, count }) => ({
+              key: source,
+              name: source,
+              count,
+            }))}
+          />
+          <Listed
+            label="Landing page"
+            valueLabel="Conversions"
+            empty="No landing pages."
+            rows={attribution.landingPages.map(({ path, count }) => ({
+              key: path,
+              name: path,
+              count,
+            }))}
+          />
+        </div>
+      )}
+    </Section>
+  );
+};
+
 /** Visits from consented visitors, and where counted conversions came from. */
 export const Acquisition = ({
   traffic,
@@ -63,8 +174,6 @@ export const Acquisition = ({
   /** Where the tracking code is found, for people who can open websites. */
   websitesPath: string | null;
 }) => {
-  const attributed = attribution.channels.reduce((sum, { count }) => sum + count, 0);
-  const { noSource, notRecorded } = attribution.unattributed;
   // A server from before campaigns doesn't say how many visits converted.
   const rate = traffic.conversion && conversionRate(traffic.conversion);
   const visitsCover = coverageText(traffic.availability?.visits);
@@ -149,35 +258,12 @@ export const Acquisition = ({
           </>
         )}
       </Section>
-      <Section
-        id="report-attribution"
-        title="Where conversions came from"
-        action={
-          <Select value={model} onValueChange={(value) => onModel(value as AttributionModel)}>
-            <SelectTrigger aria-label="Attribution model">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {models.map(({ value, label }) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        }
+      <ConversionSources
+        attribution={attribution}
+        model={model}
+        onModel={onModel}
+        campaignPath={campaignPath}
       >
-        <p className="mt-3 text-sm text-muted-foreground">
-          {model === 'first'
-            ? 'First touch: how each visitor first found your website.'
-            : 'Converting visit: the visit in which each form was sent.'}{' '}
-          {attribution.total > 0 &&
-            `${plural(attributed, 'conversion has', 'conversions have')} a source.`}
-          {noSource > 0 &&
-            ` ${plural(noSource, 'has', 'have')} none: no analytics consent or campaign link.`}
-          {notRecorded > 0 &&
-            ` ${plural(notRecorded, 'was', 'were')} counted before sources were kept.`}
-        </p>
         {rate && (
           <p className="mt-1 text-sm">
             <span className="font-semibold tabular-nums">{rate}</span> of tracked visits converted.
@@ -190,66 +276,7 @@ export const Acquisition = ({
             sent a response.
           </p>
         )}
-        {attributed === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">
-            No conversions with a source in this period.
-          </p>
-        ) : (
-          <div className="grid gap-x-10 lg:grid-cols-2">
-            <Listed
-              label="Channel"
-              valueLabel="Conversions"
-              empty="No channels."
-              rows={attribution.channels.map(({ channel, count }) => ({
-                key: channel,
-                name: channelText[channel],
-                count,
-              }))}
-            />
-            <Listed
-              label="Campaign"
-              valueLabel="Conversions"
-              empty="No campaign links."
-              rows={attribution.campaigns.map(({ campaign, count, record }) => ({
-                key: campaign,
-                name: record ? (
-                  <span className="flex min-w-0 flex-col">
-                    <Link to={campaignPath(record.id)} className="wrap-anywhere">
-                      {record.name}
-                    </Link>
-                    <span className="text-xs font-normal text-muted-foreground wrap-anywhere">
-                      {campaign}
-                    </span>
-                  </span>
-                ) : (
-                  campaign
-                ),
-                count,
-              }))}
-            />
-            <Listed
-              label="Source"
-              valueLabel="Conversions"
-              empty="No sources."
-              rows={attribution.sources.map(({ source, count }) => ({
-                key: source,
-                name: source,
-                count,
-              }))}
-            />
-            <Listed
-              label="Landing page"
-              valueLabel="Conversions"
-              empty="No landing pages."
-              rows={attribution.landingPages.map(({ path, count }) => ({
-                key: path,
-                name: path,
-                count,
-              }))}
-            />
-          </div>
-        )}
-      </Section>
+      </ConversionSources>
     </>
   );
 };

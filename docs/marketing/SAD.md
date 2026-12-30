@@ -1,6 +1,6 @@
 # System Architecture Document (SAD): Nithly marketing platform
 
-Version 0.3 · 23 December 2026 · **Draft for owner approval**. 0.2 adds the foundation remediation: configuration, migrations, scopes, contexts, events, erasure, contract ownership and the hosting contract. 0.3: the dashboard calls the API on its own origin (`VITE_API_ORIGIN`, `API_ORIGIN`) instead of through the dashboard host.
+Version 0.4 · 30 December 2026 · **Draft for owner approval**. 0.2 adds the foundation remediation: configuration, migrations, scopes, contexts, events, erasure, contract ownership and the hosting contract. 0.3: the dashboard calls the API on its own origin (`VITE_API_ORIGIN`, `API_ORIGIN`) instead of through the dashboard host. 0.4: automation and email from businesses.
 
 Companions: [PRD](PRD.md) (what and why), [SEC](SEC.md) (protection requirements; governs conflicts). Detailed, code-level references live with the server: `nithly-server/docs/architecture.md`, `authorization.md`, `privacy-operations.md`, `configuration.md`, `deployment.md`, `api/` and `runbooks/`. The engineering rules for both repositories are in `nithly-server/docs/engineering-standards.md`. The legacy `docs/SAD.md` describes the earlier password manager.
 
@@ -32,7 +32,7 @@ Statements are marked **Built**, **Planned** or **Decision needed**.
 
 ## 2. Frontend architecture (nithly-web)
 
-- **Feature modules** in `src/features/` (identity, account, workspaces, team, websites, forms, responses, privacy), each with its own `api.ts`.
+- **Feature modules** in `src/features/` (identity, account, workspaces, team, websites, forms, responses, contacts, campaigns, automation, reports, privacy), each with its own `api.ts`.
 - **Shared code.** Routes and the application shell are in `src/app/`. Shared primitives are in `src/components/`, `hooks/`, `layouts/` and `lib/`, which never import features (lint-enforced).
 - **Permission-based UI** through `can(permission)`. The server decides.
 - **Routing and data:** React Router data routers. Pages load through route loaders and change data through route actions and fetchers; routes load lazily.
@@ -54,12 +54,12 @@ Statements are marked **Built**, **Planned** or **Decision needed**.
 | Shared data | `core/` (users, workspaces, memberships; global) |
 | Platform services | `platform/access` (the one permission check, tenant scopes), `audit`, `crypto`, `erasure` (response erasure participants), `jobs` (queue, runner, durable events), `logging`, `mail`, `public-host`, `tooling` (maintenance command runner) |
 | Migrations | `database/migrations.ts` (runner, lock, history), `migrations/` (ordered migrations) |
-| Features | `modules/auth`, `account`, `organizations`, `websites`, `api-keys`, `form-catalog`, `forms`, `submissions`, `hosted-forms`, `notifications`, `responses`, `personal-data`, `privacy`, `retention` |
-| Operator tools | `scripts/` (migration status and apply, collection reviews and suspensions, analytics limits, the activation migration, domain recovery, delivery clean-up, synthetic fixtures for deployed checks) |
+| Features | `modules/auth`, `account`, `organizations`, `websites`, `api-keys`, `form-catalog`, `forms`, `submissions`, `hosted-forms`, `notifications`, `responses`, `personal-data`, `privacy`, `retention`, `reports`, `analytics`, `contacts`, `suppressions`, `campaign-catalog`, `campaigns`, `automation`, `messaging` |
+| Operator tools | `scripts/` (migration status and apply, collection reviews and suspensions, analytics limits, email from businesses, the activation migration, domain recovery, delivery clean-up, synthetic fixtures for deployed checks) |
 
 **Rules** (Built; each enforced by lint or a test):
 
-- The bounded contexts are identity, websites, forms, responses, contacts, campaigns, suppressions, notifications, privacy, analytics and integrations. Across contexts, a folder is used only through its `index.ts`.
+- The bounded contexts are identity, websites, forms, responses, contacts, campaigns, automation, messaging, suppressions, notifications, privacy, analytics and integrations. Across contexts, a folder is used only through its `index.ts`.
 - Only repositories reach collections. Tenant collections are handed out only for a **scope** issued by the access check, or a reviewed system or cross-tenant reason.
 - Indexes are created by migrations.
 - The module graph has no cycles (`form-catalog` and `core` exist to keep it so). Controllers require a session through `SessionGuard` and read the person through `@CurrentUser()`; permission checks are in services because they lock inside transactions. Request and response shapes are Zod contracts shared with the dashboard.
@@ -68,7 +68,7 @@ Statements are marked **Built**, **Planned** or **Decision needed**.
 
 One MongoDB database per deployment, under any name. The name is configuration and decides nothing else.
 
-There are 40 collections, each owned by one repository and declared in a collection manifest, with its tenancy, personal data and erasure behaviour. A migration history and lock are added to them. The full list, fields and indexes are in `nithly-server/docs/architecture.md`.
+There are 59 collections, each owned by one repository and declared in a collection manifest, with its tenancy, personal data and erasure behaviour. A migration history and lock are added to them. The full list, fields and indexes are in `nithly-server/docs/architecture.md`.
 
 **Migrations** (Built) run automatically at startup: validate configuration, connect, lock, apply pending, ready, serve and run jobs.
 
@@ -87,6 +87,8 @@ There are 40 collections, each owned by one repository and declared in a collect
 | Contacts | contacts, timeline, notes, tags, saved views, imports and their rows | Until deleted, or the workspace's own period; 30 days in Recently deleted; imported rows 7 days |
 | Campaigns | campaigns, names, links, assets, expenses. No results: they are counted when read | While the workspace exists |
 | Marketing opt-outs | A digest of workspace and address | Until the person opts in again |
+| Automation | workflows, versions, the periods they were on, runs | Workflows while the workspace exists; runs 180 days, or with their response |
+| Email from businesses | one record per email, stops, blocked addresses, reply addresses, daily counts, support's choices, reports applied. Addresses of respondents only as keyed digests | Emails 180 days, or with their response; stops with no period |
 | Operations | jobs, job attempts, audit events, rate limits, export tickets, privacy settings | Jobs 90 days after finishing; audit 365 days; tickets 60 seconds |
 
 Timestamps are stored in UTC. Lists use indexed, workspace-scoped queries with bounded pages and date ranges.
@@ -106,6 +108,8 @@ Timestamps are stored in UTC. Lists use indexed, workspace-scoped queries with b
 10. **Contacts:** a stored response publishes `submission.changed` → a background job makes the contact match the response as it is now, in its own transaction. It writes to the response as a lock, so an erasure at the same moment wins and nothing is recreated. A unique index on workspace and email makes simultaneous first responses one contact. An hourly check finds any response whose contact was never made.
 11. **Import:** the file becomes staged rows and is discarded → the person matches columns and sees what would happen → a job commits each row with its result, so an interruption repeats nothing.
 12. **Campaign results:** a request reads the campaign's names → counts visits, conversions and timelines carrying them, through the same counting code as Reports. New or existing is marked once, in the transaction that joins a response to its contact.
+13. **A workflow:** `submission.changed` → a job reads which workflows were on when the response arrived, and by which version → one run per workflow, in one transaction → one job per action. A change to the response, or pausing, stops what hasn't begun in the same way.
+14. **A confirmation email:** one transaction checks everything again, counts it against every limit and records the attempt → the email goes to the provider with that record's ID as its idempotency key → the answer is recorded. No answer is recorded as unknown, never as failed. The provider's signed reports then move it on, in any order.
 
 ## 6. Cross-cutting design
 
@@ -143,16 +147,16 @@ The provider-neutral hosting contract is `nithly-server/docs/deployment.md`.
 | TLS and proxy | none | TLS at the proxy. `TRUST_PROXY` names it. Proxy logs exclude cookies, query strings and bodies |
 | Database | Local replica set | Managed replica set (Decision needed) |
 | Secrets | `.env` | A secret store (Decision needed) |
-| Email | Mailpit | Resend with a verified sender, switched on by the owner |
+| Email | Mailpit | Resend: one account, with separate keys, subdomains and limits for Nithly's own email and email from businesses. Each switched on by the owner |
 | Browser tests | Isolated `e2e` compose profile | Deployed verification mode |
 
 ## 8. Testing
 
 | Level | Tooling | Count | Scope |
 | --- | --- | --- | --- |
-| Unit and component | Vitest, Testing Library (web) | 195 | Pages, components, contract parity with the server's exported contract |
-| Integration | Node test runner against a real replica set (server) | 224 | Every API, permissions per route, cross-tenant access, scopes and boundaries, migrations, configuration, tooling, events, erasure, concurrency, idempotency, privacy, and an end-to-end journey with a leak check |
-| Browser | Playwright (Chromium) with axe (web) | 57 | Journeys at desktop size; WCAG 2.2 AA, layout and the header policy (no CSP violations) at three sizes in light and dark |
+| Unit and component | Vitest, Testing Library (web) | 259 | Pages, components, contract parity with the server's exported contract |
+| Integration | Node test runner against a real replica set (server) | 304 | Every API, permissions per route, cross-tenant access, scopes and boundaries, migrations, configuration, tooling, events, erasure, concurrency, idempotency, privacy, and an end-to-end journey with a leak check |
+| Browser | Playwright (Chromium) with axe (web) | 104 | Journeys at desktop size; WCAG 2.2 AA, layout and the header policy (no CSP violations) at three sizes in light and dark |
 | Deployed | Playwright, `E2E_TARGET=deployed` (web) | 11 | Headers and HSTS, host separation, publishing, no-JavaScript intake, framing, counting, CSV safety, accessibility, member limits and sign-out against a running deployment |
 
 Each repository's CI runs lint, format, typecheck, tests and the build. The server's CI also runs the contract check and the production image check, and the web's CI runs the header check. Browser tests run against an isolated stack (own database in memory, own mail catcher, synthetic secrets, no `.env`) seeded with synthetic data by a script that refuses any other database.
@@ -163,7 +167,7 @@ Each repository's CI runs lint, format, typecheck, tests and the build. The serv
 - **Conversion reporting:** reads conversions and their acquisition snapshot; capped date ranges; indexed queries first, rollups only if measured load requires them.
 - **Contacts (Built):** see `nithly-server/docs/api/contacts.md`. Custom properties would add entries to the same property list.
 - **Campaigns (Built):** see `nithly-server/docs/api/campaigns.md`. New kinds of asset, such as an email, add a type to the same list.
-- **Automation:** its own module, on the same job queue.
+- **Automation (Built):** `automation` decides what should happen and keeps its history; `messaging` decides whether an email may go and sends it once. Neither uses anything but the existing job queue. New triggers and actions register themselves with the one engine. See `nithly-server/docs/api/automation.md`.
 
 ## 10. Open architecture decisions
 

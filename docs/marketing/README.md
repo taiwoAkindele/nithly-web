@@ -11,12 +11,13 @@ This repository is the dashboard for Nithly's marketing and customer acquisition
 | [product-forms.md](product-forms.md) | The form journey: building, publishing, sharing, responses, personal data and privacy settings |
 | [product-contacts.md](product-contacts.md) | Contacts: where they come from, the list, a contact, import and export, access, deleting and erasing |
 | [product-campaigns.md](product-campaigns.md) | Campaigns: states, tracking links, goals, budgets, what each number means, and access |
+| [product-automation.md](product-automation.md) | Automation: workflows, confirmation emails, the history and what each status means, and access |
 | [product-reports.md](product-reports.md) | Reports: what counts as a conversion, the Reports page, Home and the reporting time zone |
 | [product-analytics.md](product-analytics.md) | Analytics: the tracking code, consent, the Analytics panel, traffic and where conversions came from |
 | `nithly-server/docs/architecture.md` | Modules, data ownership, collections, transactions and concurrency |
 | `nithly-server/docs/authorization.md` | Permissions, roles and how they are enforced |
-| `nithly-server/docs/api/` | The websites, forms, responses and personal data, contacts, campaigns, privacy, public forms, integrations, analytics and reports APIs |
-| `nithly-server/docs/runbooks/` | Support procedures: domains, collection reviews and suspensions, personal data requests, retention, notifications, background jobs |
+| `nithly-server/docs/api/` | The websites, forms, responses and personal data, contacts, campaigns, automation, privacy, public forms, integrations, analytics and reports APIs |
+| `nithly-server/docs/runbooks/` | Support procedures: domains, collection reviews and suspensions, personal data requests, retention, notifications, email from businesses, background jobs |
 | `nithly-server/docs/privacy-operations.md` | What personal data is held, where and for how long, and how privacy operations extend to future modules |
 | `nithly-server/docs/legal-responsibilities.md` | The legal and organisational decisions still open before real collection |
 

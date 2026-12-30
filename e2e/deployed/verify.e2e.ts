@@ -200,7 +200,7 @@ test.describe('as the synthetic member', () => {
   test('a member sees forms but nothing personal', async ({ page }) => {
     await page.goto(formPath);
     const sections = page.getByRole('navigation', { name: 'Form sections' });
-    await expect(sections.getByRole('link', { name: 'Build' })).toBeVisible();
+    await expect(sections.getByRole('link', { name: 'Editor' })).toBeVisible();
     await expect(sections.getByRole('link', { name: 'Responses' })).toHaveCount(0);
     const privacy = await page.request.get(
       `${target.apiOrigin}/api/v1/organizations/${state.orgId}/privacy`,

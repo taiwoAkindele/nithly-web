@@ -27,6 +27,7 @@ When visits or the rate can't be relied on for the whole period, the page says f
 ## Elsewhere
 
 - **Home** shows "Conversions: N in the last 30 days" with **View reports**. If the count can't be read, Home opens without it.
+- **A form's Analytics tab** shows that form's conversions with the same counting.
 - **Workspace settings → General** shows the **reporting time zone**. Owners change it from a list of the time zones the browser knows. It defaults to West Africa Time (Africa/Lagos).
 
 ## Why a number can change

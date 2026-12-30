@@ -52,6 +52,7 @@ test('workspace pages', async ({ page }) => {
     [`/organizations/${seed.orgId}/contacts/import`, 'contact import'],
     [`/organizations/${seed.orgId}/reports`, 'reports'],
     [`/organizations/${seed.orgId}/settings/general`, 'general settings'],
+    [`/organizations/${seed.orgId}/settings/email`, 'email settings'],
     [`/organizations/${seed.orgId}/settings/privacy`, 'privacy settings'],
     [`/organizations/${seed.orgId}/settings/personal-data`, 'personal data'],
   ] as const) {
@@ -89,7 +90,7 @@ test('the skip link moves focus to the content without a ring; controls keep the
 
 test('form editor tabs and a response', async ({ page }) => {
   const formPath = await firstForm(page);
-  for (const tab of ['build', 'preview', 'share', 'responses', 'settings']) {
+  for (const tab of ['build', 'share', 'responses', 'automation', 'analytics', 'settings']) {
     await page.goto(`${formPath}?tab=${tab}`);
     await check(page, `form ${tab}`);
   }
@@ -166,6 +167,46 @@ test('campaigns, a campaign’s tabs, and its dialogs', async ({ page }) => {
   await page.getByRole('menuitem', { name: 'Copy link or QR code' }).click();
   await expect(page.getByRole('img', { name: /^QR code for/ })).toBeVisible();
   await check(page, 'link and QR code');
+});
+
+test('automation, a workflow’s tabs, and its dialogs', async ({ page }) => {
+  const automation = `/organizations/${seed.orgId}/automation`;
+  await page.goto(`${automation}?tab=history`);
+  const history = page.getByRole('table', { name: 'Execution history' });
+  await expect(history).toBeVisible();
+  await check(page, 'execution history');
+  await history.getByRole('link').first().click();
+  await expect(
+    page.getByRole('dialog').getByRole('heading', { name: 'What it did' }),
+  ).toBeVisible();
+  await check(page, 'a run');
+  await page.goto(automation);
+  await check(page, 'workflows');
+  await expectHeadingFocused(page, 'workflows');
+  await page.getByRole('button', { name: 'Create workflow' }).first().click();
+  const creating = page.getByRole('dialog', { name: 'Create a workflow' });
+  await creating.getByRole('button', { name: 'Create workflow' }).click();
+  await expect(creating.getByText('Enter a name.')).toBeVisible();
+  await check(page, 'create a workflow');
+  await page.keyboard.press('Escape');
+
+  const first = page.getByRole('table', { name: 'Workflows' }).getByRole('link').first();
+  const path = new URL((await first.getAttribute('href')) ?? '', 'http://localhost').pathname;
+  for (const tab of ['setup', 'history', 'settings']) {
+    await page.goto(`${path}?tab=${tab}`);
+    await check(page, `workflow ${tab}`);
+  }
+  await page.goto(path);
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await expect(page.getByRole('dialog', { name: 'Email preview' })).toContainText('Subject');
+  await check(page, 'email preview');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Add a reply address' }).click();
+  await expect(page.getByRole('dialog', { name: 'Add a reply address' })).toBeVisible();
+  await check(page, 'add a reply address');
+  await page.goto('/reply-address#token=unknown');
+  await expect(page.getByRole('heading', { name: 'Link unavailable' })).toBeVisible();
+  await check(page, 'an unavailable link');
 });
 
 test('the hosted form', async ({ page }) => {

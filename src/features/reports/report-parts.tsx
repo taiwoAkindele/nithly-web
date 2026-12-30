@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router';
 import {
   Table,
   TableBody,
@@ -8,9 +9,9 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
-import type { Availability } from '@/api/contracts/contracts';
+import type { Availability, ConversionReport, ConversionSource } from '@/api/contracts/contracts';
 import { coverageText, isKnown, notCounted } from './availability';
-import { bucketText } from './report-period';
+import { bucketText, periodText } from './report-period';
 
 /**
  * The conversion rate of tracked visits: different visits with at least one accepted response,
@@ -150,3 +151,81 @@ export const TrendChart = ({
     </div>
   );
 };
+
+/* ------------------------------------------------------------------ conversions */
+
+const entryPointText: Record<ConversionSource, string> = {
+  hosted: 'Hosted page',
+  embed: 'Embedded form',
+  api: 'API',
+  unknown: 'Not recorded',
+};
+
+export const ReportTimeZone = ({
+  timeZone,
+  path,
+}: {
+  timeZone: string;
+  /** Where it is changed, for people who can. */
+  path: string | null;
+}) => (
+  <p className="mt-1 text-sm text-muted-foreground">
+    Days run midnight to midnight in the {timeZone} time zone.{' '}
+    {path && (
+      <Link to={path} className="font-medium underline underline-offset-4">
+        Change time zone
+      </Link>
+    )}
+  </p>
+);
+
+/** How many conversions the report counts, and for which days. */
+export const ConversionTotal = ({
+  report,
+  timeZonePath,
+}: {
+  report: ConversionReport;
+  timeZonePath: string | null;
+}) => (
+  <section aria-labelledby="report-total">
+    <h2 id="report-total" className="sr-only">
+      Total
+    </h2>
+    <p className="text-3xl font-semibold tracking-tight tabular-nums">
+      {report.total === 1 ? '1 conversion' : `${report.total.toLocaleString()} conversions`}
+    </p>
+    <p className="mt-1 text-muted-foreground">{periodText(report.from, report.to)}</p>
+    <ReportTimeZone timeZone={report.timeZone} path={timeZonePath} />
+  </section>
+);
+
+export const ConversionTrend = ({ report }: { report: ConversionReport }) => (
+  <Section id="report-trend" title={report.interval === 'day' ? 'By day' : 'By month'}>
+    <TrendChart series={report.series} interval={report.interval} />
+    <details className="mt-3">
+      <summary className="cursor-pointer text-sm font-medium">Show as a table</summary>
+      <CountTable
+        label={report.interval === 'day' ? 'Day' : 'Month'}
+        rows={report.series.map(({ start, count }) => ({
+          key: start,
+          name: bucketText(start, report.interval),
+          count,
+        }))}
+      />
+    </details>
+  </Section>
+);
+
+/** Whether responses came from the form's own page, an embed or the API. */
+export const EntryPoints = ({ report }: { report: ConversionReport }) => (
+  <Section id="report-sources" title="By entry point">
+    <CountTable
+      label="Entry point"
+      rows={report.bySource.map(({ source, count }) => ({
+        key: source,
+        name: entryPointText[source],
+        count,
+      }))}
+    />
+  </Section>
+);

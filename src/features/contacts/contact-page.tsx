@@ -35,6 +35,8 @@ import { PageHeader } from '@/layouts/page-header';
 import { channelText } from '@/lib/channels';
 import { can } from '@/lib/permissions';
 import { ActivitySection } from './contact-activity';
+import { automationPath } from '@/features/automation/automation-words';
+import { RunsAbout } from '@/features/automation/run-details';
 import { asJson, sendJson, TagPicker } from './contact-controls';
 import {
   AssignDialog,
@@ -220,7 +222,7 @@ type OpenDialog =
   'edit' | 'tags' | 'assign' | 'delete' | 'erase' | 'subscribed' | 'unsubscribed' | null;
 
 export const ContactPage = () => {
-  const { organization, contact, activity, options } = useLoaderData<typeof loadContact>();
+  const { organization, contact, activity, options, runs } = useLoaderData<typeof loadContact>();
   const changing = useFetcher<ContactsResult>();
   const [dialog, setDialog] = useState<OpenDialog>(null);
   useFeedback(changing);
@@ -417,6 +419,25 @@ export const ContactPage = () => {
               </SettingsRow>
             </SettingsSection>
             <MarketingSection contact={contact} canChange={canEdit} onChange={setDialog} />
+            {runs && (
+              <section aria-labelledby="contact-automation" className="space-y-3">
+                <h2 id="contact-automation" className="text-lg font-semibold">
+                  Automation
+                </h2>
+                <RunsAbout
+                  orgId={orgId}
+                  runs={runs}
+                  empty="No workflow has run for this contact."
+                />
+                {runs.total > runs.items.length && (
+                  <p className="text-sm">
+                    <Link to={`${automationPath(orgId)}?tab=history&contactId=${contact.id}`}>
+                      See all {runs.total.toLocaleString()} runs
+                    </Link>
+                  </p>
+                )}
+              </section>
+            )}
           </div>
           <ActivitySection
             key={contact.id}

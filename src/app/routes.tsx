@@ -232,6 +232,40 @@ export const marketingRoutes: RouteObject[] = [
                 },
               },
               {
+                path: 'organizations/:orgId/automation',
+                ErrorBoundary: PageError,
+                lazy: async () => {
+                  const [
+                    { AutomationPage },
+                    { keepsAutomation, loadAutomation, manageAutomation },
+                  ] = await Promise.all([
+                    import('@/features/automation/automation'),
+                    import('@/features/automation/automation-route'),
+                  ]);
+                  return {
+                    Component: AutomationPage,
+                    loader: loadAutomation,
+                    action: manageAutomation,
+                    shouldRevalidate: keepsAutomation,
+                  };
+                },
+              },
+              {
+                path: 'organizations/:orgId/automation/:workflowId',
+                ErrorBoundary: PageError,
+                lazy: async () => {
+                  const [{ WorkflowPage }, { keepsWorkflow, loadWorkflow }] = await Promise.all([
+                    import('@/features/automation/workflow-page'),
+                    import('@/features/automation/automation-route'),
+                  ]);
+                  return {
+                    Component: WorkflowPage,
+                    loader: loadWorkflow,
+                    shouldRevalidate: keepsWorkflow,
+                  };
+                },
+              },
+              {
                 path: 'organizations/:orgId/reports',
                 ErrorBoundary: PageError,
                 lazy: async () => {
@@ -295,6 +329,16 @@ export const marketingRoutes: RouteObject[] = [
                     lazy: async () => {
                       const { WorkspaceRolesPage, loadWorkspaceRoles } = await workspaceSettings();
                       return { Component: WorkspaceRolesPage, loader: loadWorkspaceRoles };
+                    },
+                  },
+                  {
+                    path: 'email',
+                    lazy: async () => {
+                      const [{ EmailSettingsPage }, { loadEmailSettings }] = await Promise.all([
+                        import('@/features/automation/email-settings'),
+                        import('@/features/automation/automation-route'),
+                      ]);
+                      return { Component: EmailSettingsPage, loader: loadEmailSettings };
                     },
                   },
                   {
@@ -369,6 +413,14 @@ export const marketingRoutes: RouteObject[] = [
               const { InvitationResponsePage, respondToInvitation } =
                 await import('@/features/team/invitation-response');
               return { Component: InvitationResponsePage, action: respondToInvitation };
+            },
+          },
+          {
+            path: 'reply-address',
+            lazy: async () => {
+              const { ReplyAddressPage, answerReplyRequest } =
+                await import('@/features/automation/reply-address-page');
+              return { Component: ReplyAddressPage, action: answerReplyRequest };
             },
           },
           {

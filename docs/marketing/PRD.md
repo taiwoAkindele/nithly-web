@@ -28,12 +28,12 @@ Nithly is a web-first marketing and customer acquisition platform for businesses
 | Who | What they do | Status |
 | --- | --- | --- |
 | **Owner** | Everything in a workspace: team, websites, forms, responses, exports, personal data requests, privacy settings | Built |
-| **Member** | Sees the workspace, team, websites, forms (including embed code) and conversion reports. No responses, exports or privacy settings. Contacts and campaigns only when given access | Built |
+| **Member** | Sees the workspace, team, websites, forms (including embed code) and conversion reports. No responses, exports or privacy settings. Contacts, campaigns and automation only when given access | Built |
 | **Administrator** | Everything except permanent erasure, privacy settings and choosing administrators, which stay with owners | Built |
 | **Respondent** | A member of the public who answers a form; never signs in | Built |
 | **Nithly support** | Handles exceptions: reviews, rejections and suspensions of a workspace's collection, and domain recovery, through audited scripts only. Ordinary workspaces never need support to start | Built |
 
-Contact access is set for each person, separately from their role: view, create, edit, assign, import, export, delete and settings. Campaign access is set the same way: view, manage, view budgets and change budgets. Transferring ownership: Planned. Roles are workspace-wide; per-website roles: Decision needed.
+Contact access is set for each person, separately from their role: view, create, edit, assign, import, export, delete and settings. Campaign access is set the same way: view, manage, view budgets and change budgets. So is automation access: view, edit and turn on. Transferring ownership: Planned. Roles are workspace-wide; per-website roles: Decision needed.
 
 ## 3. The pilot outcome
 
@@ -67,7 +67,7 @@ An authorised business user verifies a website, publishes a form, receives a val
 | Conversion reporting | Built | Counts of server-confirmed conversions by period, website, form and entry point, and where they came from (first touch or converting visit) for hosted, embedded and API forms |
 | Contacts | Built | One contact per email, from forms, by hand or a CSV; search, filters, saved views, bulk changes, owners, tags, notes, timeline, sources, marketing preference, import and export |
 | Campaigns | Built | Campaigns with states, goals and budgets; tracking links with QR codes; results by channel, link and form; the contacts each brought; older links brought in by name |
-| Automation | Planned | Acknowledgements to respondents where permitted, contact tagging |
+| Automation | Built (confirmation emails for selected workspaces first) | Workflows that tag the contact and email a confirmation when a form is sent; versions, history, delivery status, tests, reply addresses |
 | Integrations | Built | Scoped website API keys, server submissions and setup guidance |
 
 ## 5. Requirements and acceptance criteria (built)
@@ -89,7 +89,7 @@ An authorised business user verifies a website, publishes a form, receives a val
 - Forms need no privacy text to publish: a form may link a privacy policy (its own, or the workspace's), and a business may explain its privacy on its own website instead (owner decision, 2026-12-23). Marketing consent is optional, never pre-ticked and never required.
 - Shared as a hosted page (works without JavaScript) or an iframe embed allowed only on the website's verified domains.
 - A form's largest possible response must fit the intake size limit when it is published.
-- **Acceptance:** server integration tests, and browser journeys for building, conflicts, publishing, Preview, the hosted page with and without JavaScript, and the embed (allowed and refused).
+- **Acceptance:** server integration tests, and browser journeys for building, conflicts, publishing, the live preview, the hosted page with and without JavaScript, and the embed (allowed and refused).
 
 ### 5.4 Intake
 - A response is accepted only after its answers, receipt, conversion, consent record and notification job are stored together; a resend of the same attempt gets the same outcome and never creates a second response, conversion or email.
@@ -145,6 +145,17 @@ An authorised business user verifies a website, publishes a form, receives a val
 - After an erasure, counts stay with nothing that could be tied to the person.
 - **Acceptance:** server tests for matching, counting, concurrency, states, money, permissions, erasure and the history job; dashboard tests; the browser journey; accessibility at three sizes in light and dark. Details: [product-campaigns.md](product-campaigns.md).
 
+### 5.11 Automation
+- A workflow belongs to one form. An accepted response to it, from the hosted page, an embed or the API, starts one run, by the version that was on when the response arrived. Spam starts nothing until it is reviewed.
+- It can add tags to the contact and send one plain-text confirmation. Each action succeeds, fails and is retried on its own.
+- Pausing and archiving stop what hasn't begun for good. Nothing from a paused period runs later.
+- One response is confirmed at most once, whatever is repeated, however servers stop, and after a restored backup. When Nithly can't know whether an email went, it says so and doesn't send again.
+- Every email names the business, says why it came and can be stopped. A stop covers that business only and changes no marketing consent.
+- Limits per person, form, API key, workspace and for everyone; sending stops by itself on a few complaints or bounces. Support can allow, limit, hold or stop at once, without a deployment, and every such decision is audited.
+- Confirmation emails start with selected workspaces. Opening them to all is one setting, not a release.
+- The history shows what happened and what to do about it, and holds no address, answer or message. It shows no opening or completion rates.
+- **Acceptance:** server tests for which responses count, versions, pausing, concurrency, retries, limits, abuse, reports, stops, erasure, restore and permissions; drills with killed servers and a real backup; dashboard tests; the browser journey; accessibility at three sizes in light and dark. Details: [product-automation.md](product-automation.md).
+
 ## 6. Planned areas
 
 | Area | Key requirements (from the pivot proposal) |
@@ -153,7 +164,7 @@ An authorised business user verifies a website, publishes a form, receives a val
 | Conversion reporting | Counts from accepted server-side responses only; first and latest touch with explicit "unknown"; spam excluded; reporting time zone per workspace |
 | Contacts, later | Custom properties, merging two contacts, more sources |
 | Campaigns, later | Sending messages, ad account spend, short links, comparing campaigns, cost per qualified lead |
-| Automation | Acknowledgement emails only where enabled and permitted; contact tagging; durable jobs with history |
+| Automation, later | Conditions, delays, steps in order, other triggers and actions, answers in the email, one design per business |
 | Integrations | Owners manage website-scoped API keys stored as verifiers. Server submissions use the published form and appear with source API. Archiving the website revokes its keys. The dashboard includes setup guidance. |
 
 Detailed requirements for each are written when that area is planned for approval.
@@ -183,6 +194,12 @@ Real data collection stays off until all of these are done; product development 
 3. A production deployment with the approved database, secrets, HTTPS host names, proxy settings and email.
 4. Each business has completed its onboarding contracts (service agreement, DPA, SLA) outside Nithly.
 5. **Analytics legal decisions A1–A4** (`Nithly-analytics-decision-pack.md`): tracking consent rules, analytics in the processing agreement, the notice businesses give visitors, and arrival context without consent. Analytics and arrival context are **on by default** (owner decision, 2026-12-26), so these are decided before go-live; each can be switched off (`ANALYTICS`, `ANALYTICS_ARRIVAL_CONTEXT`) if the decisions require it.
+6. **Confirmation emails**, before the first real one (`nithly-server/docs/runbooks/customer-email.md`):
+   - Resend's written confirmation that its acceptable use policy allows them;
+   - the sending subdomain with SPF, DKIM and DMARC, its own key, and the reports endpoint, tried in staging;
+   - the restore drill on the real database service;
+   - an alert on `/api/v1/health/email` and somebody who gets it;
+   - limits that suit the plan. On the free plan, 60 a day for all businesses together.
 
 ## 10. Decisions needed
 

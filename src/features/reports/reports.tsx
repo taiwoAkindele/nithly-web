@@ -20,20 +20,22 @@ import {
 import { StatusBadge } from '@/components/status-badge';
 import { PageHeader } from '@/layouts/page-header';
 import { ApiFailure, requireAuthentication } from '@/api/transport';
-import {
-  id,
-  type ConversionReport,
-  type ConversionReportQuery,
-  type ConversionSource,
-} from '@/api/contracts/contracts';
+import { id, type ConversionReport, type ConversionReportQuery } from '@/api/contracts/contracts';
 import { campaignsApi } from '@/features/campaigns/api';
 import { workspacesApi } from '@/features/workspaces/api';
 import { can } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 import { reportsApi } from './api';
-import { CountTable, Section, TrendChart, type CountRow } from './report-parts';
 import {
-  bucketText,
+  ConversionTotal,
+  ConversionTrend,
+  CountTable,
+  EntryPoints,
+  ReportTimeZone,
+  Section,
+  type CountRow,
+} from './report-parts';
+import {
   CustomPeriodForm,
   periodQueryFor,
   periods,
@@ -128,18 +130,6 @@ export const loadReports = async ({ params, request }: LoaderFunctionArgs) => {
     };
   }
 };
-
-/* ------------------------------------------------------------------ text */
-
-const sourceText: Record<ConversionSource, string> = {
-  hosted: 'Hosted page',
-  embed: 'Embedded form',
-  api: 'API',
-  unknown: 'Not recorded',
-};
-
-const conversionsText = (count: number) =>
-  count === 1 ? '1 conversion' : `${count.toLocaleString()} conversions`;
 
 /* ------------------------------------------------------------------ pieces */
 
@@ -308,19 +298,7 @@ const ReportBody = ({
   canReadWebsites: boolean;
 }) => {
   const period = periodText(report.from, report.to);
-  const timeZoneLine = (
-    <p className="mt-1 text-sm text-muted-foreground">
-      Days run midnight to midnight in the {report.timeZone} time zone.{' '}
-      {canChangeTimeZone && (
-        <Link
-          to={`${orgPath}/settings/general`}
-          className="font-medium underline underline-offset-4"
-        >
-          Change time zone
-        </Link>
-      )}
-    </p>
-  );
+  const timeZonePath = canChangeTimeZone ? `${orgPath}/settings/general` : null;
 
   if (report.total === 0) {
     const noWebsites = report.websites.length === 0;
@@ -347,7 +325,7 @@ const ReportBody = ({
               </Button>
             )
           )}
-          {timeZoneLine}
+          <ReportTimeZone timeZone={report.timeZone} path={timeZonePath} />
         </div>
       </div>
     );
@@ -388,30 +366,8 @@ const ReportBody = ({
 
   return (
     <>
-      <section aria-labelledby="report-total">
-        <h2 id="report-total" className="sr-only">
-          Total
-        </h2>
-        <p className="text-3xl font-semibold tracking-tight tabular-nums">
-          {conversionsText(report.total)}
-        </p>
-        <p className="mt-1 text-muted-foreground">{period}</p>
-        {timeZoneLine}
-      </section>
-      <Section id="report-trend" title={report.interval === 'day' ? 'By day' : 'By month'}>
-        <TrendChart series={report.series} interval={report.interval} />
-        <details className="mt-3">
-          <summary className="cursor-pointer text-sm font-medium">Show as a table</summary>
-          <CountTable
-            label={report.interval === 'day' ? 'Day' : 'Month'}
-            rows={report.series.map(({ start, count }) => ({
-              key: start,
-              name: bucketText(start, report.interval),
-              count,
-            }))}
-          />
-        </details>
-      </Section>
+      <ConversionTotal report={report} timeZonePath={timeZonePath} />
+      <ConversionTrend report={report} />
       <div className="grid gap-10 lg:grid-cols-2">
         <Section id="report-forms" title="By form">
           <CountTable label="Form" rows={formRows} />
@@ -420,16 +376,7 @@ const ReportBody = ({
           <Section id="report-websites" title="By website">
             <CountTable label="Website" rows={websiteRows} />
           </Section>
-          <Section id="report-sources" title="By entry point">
-            <CountTable
-              label="Entry point"
-              rows={report.bySource.map(({ source, count }) => ({
-                key: source,
-                name: sourceText[source],
-                count,
-              }))}
-            />
-          </Section>
+          <EntryPoints report={report} />
         </div>
       </div>
     </>

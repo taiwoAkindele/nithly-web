@@ -71,7 +71,7 @@ test('an owner builds a form, keeps it safe from conflicts and publishes it', as
 
   // This page has unsaved edits when someone else saves the same form: its save is refused,
   // and its edits stay on the page.
-  await openTab(page, 'Build');
+  await openTab(page, 'Editor');
   await page.getByLabel('Title').fill('Shop enquiries (mine)');
   const other = await context.newPage();
   await other.goto(formPath);
@@ -97,13 +97,16 @@ test('an owner builds a form, keeps it safe from conflicts and publishes it', as
   await expect(page.getByText('Version 1 published.').first()).toBeVisible();
 });
 
-test('Preview checks answers beside their questions, and sends nothing', async ({ page }) => {
+test('the live preview checks answers beside their questions, and sends nothing', async ({
+  page,
+}) => {
+  // Links to the earlier Preview tab open the editor, which has the preview beside it.
   await page.goto(`${formPath}?tab=preview`);
   const preview = page.getByRole('form', { name: 'Preview of Shop enquiries' });
   await preview.getByRole('button', { name: 'Submit' }).click();
   await expect(page.getByText('Answer this question.').first()).toBeVisible();
-  await page.getByLabel('Email address').fill(`preview.${run}@e2e.example.test`);
-  await page.getByLabel('Full name').fill('Preview Person');
+  await preview.getByLabel('Email address').fill(`preview.${run}@e2e.example.test`);
+  await preview.getByLabel('Full name').fill('Preview Person');
   await preview.getByRole('button', { name: 'Submit' }).click();
   await expect(page.getByText('Answer this question.')).toHaveCount(0);
   await page.goto(`${formPath}?tab=responses`);
@@ -311,7 +314,7 @@ test.describe('as a member', () => {
     await expect(page.getByRole('button', { name: 'New form' })).toHaveCount(0);
     await page.goto(formPath);
     const sections = page.getByRole('navigation', { name: 'Form sections' });
-    await expect(sections.getByRole('link', { name: 'Build' })).toBeVisible();
+    await expect(sections.getByRole('link', { name: 'Editor' })).toBeVisible();
     await expect(sections.getByRole('link', { name: 'Responses' })).toHaveCount(0);
     await page.goto(`/organizations/${seed.orgId}/settings/privacy`);
     await expect(page.getByText('Owners manage privacy settings').first()).toBeVisible();

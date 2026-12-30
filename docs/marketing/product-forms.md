@@ -4,16 +4,21 @@ A form collects enquiries on a business's website, without the analytics script 
 
 ## Journey
 
-1. **Create.** From **Forms** (or a website), **New form** asks for a name and a website. The form opens in **Build** as a draft with an email question.
-2. **Build.** Add questions (Short answer, Paragraph, Email, Phone number, Number, Dropdown, Checkboxes), or ready-made **Contact fields** such as Full name and Company, mark them required, reorder and remove them. One email question identifies who responded. Each question can say which contact detail it saves to. **Save draft** keeps the work; leaving with unsaved changes asks first. Another person's save is never overwritten: the editor explains and keeps the edits.
+1. **Create.** From **Forms** (or a website), **New form** asks for a name and a website. The form opens in **Editor** as a draft with an email question.
+2. **Editor.** Add questions (Short answer, Paragraph, Email, Phone number, Number, Dropdown, Checkboxes), or ready-made **Contact fields** such as Full name and Company, mark them required, reorder and remove them. One email question identifies who responded. Each question can say which contact detail it saves to. **Save draft** keeps the work; leaving with unsaved changes asks first. Another person's save is never overwritten: the editor explains and keeps the edits.
 3. **Settings.** The form's privacy: an optional privacy policy link of its own (shown under the Submit button instead of the workspace's), how long accepted responses are kept, and an optional marketing consent box with its exact wording (never ticked in advance, never required). No purpose, lawful basis or notice is asked for. Team notifications: who hears about new responses, among people who can read them.
-4. **Preview.** The form as people will see it, with its notice. Answers are checked as on the live form, and nothing is sent or saved. To try the whole path, publish the form and send a response through its own page; it is an ordinary response.
-5. **Publish.** Publishing turns the draft into a new version that never changes; responses keep the version they answered. **Publish changes** publishes later edits; until then the page shows "Unpublished changes". The list of what blocks publishing is shown in Build.
+4. **Preview**, above the editor. The form as people will see it, with its notice. Answers are checked as on the live form, and nothing is sent or saved. To try the whole path, publish the form and send a response through its own page; it is an ordinary response.
+5. **Publish.** Publishing turns the draft into a new version that never changes; responses keep the version they answered. **Publish changes** publishes later edits; until then the page shows "Unpublished changes". The list of what blocks publishing is shown in Editor.
 6. **Share.** The hosted link and the embed code, each with a copy button, and why the form doesn't take responses yet, in the order to fix them: publish it, verify the website's domain, complete the workspace's privacy settings (or, rarely, a note that Nithly support is reviewing the workspace or has suspended it).
 7. **Responses.** Filters for status (Accepted or Spam) and period; an exact email search (sent in the request, never in the page address); pages of 20, 50 or 100. A response opens beside the list with its answers, conversion, consent, team emails, corrections and history. **Mark as spam** / **Mark as not spam**, **Correct** an answer, **Restrict processing**, **Withdraw marketing consent** and **Delete response** (after confirming). **Export CSV** downloads the filtered accepted responses.
 8. **Close, reopen, archive, restore.** A closed form keeps its link but takes nothing; archiving moves it to the Archived tab.
 
 **Use your own server** in Share gives the endpoint, published field keys and consent wording. Owners and administrators create API keys from the website page. Website archive revokes all keys permanently. Restoring the website allows the owner to create new keys.
+
+A form has six tabs: **Editor**, **Share**, **Responses**, **Automation**, **Analytics** and **Settings**. People see the ones their access covers.
+
+- **Automation:** the form's confirmation email and tags ([product-automation.md](product-automation.md)).
+- **Analytics:** the form's own conversions, by period, entry point and source. Visits can't be tied to one form, so it shows no completion rate.
 
 ## Workspace settings
 
@@ -38,4 +43,4 @@ Owners can do everything. Administrators can do everything except delete respons
 
 ## Deliberately not here yet
 
-File uploads, conditional questions, multiple pages, acknowledgement emails to respondents, and an activity history. They appear when the capability behind them works.
+File uploads, conditional questions, multiple pages, and an activity history. They appear when the capability behind them works.

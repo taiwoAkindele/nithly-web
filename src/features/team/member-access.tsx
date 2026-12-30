@@ -1,8 +1,12 @@
-// Changing what one member may do: their role, and their access to contacts and campaigns.
+// Changing what one member may do: their role, and their access to each area.
 import { useState } from 'react';
 import type { useFetcher } from 'react-router';
 import type { MemberRow, Workspace } from '@/api/compatible';
-import type { CampaignPermission, ContactPermission } from '@/api/contracts/contracts';
+import type {
+  AutomationPermission,
+  CampaignPermission,
+  ContactPermission,
+} from '@/api/contracts/contracts';
 import { RequestError } from '@/app/layout';
 import { Button } from '@/components/ui/button';
 import {
@@ -22,8 +26,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { can, roleCampaignAccess, roleContactAccess, roleLabels } from '@/lib/permissions';
+import {
+  can,
+  roleAutomationAccess,
+  roleCampaignAccess,
+  roleContactAccess,
+  roleLabels,
+} from '@/lib/permissions';
 import { areaAccessToSend, AreaAccessFields, type InvitedRole } from './area-access';
+import { automationArea } from './automation-access';
 import { campaignArea } from './campaign-access';
 import { contactArea } from './contact-access';
 import type { manageTeam } from './team';
@@ -32,17 +43,20 @@ export type Access = {
   role: InvitedRole;
   contacts: ContactPermission[];
   campaigns: CampaignPermission[];
+  automation: AutomationPermission[];
 };
 export const roleAccess = (role: InvitedRole): Access => ({
   role,
   contacts: roleContactAccess(role),
   campaigns: roleCampaignAccess(role),
+  automation: roleAutomationAccess(role),
 });
 /**
  * Someone without campaigns can't give any, and a server from before campaigns doesn't know them:
- * then nothing about them is shown or sent, and what was set stays.
+ * then nothing about them is shown or sent, and what was set stays. Automation is the same.
  */
 const choosesCampaigns = (organization: Workspace) => can(organization, 'campaigns.read');
+const choosesAutomation = (organization: Workspace) => can(organization, 'automation.read');
 
 /** Role and own access together: choosing a role starts from what that role gives. */
 export const AccessFields = ({
@@ -62,8 +76,8 @@ export const AccessFields = ({
         label="Role"
         hint={
           value.role === 'administrator'
-            ? 'Runs the workspace: websites, forms, responses, contacts, campaigns and the team. Can’t erase personal data, change privacy settings or choose administrators.'
-            : 'Sees websites, forms and reports. Sees contacts and campaigns only if you allow it below.'
+            ? 'Runs the workspace: websites, forms, responses, contacts, campaigns, automation and the team. Can’t erase personal data, change privacy settings or choose administrators.'
+            : 'Sees websites, forms and reports. Sees contacts, campaigns and automation only if you allow it below.'
         }
       >
         {(control) => (
@@ -106,6 +120,15 @@ export const AccessFields = ({
         onChange={(campaigns) => onChange({ ...value, campaigns })}
       />
     )}
+    {can(organization, 'members.access') && choosesAutomation(organization) && (
+      <AreaAccessFields
+        area={automationArea}
+        value={value.automation}
+        disabled={disabled}
+        grantable={(name) => can(organization, name)}
+        onChange={(automation) => onChange({ ...value, automation })}
+      />
+    )}
   </>
 );
 
@@ -131,6 +154,13 @@ export const AccessInputs = ({
         value={JSON.stringify(areaAccessToSend(campaignArea, value.role, value.campaigns))}
       />
     )}
+    {choosesAutomation(organization) && (
+      <input
+        type="hidden"
+        name="automationAccess"
+        value={JSON.stringify(areaAccessToSend(automationArea, value.role, value.automation))}
+      />
+    )}
   </>
 );
 
@@ -146,6 +176,7 @@ const memberAccessOf = (member: MemberRow): Access => {
     role,
     contacts: currentAccess(member),
     campaigns: member.campaignAccess ?? roleCampaignAccess(role),
+    automation: member.automationAccess ?? roleAutomationAccess(role),
   };
 };
 

@@ -144,10 +144,12 @@ const accessFrom = (fields: FormData) => {
     return typeof value === 'string' ? (JSON.parse(value) as unknown) : undefined;
   };
   const campaignAccess = sent('campaignAccess');
+  const automationAccess = sent('automationAccess');
   return {
     role: fields.get('role'),
     contactAccess: sent('contactAccess'),
     ...(campaignAccess !== undefined && { campaignAccess }),
+    ...(automationAccess !== undefined && { automationAccess }),
   };
 };
 

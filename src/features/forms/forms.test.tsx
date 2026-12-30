@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { rolePermissions } from '@/api/contracts/contracts';
 import { apiOrigin } from '@/test/api-origin';
+import { workflowId, workflowOptions, workflowRow } from '@/test/automation';
 import { marketingRoutes } from '@/app/routes';
 
 const orgId = '5ff15230-7d12-4e30-a244-65d89a40ade9';
@@ -266,7 +267,7 @@ describe('form editor', () => {
     });
     const { user } = open(editorPath, fetch);
     await screen.findByRole('heading', { name: 'Contact us', level: 1 });
-    expect(screen.getByRole('link', { name: 'Build', current: 'page' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Editor', current: 'page' })).toBeVisible();
 
     const title = screen.getByLabelText('Title');
     await user.clear(title);
@@ -321,27 +322,29 @@ describe('form editor', () => {
     expect(screen.getByText('Unsaved changes')).toBeVisible();
   });
 
-  it('checks answers in Preview by the server’s rules, sending and keeping nothing', async () => {
+  it('checks answers in the live preview by the server’s rules, sending and keeping nothing', async () => {
     const fetch = api(owner, (path) => (path === apiForm ? Response.json(detail()) : undefined));
+    // The address of the earlier Preview tab opens the editor, which has the preview beside it.
     const { user } = open(`${editorPath}?tab=preview`, fetch);
-    expect(await screen.findByText(/nothing is sent\s+or saved/)).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Submit' }));
-    expect(screen.getByText('Answer this question.')).toBeVisible();
-    const email = screen.getByLabelText(/^Email/);
+    const preview = within(await screen.findByRole('region', { name: 'Live preview' }));
+    expect(preview.getByText(/nothing is sent or saved/)).toBeVisible();
+    await user.click(preview.getByRole('button', { name: 'Submit' }));
+    expect(preview.getByText('Answer this question.')).toBeVisible();
+    const email = preview.getByLabelText(/^Email/);
     await user.type(email, 'not-an-email');
-    await user.click(screen.getByRole('button', { name: 'Submit' }));
-    expect(screen.getByText('Enter an email address, such as name@example.com.')).toBeVisible();
+    await user.click(preview.getByRole('button', { name: 'Submit' }));
+    expect(preview.getByText('Enter an email address, such as name@example.com.')).toBeVisible();
 
     await user.clear(email);
     await user.type(email, 'preview@example.test');
-    await user.click(screen.getByRole('button', { name: 'Submit' }));
-    expect(screen.getByRole('status')).toHaveTextContent('Thanks, we’ll be in touch.');
-    expect(screen.getByText('Nothing was sent or saved.')).toBeVisible();
+    await user.click(preview.getByRole('button', { name: 'Submit' }));
+    expect(preview.getByRole('status')).toHaveTextContent('Thanks, we’ll be in touch.');
+    expect(preview.getByText('Nothing was sent or saved.')).toBeVisible();
     // Only the workspace the shell opened was written; no answer left the page.
     const writes = fetch.mock.calls.filter(([, init]) => (init?.method ?? 'GET') !== 'GET');
     expect(writes.every(([input]) => String(input).endsWith('/workspace-preference'))).toBe(true);
-    await user.click(screen.getByRole('button', { name: 'Fill it in again' }));
-    expect(screen.getByLabelText(/^Email/)).toHaveValue('');
+    await user.click(preview.getByRole('button', { name: 'Fill it in again' }));
+    expect(preview.getByLabelText(/^Email/)).toHaveValue('');
   });
 
   it('saves which questions fill the contact, and shows it beside each question', async () => {
@@ -408,14 +411,14 @@ describe('form editor', () => {
         ? Response.json(detail({ status: 'live', currentVersion: 1, draftChanged: false }))
         : undefined,
     );
-    const { user } = open(editorPath, fetch);
+    open(editorPath, fetch);
     await screen.findByRole('heading', { name: 'Contact us', level: 1 });
     expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Publish/ })).not.toBeInTheDocument();
     expect(screen.getByLabelText('Title')).toBeDisabled();
 
-    await user.click(screen.getByRole('link', { name: 'Preview' }));
-    expect(await screen.findByRole('button', { name: 'Submit' })).toBeEnabled();
+    // They can still try the form.
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled();
   });
 
   it('asks before leaving with unsaved changes', async () => {
@@ -1021,7 +1024,7 @@ describe('form responses', () => {
     click.mockRestore();
   });
 
-  it('gives members no Responses tab; the server’s refusal falls back to Build', async () => {
+  it('gives members no Responses tab; the server’s refusal falls back to the editor', async () => {
     const fetch = api(member, (path) => {
       if (path === apiForm) return Response.json(detail());
       if (path.startsWith(`${apiResponses}?`)) {
@@ -1039,7 +1042,114 @@ describe('form responses', () => {
     open(`${editorPath}?tab=responses`, fetch);
     const tabs = within(await screen.findByRole('navigation', { name: 'Form sections' }));
     expect(tabs.queryByRole('link', { name: 'Responses' })).not.toBeInTheDocument();
-    expect(tabs.getByRole('link', { name: 'Build' })).toHaveAttribute('aria-current', 'page');
+    expect(tabs.getByRole('link', { name: 'Editor' })).toHaveAttribute('aria-current', 'page');
+  });
+});
+
+describe('a form’s automation and analytics', () => {
+  const base = `${apiOrigin}/api/v1/organizations/${orgId}`;
+  const conversions = (total: number) => ({
+    timeZone: 'Africa/Lagos',
+    from: '2026-12-01',
+    to: '2026-12-02',
+    interval: 'day',
+    total,
+    series: [
+      { start: '2026-12-01', count: total },
+      { start: '2026-12-02', count: 0 },
+    ],
+    byWebsite: [],
+    otherWebsites: 0,
+    byForm: [],
+    otherForms: 0,
+    bySource: total ? [{ source: 'api', count: total }] : [],
+    websites: [],
+  });
+  const attribution = {
+    timeZone: 'Africa/Lagos',
+    from: '2026-12-01',
+    to: '2026-12-02',
+    model: 'converting',
+    total: 6,
+    unattributed: { noSource: 2, notRecorded: 0 },
+    channels: [{ channel: 'campaign', count: 4 }],
+    sources: [{ source: 'whatsapp', count: 4 }],
+    campaigns: [],
+    landingPages: [],
+    trackedConversions: 4,
+    websites: [],
+  };
+  const formOnly = (path: string) =>
+    path === apiForm ? Response.json(detail({ status: 'live', currentVersion: 1 })) : undefined;
+
+  it('has six tabs in order, and lists the workflows its responses start', async () => {
+    const fetch = api(owner, (path) => {
+      if (path.startsWith(`${base}/workflows?`)) {
+        return Response.json({ items: [workflowRow()], total: 1, page: 1, pageSize: 100 });
+      }
+      return path === `${base}/workflows/options`
+        ? Response.json(workflowOptions())
+        : formOnly(path);
+    });
+    open(`${editorPath}?tab=automation`, fetch);
+    const tabs = within(await screen.findByRole('navigation', { name: 'Form sections' }));
+    expect(tabs.getAllByRole('link').map(({ textContent }) => textContent)).toEqual([
+      'Editor',
+      'Share',
+      'Responses',
+      'Automation',
+      'Analytics',
+      'Settings',
+    ]);
+    const workflows = within(screen.getByRole('region', { name: 'Workflows' }));
+    expect(workflows.getByRole('link', { name: 'Order confirmation' })).toHaveAttribute(
+      'href',
+      `/organizations/${orgId}/automation/${workflowId}`,
+    );
+    expect(fetch.mock.calls.map(([input]) => String(input)).join()).toContain(`formId=${formId}`);
+  });
+
+  it('counts this form’s conversions and their sources, and claims no rate', async () => {
+    const fetch = api(owner, (path) => {
+      if (path.startsWith(`${base}/reports/conversions?`)) return Response.json(conversions(6));
+      return path.startsWith(`${base}/reports/attribution?`)
+        ? Response.json(attribution)
+        : formOnly(path);
+    });
+    open(`${editorPath}?tab=analytics&period=7`, fetch);
+    expect(await screen.findByText('6 conversions')).toBeVisible();
+    expect(screen.getByRole('table', { name: 'Conversions by source' })).toHaveTextContent(
+      'whatsapp',
+    );
+    expect(document.body).not.toHaveTextContent(/%|visits converted|completion/i);
+    const reports = fetch.mock.calls
+      .map(([input]) => String(input))
+      .filter((path) => path.includes('/reports/'));
+    expect(reports).toHaveLength(2);
+    expect(reports.every((path) => path.includes(`days=7&formId=${formId}`))).toBe(true);
+  });
+
+  it('says so when a server can’t count one form, and shows neither tab without access', async () => {
+    const older = api(owner, (path) =>
+      path.startsWith(`${base}/reports/`)
+        ? Response.json(
+            { code: 'validation_failed', message: 'Check your details.', requestId },
+            { status: 422 },
+          )
+        : formOnly(path),
+    );
+    open(`${editorPath}?tab=analytics`, older);
+    expect(await screen.findByText('Analytics for one form aren’t available yet.')).toBeVisible();
+    cleanup();
+    const without = {
+      ...member,
+      permissions: member.permissions.filter((name) => name !== 'reports.read'),
+    };
+    open(`${editorPath}?tab=automation`, api(without, formOnly));
+    const tabs = within(await screen.findByRole('navigation', { name: 'Form sections' }));
+    expect(tabs.queryByRole('link', { name: 'Automation' })).not.toBeInTheDocument();
+    expect(tabs.queryByRole('link', { name: 'Analytics' })).not.toBeInTheDocument();
+    expect(tabs.getByRole('link', { name: 'Editor' })).toHaveAttribute('aria-current', 'page');
   });
 });
 

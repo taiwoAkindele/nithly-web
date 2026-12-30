@@ -69,6 +69,7 @@ describe('campaign access', () => {
           role: 'member',
           contactAccess: null,
           campaignAccess: ['campaigns.read', 'campaigns.manage'],
+          automationAccess: null,
         },
       ]),
     );

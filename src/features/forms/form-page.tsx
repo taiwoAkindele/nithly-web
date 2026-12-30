@@ -1,6 +1,6 @@
 import type { FormDetail } from '@/api/compatible';
 // The form page: the editor shell, its tabs, publishing and the form's lifecycle.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Ellipsis } from 'lucide-react';
 import { Link, useBlocker, useFetcher, useLoaderData, useLocation } from 'react-router';
 import { Alert } from '@/components/ui/alert';
@@ -33,24 +33,21 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/layouts/page-header';
 import { cn } from '@/lib/utils';
-import {
-  effectiveMapping,
-  type FormNotifications,
-  type FormDraftInput,
-  type ResponseDetail,
-} from '@/api/contracts/contracts';
+import { effectiveMapping, type FormDraftInput } from '@/api/contracts/contracts';
 import { FormBuilder } from './form-builder';
 import { problemsFor, type Mapping } from './form-draft';
 import { FormPreview } from './form-preview';
-import { FormResponses, type ResponsesView } from '@/features/responses/form-responses';
-import { FormCampaigns, type FormCampaignsView } from '@/features/campaigns/form-campaigns';
+import { FormResponses } from '@/features/responses/form-responses';
+import { FormCampaigns } from '@/features/campaigns/form-campaigns';
+import { FormAutomation } from '@/features/automation/form-automation';
+import { FormAnalytics } from '@/features/reports/form-analytics';
 import { FormShare } from './form-share';
 import { archiveDescription } from './forms';
 import { RequestError } from '@/app/layout';
 import { can } from '@/lib/permissions';
 import { StatusBadge } from '@/components/status-badge';
 import { useFeedback } from '@/hooks/use-feedback';
-import { tabOf, tabs, type loadForm, type manageForm } from './form-route';
+import { tabOf, tabsFor, type loadForm, type manageForm } from './form-route';
 import { FormSettings } from './form-settings';
 
 const RenameDialog = ({
@@ -158,22 +155,26 @@ const FormEditor = ({
   detail,
   contact,
   campaigns,
-}: {
-  form: FormDetail;
-  organization: ReturnType<typeof useLoaderData<typeof loadForm>>['organization'];
-  notifications: FormNotifications;
-  responses: ResponsesView | null;
-  detail: ResponseDetail | null;
-  contact: ReturnType<typeof useLoaderData<typeof loadForm>>['contact'];
-  campaigns: FormCampaignsView | null;
-}) => {
+  automation,
+  analytics,
+  runs,
+}: ReturnType<typeof useLoaderData<typeof loadForm>>) => {
   const location = useLocation();
-  const canReadResponses = can(organization, 'submissions.read');
   const requestedTab = tabOf(location.search);
-  // People who can't read responses don't get the tab; its address falls back to Build.
+  const shownTabs = tabsFor(organization);
   const tab =
-    requestedTab === 'responses' && (!canReadResponses || !responses) ? 'build' : requestedTab;
-  const shownTabs = tabs.filter(({ key }) => key !== 'responses' || canReadResponses);
+    shownTabs.some(({ key }) => key === requestedTab) && (requestedTab !== 'responses' || responses)
+      ? requestedTab
+      : 'build';
+  // On a narrow screen the tabs scroll sideways: the open one is always in view.
+  const sections = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const [row, open] = [sections.current, sections.current?.querySelector('[aria-current=page]')];
+    if (!row || !open) return;
+    const [bounds, link] = [row.getBoundingClientRect(), open.getBoundingClientRect()];
+    if (link.right > bounds.right) row.scrollLeft += link.right - bounds.right;
+    else if (link.left < bounds.left) row.scrollLeft -= bounds.left - link.left;
+  }, [tab]);
   const canManage = can(organization, 'forms.manage');
   const archived = form.status === 'archived';
   const editable = canManage && !archived;
@@ -335,7 +336,11 @@ const FormEditor = ({
         )}
       </div>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b border-divider">
-        <nav aria-label="Form sections" className="flex gap-5">
+        <nav
+          ref={sections}
+          aria-label="Form sections"
+          className="flex min-w-0 gap-5 overflow-x-auto"
+        >
           {shownTabs.map(({ key, label }) => (
             <Link
               key={key}
@@ -343,7 +348,7 @@ const FormEditor = ({
               aria-current={key === tab ? 'page' : false}
               preventScrollReset
               className={cn(
-                'relative -mb-px border-b-2 border-transparent px-1 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground',
+                'relative -mb-px shrink-0 border-b-2 border-transparent px-1 py-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground',
                 key === tab && 'border-link text-foreground',
               )}
             >
@@ -405,23 +410,13 @@ const FormEditor = ({
             <h2 id="live-preview" className="text-lg font-semibold">
               Live preview
             </h2>
+            <p className="text-sm text-muted-foreground">
+              Try the questions and their checks: nothing is sent or saved.
+            </p>
             <div className="rounded-md border border-divider bg-surface p-4 sm:p-5">
               <FormPreview draft={draft} policyUrl={draft.privacy.policyUrl} headingLevel="h3" />
             </div>
           </section>
-        </div>
-      )}
-
-      {tab === 'preview' && (
-        <div className="mx-auto max-w-2xl space-y-4">
-          <p className="text-sm text-muted-foreground">
-            Only your team can see this preview. Try the questions and their checks: nothing is sent
-            or saved. To follow a real response from start to finish, publish the form and send one
-            from its link.
-          </p>
-          <div className="rounded-md border border-divider bg-surface p-4 sm:p-5">
-            <FormPreview draft={draft} policyUrl={draft.privacy.policyUrl} />
-          </div>
         </div>
       )}
 
@@ -444,7 +439,16 @@ const FormEditor = ({
           view={responses}
           detail={detail}
           contact={contact}
+          runs={runs}
         />
+      )}
+
+      {tab === 'automation' && (
+        <FormAutomation organization={organization} form={form} view={automation} />
+      )}
+
+      {tab === 'analytics' && analytics && (
+        <FormAnalytics organization={organization} formId={form.id} data={analytics} />
       )}
 
       {tab === 'settings' && (
@@ -540,20 +544,8 @@ const FormEditor = ({
   );
 };
 
-/** One form: build, preview and settings. */
+/** One form: its editor, sharing, responses, automation, analytics and settings. */
 export const FormPage = () => {
-  const { organization, form, notifications, responses, detail, contact, campaigns } =
-    useLoaderData<typeof loadForm>();
-  return (
-    <FormEditor
-      key={form.id}
-      form={form}
-      organization={organization}
-      notifications={notifications}
-      responses={responses}
-      detail={detail}
-      contact={contact}
-      campaigns={campaigns}
-    />
-  );
+  const loaded = useLoaderData<typeof loadForm>();
+  return <FormEditor key={loaded.form.id} {...loaded} />;
 };

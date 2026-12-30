@@ -6,26 +6,17 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
 import type { CampaignRow } from '@/api/compatible';
 import type { CampaignMoney, CampaignPageQuery } from '@/api/contracts/contracts';
 import { useExportDownload } from '@/api/download';
 import { ColumnsMenu } from '@/components/columns-menu';
 import { formatDateTime } from '@/components/dates';
+import { DatesDialog } from '@/components/dates-dialog';
 import { StatusBadge } from '@/components/status-badge';
 import { personName } from '@/features/contacts/contact-words';
 import { Known } from '@/features/reports/availability';
@@ -147,83 +138,6 @@ const chosenColumns = (orgId: string) => {
 };
 
 /* ------------------------------------------------------------------ list */
-
-const DatesDialog = ({
-  from,
-  to,
-  onApply,
-  onClose,
-}: {
-  from: string;
-  to: string;
-  onApply: (from: string, to: string) => void;
-  onClose: () => void;
-}) => {
-  const [dates, setDates] = useState({ from, to });
-  const reversed = Boolean(dates.from && dates.to && dates.from > dates.to);
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Campaign dates</DialogTitle>
-          <DialogDescription>
-            Shows campaigns planned for any part of these dates. Campaigns without dates are left
-            out.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          noValidate
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (reversed) return;
-            onApply(dates.from, dates.to);
-            onClose();
-          }}
-        >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="From">
-              {(control) => (
-                <Input
-                  {...control}
-                  type="date"
-                  value={dates.from}
-                  onChange={(event) => setDates({ ...dates, from: event.target.value })}
-                />
-              )}
-            </Field>
-            <Field
-              label="To"
-              announceError
-              error={reversed ? 'The end date is before the start date.' : undefined}
-            >
-              {(control) => (
-                <Input
-                  {...control}
-                  type="date"
-                  value={dates.to}
-                  onChange={(event) => setDates({ ...dates, to: event.target.value })}
-                />
-              )}
-            </Field>
-          </div>
-          <DialogFooter>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                onApply('', '');
-                onClose();
-              }}
-            >
-              Any dates
-            </Button>
-            <Button type="submit">Show campaigns</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-};
 
 type OpenDialog = { kind: 'create' | 'dates' } | { kind: 'end' | 'archive'; campaign: CampaignRow };
 
@@ -422,6 +336,9 @@ const CampaignsList = ({
       )}
       {dialog?.kind === 'dates' && (
         <DatesDialog
+          title="Campaign dates"
+          description="Shows campaigns planned for any part of these dates. Campaigns without dates are left out."
+          submit="Show campaigns"
           from={query.from ?? ''}
           to={query.to ?? ''}
           onApply={(from, to) => update({ from, to })}

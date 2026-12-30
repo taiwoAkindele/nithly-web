@@ -1,6 +1,6 @@
 # Security Architecture and Threat Model (SEC): Nithly marketing platform
 
-Version 0.3 · 23 December 2026 · **Draft for owner approval**. 0.2 adds the foundation remediation controls: T20 and T25–T31. 0.3: the dashboard calls the API on its own origin; T4, T5, T7 and T9 change, and T32–T33 are new.
+Version 0.4 · 30 December 2026 · **Draft for owner approval**. 0.2 adds the foundation remediation controls: T20 and T25–T31. 0.3: the dashboard calls the API on its own origin; T4, T5, T7 and T9 change, and T32–T33 are new. 0.4: automation and email from businesses, T52–T60.
 
 This document governs security and privacy requirements. Where the [PRD](PRD.md) or [SAD](SAD.md) conflicts with it, this document wins until the conflict is reviewed. The legacy `docs/SEC.md` describes the earlier password manager and doesn't apply.
 
@@ -27,7 +27,7 @@ Each control is marked **Built** (implemented, with the test that proves it), **
 | Respondent / any internet client | Nothing: all input untrusted | Public host, no cookies, server-side validation and limits |
 | A business's website (framing the form) | Only to frame its own forms | CSP `frame-ancestors` from verified domains |
 | Nithly support | Reviewing, rejecting, suspending and restoring a workspace's collection; domain recovery | Operator scripts, audited, with reasons, against an explicit database |
-| Email provider | Delivering minimal notifications | Receives recipient address, form and website names, a link |
+| Email provider | Delivering team notifications and confirmation emails; reporting what became of them | Receives recipient address, form and website names, a link; for confirmations, the business's own text. Its reports are believed only when signed |
 
 ## 3. Threats and controls
 
@@ -89,6 +89,15 @@ Additional threats for server submission:
 | T49 | A count left after an erasure points back to the person | The conversion's response reference is replaced with a random one and its times are rounded | `campaign-results.test` |
 | T50 | A tracking link leads somewhere harmful or carries personal details | Only `https` pages on the workspace's own verified domains, or its published forms; tags and addresses holding an email or phone number are refused; QR codes are drawn in the browser | `campaigns.test` |
 | T51 | A response is tied to someone's browsing | Correcting conversion rates after a spam review needs to know which visit a response was sent in. That is one record of two references (`visit_outcomes`), scoped to the workspace, in no API, export or log, and deleted with the response, the visit, or the visitor's own deletion. **Accepted remaining risk:** someone who can read the whole database can follow it. It isn't described as anonymous; database access is what protects it | `visit-outcomes.test`, `personal-data.test` |
+| T52 | A form is used to flood someone with confirmations | One per form, two per workspace and three in all for one address in 24 hours; bursts per form and key wait; daily limits per workspace and for everyone, counted in the transaction that lets each go | `customer-email.test` (also under concurrency) |
+| T53 | Confirmations carry phishing or spam | Plain text with no answers in it; web addresses refused in the text; one link, to the workspace's own verified `https` pages; the business named; only selected workspaces at first; a hold that applies at once | `customer-email.test`, `messaging-rules.test` |
+| T54 | One business's bad sending harms every business, and sign-in | A workspace is held, and everyone paused, on counts that work at low volume; reserved capacity; separate keys, subdomains and limits. **One provider account is shared, so this lowers the risk and doesn't remove it** (§5) | `messaging-rules.test`, `customer-email.test` |
+| T55 | A stolen API key makes Nithly email strangers | The text can't be changed by the key; the limits of T52; revoking the key stops its waiting emails | `customer-email.test` |
+| T56 | Someone is emailed twice, after a crash, a retry or a restore | One record per response and action, whose ID is the provider's idempotency key; no attempt later than 23 hours; unknown outcomes never sent again; after a restore, nothing from before it is sent | `customer-email.test`; `email-drill.mjs` with killed servers and a real backup |
+| T57 | An email goes to the wrong person after a correction, or replies do | The address is compared with the one the email began with, and a retry stops if it differs. A reply address counts only while it is confirmed and, for a member's own, while they are a member | `customer-email.test` |
+| T58 | Forged or repeated provider reports | Signature over the raw body, a five-minute window, constant-time comparison, each applied once; a report never creates a record | `messaging-rules.test` (the provider's published example), `customer-email.test` |
+| T59 | Addresses learned from email records | Keyed digests under a secret kept outside the database; history shows statuses and codes; searching by address needs access to responses | `customer-email.test`, `automation.test` |
+| T60 | A stop link used against someone, or opened by a scanner | It is signed, names nobody, covers one business, and opening it changes nothing. Whoever has the email can use it, as with any such link | `customer-email.test` |
 
 ## 4. Controls by area
 
@@ -118,6 +127,10 @@ TLS everywhere; database encryption at rest and encrypted backups; backup retent
 | Copies already exported or emailed can't be recalled | Exports single-use and audited; emails carry no answers | Customer guidance in the personal data runbook |
 | Spam beyond the current signals | Rate limits and signals; spam isolated | The steps in `nithly-server/docs/spam-protection.md`, starting with proof of client addresses behind the real proxy |
 | No production deployment has been security-tested | Local tests only | Pre-launch review of the deployed stack, including TLS, proxy logging and secrets |
+| All email shares one Resend account: its quota, suppression list and suspension reach sign-in email too (owner decision, 30 December 2026) | Lower limits, protection, separate keys and subdomains | Move a stream to another account by configuration when volume or risk calls for it |
+| Resend's policy asks that recipients opted in; whether a confirmation meets it isn't confirmed | Confirmations stay off in production | Ask Resend in writing before the first real one |
+| Gmail doesn't report complaints | Bounces and other providers' complaints are counted | Watch Google Postmaster Tools for the sending domain |
+| Stops made between a backup and its restore are lost | Said in the runbook; bounces and complaints stay on the provider's list | Point-in-time backups shorten the gap |
 | Accessibility beyond automated checks | Automated WCAG 2.2 AA checks pass | Manual screen-reader and keyboard pass (checklist) |
 | Team email delivery records left from before deletion covered them | A clean-up script exists, dry run by default | Run only with owner approval |
 | The dashboard CSP allows inline `<style>` elements (`style-src-elem 'unsafe-inline'`), which a dialog's scroll lock (Radix, react-remove-scroll-bar) needs | Scripts stay `'self'` only; no inline script is allowed; styles can't run code | Remove when the dependency stops injecting styles, or use a nonce once a server renders the page |

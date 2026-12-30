@@ -37,10 +37,11 @@ const tolerantPermissions = z
   .transform((names) => names.filter((name): name is Permission => known.has(name)));
 
 const workspace = organization.extend({ role: tolerantRole, permissions: tolerantPermissions });
-const { contactAccess, campaignAccess } = memberDirectoryRow.shape;
+const { contactAccess, campaignAccess, automationAccess } = memberDirectoryRow.shape;
 const ownAccess = {
   contactAccess: contactAccess.optional(),
   campaignAccess: campaignAccess.optional(),
+  automationAccess: automationAccess.optional(),
 };
 const campaignRow = trafficReport.shape.campaigns.element;
 const campaigns = z.array(campaignRow.extend({ record: campaignRow.shape.record.optional() }));

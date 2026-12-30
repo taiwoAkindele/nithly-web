@@ -37,6 +37,7 @@ import type {
   ResponsePage,
   ResponseRow,
   ResponseSearchResult,
+  WorkflowRunPage,
 } from '@/api/contracts/contracts';
 import type { z } from 'zod';
 import { id, type responseContact, responseSearch } from '@/api/contracts/contracts';
@@ -44,6 +45,7 @@ import { dateTimeText, formatDateTime } from '@/components/dates';
 import { useExportDownload } from '@/api/download';
 import { AddContactDialog } from '@/features/contacts/contact-dialogs';
 import { contactPath } from '@/features/contacts/contact-words';
+import { RunsAbout } from '@/features/automation/run-details';
 import { CorrectAnswerDialog, deleteResponseKey, ResponseActions } from './response-actions';
 import { statusBadge } from '@/features/forms/form-notifications';
 import { RequestError } from '@/app/layout';
@@ -171,6 +173,7 @@ const ResponseDetailView = ({
   orgId,
   detail,
   contact,
+  runs,
   canCreateContact,
   canManage,
   canDelete,
@@ -180,6 +183,7 @@ const ResponseDetailView = ({
   orgId: string;
   detail: ResponseDetail;
   contact: ResponseContact | undefined;
+  runs: WorkflowRunPage | null;
   canCreateContact: boolean;
   canManage: boolean;
   canDelete: boolean;
@@ -397,6 +401,14 @@ const ResponseDetailView = ({
           )}
         </DetailList>
       </section>
+      {runs && (
+        <section aria-labelledby="response-automation" className="space-y-3">
+          <h3 id="response-automation" className="text-sm font-medium">
+            Automation
+          </h3>
+          <RunsAbout orgId={orgId} runs={runs} empty="No workflow has run for this response." />
+        </section>
+      )}
       {correcting && (
         <CorrectAnswerDialog
           answer={correcting}
@@ -487,6 +499,7 @@ export const FormResponses = ({
   view,
   detail,
   contact,
+  runs,
 }: {
   organization: { id: string; permissions: readonly Permission[] };
   form: FormDetail;
@@ -494,6 +507,8 @@ export const FormResponses = ({
   detail: ResponseDetail | null;
   /** Who the open response belongs to; undefined where contacts can't be seen. */
   contact: ResponseContact | undefined;
+  /** What workflows did about it; null where that can't be seen. */
+  runs: WorkflowRunPage | null;
 }) => {
   const location = useLocation();
   const navigation = useNavigation();
@@ -756,6 +771,7 @@ export const FormResponses = ({
               orgId={organization.id}
               detail={shown}
               contact={contact}
+              runs={runs}
               canCreateContact={can(organization, 'contacts.create')}
               canManage={canManage}
               canDelete={can(organization, 'submissions.delete')}

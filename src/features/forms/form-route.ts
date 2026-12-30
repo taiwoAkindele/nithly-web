@@ -7,6 +7,8 @@ import { contactsApi } from '@/features/contacts/api';
 import { campaignsApi } from '@/features/campaigns/api';
 import { currentCampaigns } from '@/features/campaigns/campaign-route';
 import type { FormCampaignsView } from '@/features/campaigns/form-campaigns';
+import { loadFormAutomation, loadRunsAbout } from '@/features/automation/automation-route';
+import { loadFormAnalytics } from '@/features/reports/form-analytics-route';
 import { workspacesApi } from '@/features/workspaces/api';
 import {
   contactMappingInput,
@@ -22,13 +24,15 @@ import {
   type ResponsesView,
 } from '@/features/responses/form-responses';
 import { can } from '@/lib/permissions';
+import type { Workspace } from '@/api/compatible';
 import { routeIds } from './forms';
 
 export const tabs = [
-  { key: 'build', label: 'Build' },
-  { key: 'preview', label: 'Preview' },
+  { key: 'build', label: 'Editor' },
   { key: 'share', label: 'Share' },
   { key: 'responses', label: 'Responses' },
+  { key: 'automation', label: 'Automation' },
+  { key: 'analytics', label: 'Analytics' },
   { key: 'settings', label: 'Settings' },
 ] as const;
 type Tab = (typeof tabs)[number]['key'];
@@ -36,6 +40,14 @@ export const tabOf = (search: string): Tab => {
   const value = new URLSearchParams(search).get('tab');
   return tabs.find(({ key }) => key === value)?.key ?? 'build';
 };
+
+/** The tabs someone sees. The address of one they don't falls back to the editor. */
+export const tabsFor = (organization: Workspace) =>
+  tabs.filter(({ key }) => {
+    if (key === 'responses') return can(organization, 'submissions.read');
+    if (key === 'automation') return can(organization, 'automation.read');
+    return key === 'analytics' ? can(organization, 'reports.read') : true;
+  });
 
 /** Answers the Responses tab needs, or null for anyone who may not read responses. */
 const loadResponses = (orgId: string, formId: string, url: URL, signal: AbortSignal) => {
@@ -103,15 +115,16 @@ export const loadForm = async ({ params, request }: LoaderFunctionArgs) => {
         : Promise.resolve([null, null] as const),
     ]),
   );
+  const tab = tabOf(url.search);
   // Optional: the Share tab still opens if its campaigns can't be read.
-  const campaigns =
-    tabOf(url.search) === 'share' && can(organization, 'campaigns.read')
-      ? await loadCampaignsOf(orgId, formId, can(organization, 'campaigns.manage'), signal)
+  const reachedBy =
+    tab === 'share' && can(organization, 'campaigns.read')
+      ? loadCampaignsOf(orgId, formId, can(organization, 'campaigns.manage'), signal)
       : null;
   // Optional: the response still opens if its contact can't be read.
-  const contact =
+  const sender =
     detail && can(organization, 'contacts.read')
-      ? await contactsApi.forResponse(orgId, detail.id, signal).then(
+      ? contactsApi.forResponse(orgId, detail.id, signal).then(
           (found) => found.contact,
           (error: unknown) => {
             if (signal.aborted) throw error;
@@ -119,7 +132,29 @@ export const loadForm = async ({ params, request }: LoaderFunctionArgs) => {
           },
         )
       : undefined;
-  return { organization, form, notifications, responses, detail, contact, campaigns };
+  const [campaigns, contact, automation, analytics, runs] = await Promise.all([
+    reachedBy,
+    sender,
+    tab === 'automation' && can(organization, 'automation.read')
+      ? loadFormAutomation(orgId, formId, signal)
+      : null,
+    tab === 'analytics' && can(organization, 'reports.read')
+      ? loadFormAnalytics(orgId, formId, url.searchParams, signal)
+      : null,
+    detail ? loadRunsAbout(organization, { submissionId: detail.id }, signal) : null,
+  ]);
+  return {
+    organization,
+    form,
+    notifications,
+    responses,
+    detail,
+    contact,
+    campaigns,
+    automation,
+    analytics,
+    runs,
+  };
 };
 
 export type FormResult = ResponsesResult & {
