@@ -22,7 +22,7 @@ How a business sees its website's visits and where its conversions came from. An
   - **Converting visit:** the visit in which the form was sent.
   - **First touch:** how the visitor first found the website.
 - **Conversions without a source:** counted and explained ("no analytics consent or campaign link", or "counted before sources were kept").
-- **Conversion rate:** shown only for tracked visits.
+- **Conversion rate:** shown only for tracked visits, and only from when Nithly can tell which of them sent a response. It follows spam reviews.
 
 ## How conversions are linked
 

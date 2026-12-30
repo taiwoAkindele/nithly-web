@@ -137,7 +137,7 @@ An authorised business user verifies a website, publishes a form, receives a val
 ### 5.10 Campaigns
 - A campaign has an aim, owner, dates, goals, tracking links, assets and a budget. Its results are counted from recorded visits and responses, by the campaign name (`utm_campaign`) its links carry. A name belongs to one campaign.
 - Its state follows its dates in the workspace's time zone and never decides what counts.
-- The conversion rate is the share of different tracked visits in which someone sent an accepted response. Reports and Campaigns show the same number.
+- The conversion rate is the share of different tracked visits in which someone sent an accepted response, and follows spam reviews. Reports and Campaigns show the same number. Where records don't cover a period, they say from when they do; a missing number is never shown as nought.
 - A contact is new once, for the response that made it, however many arrive at the same moment. Where the past can't tell, it says unknown.
 - Goals credit the converting visit within the campaign's own dates, past activity included.
 - Budgets, spending and costs are shown and exported only for people with budget access. The workspace currency is chosen once; none is assumed.

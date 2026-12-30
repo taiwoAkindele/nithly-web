@@ -1,11 +1,6 @@
 // What the campaign tests share: synthetic campaigns and the API's answers.
-import type {
-  CampaignDetail,
-  CampaignOptions,
-  CampaignPerformance,
-  CampaignRow,
-  TrackingLinkRow,
-} from '@/api/contracts/contracts';
+import type { CampaignPerformance, CampaignRow, TrackingLinkRow } from '@/api/compatible';
+import type { Availability, CampaignDetail, CampaignOptions } from '@/api/contracts/contracts';
 import { ada, api, at, formId, owner, type Handler, type Workspace } from './contacts';
 
 export const campaignId = 'c12c5f13-7d6e-4b8a-a1c2-3d4e5f6a7b8c';
@@ -14,6 +9,12 @@ export const linkId = 'c32c5f13-7d6e-4b8a-a1c2-3d4e5f6a7b8c';
 export const websiteId = 'c42c5f13-7d6e-4b8a-a1c2-3d4e5f6a7b8c';
 export const naira = { code: 'NGN', digits: 2 };
 export const results = { visits: 1_240, conversions: 86, newContacts: 40 };
+
+const whole: Availability = { state: 'complete', from: null };
+/** What results cover: everything, unless a test says otherwise. */
+export const covers = (
+  overrides: Partial<Record<'visits' | 'rate' | 'conversions' | 'newContacts', Availability>> = {},
+) => ({ visits: whole, rate: whole, conversions: whole, newContacts: whole, ...overrides });
 
 export const withoutMoney: Workspace = {
   ...owner,
@@ -37,12 +38,19 @@ export const campaignRow = (overrides: Partial<CampaignRow> = {}): CampaignRow =
   createdAt: at,
   updatedAt: at,
   results,
+  conversion: { measured: 1_000, converted: 50 },
+  availability: covers(),
   money: { currency: naira, budget: 20_000_000, spent: 5_000_000, remaining: 15_000_000 },
   ...overrides,
 });
 export const campaign = (overrides: Partial<CampaignDetail> = {}): CampaignDetail => {
-  const { results: _results, ...row } = campaignRow();
-  void _results;
+  const {
+    results: _results,
+    conversion: _conversion,
+    availability: _availability,
+    ...row
+  } = campaignRow();
+  void [_results, _conversion, _availability];
   return {
     ...row,
     revision: 4,
@@ -88,6 +96,8 @@ export const performance = (overrides: Partial<CampaignPerformance> = {}): Campa
   forms: [{ id: formId, name: 'Order form', conversions: 86, newContacts: 40 }],
   otherForms: { conversions: 0, newContacts: 0 },
   goals: [],
+  availability: covers(),
+  previous: null,
   costs: { currency: naira, spent: 5_000_000, perConversion: 58_140, perNewContact: 125_000 },
   ...overrides,
 });
@@ -113,6 +123,8 @@ export const link = (overrides: Partial<TrackingLinkRow> = {}): TrackingLinkRow 
   createdAt: at,
   archivedAt: null,
   results: { visits: 0, conversions: 12, newContacts: 9 },
+  conversion: { measured: 0, converted: 0 },
+  availability: covers(),
   ...overrides,
 });
 export const pageOf = (items: unknown[]) =>

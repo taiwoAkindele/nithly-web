@@ -8,6 +8,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
+import type { Availability } from '@/api/contracts/contracts';
+import { coverageText, isKnown, notCounted } from './availability';
 import { bucketText } from './report-period';
 
 /**
@@ -21,6 +23,25 @@ export const conversionRate = ({ measured, converted }: { measured: number; conv
         maximumFractionDigits: 1,
       })
     : null;
+
+/** A rate in a list, with what it covers beneath when that isn't everything. */
+export const RateCell = ({
+  conversion,
+  availability,
+}: {
+  conversion: { measured: number; converted: number } | undefined;
+  availability: Availability | undefined;
+}) => {
+  const rate = conversion && isKnown(availability) ? conversionRate(conversion) : null;
+  if (!rate) return notCounted;
+  const covers = coverageText(availability);
+  return (
+    <span className="flex flex-col">
+      {rate}
+      {covers && <span className="text-xs text-muted-foreground">{covers}</span>}
+    </span>
+  );
+};
 
 export type CountRow = { key: string; name: ReactNode; count: number };
 

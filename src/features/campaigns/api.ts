@@ -1,19 +1,16 @@
 import type { z } from 'zod';
+import { readable } from '@/api/compatible';
 import { request } from '@/api/transport';
 import {
   acknowledged,
   assetCampaigns,
-  campaignAssets,
   campaignDetail,
   campaignExpenses,
   campaignNamesPreview,
   campaignOptions,
-  campaignPage,
-  campaignPerformance,
   campaignRef,
   responseExport,
   trackingLink,
-  trackingLinkPage,
   unclaimedNames,
   type addCampaignAsset,
   type CampaignAssetType,
@@ -46,7 +43,7 @@ export type Lifecycle = 'start' | 'end' | 'archive' | 'restore';
 /** The campaigns endpoints. */
 export const campaignsApi = {
   page: (orgId: string, query: CampaignPageQuery, signal: AbortSignal) =>
-    request(at(orgId, params(query)), campaignPage, signal),
+    request(at(orgId, params(query)), readable.campaignPage, signal),
   options: (orgId: string, signal: AbortSignal) =>
     request(at(orgId, '/options'), campaignOptions, signal),
   campaign: (orgId: string, campaignId: string, signal: AbortSignal) =>
@@ -67,7 +64,11 @@ export const campaignsApi = {
     query: CampaignPerformanceQuery,
     signal: AbortSignal,
   ) =>
-    request(at(orgId, `/${campaignId}/performance${params(query)}`), campaignPerformance, signal),
+    request(
+      at(orgId, `/${campaignId}/performance${params(query)}`),
+      readable.campaignPerformance,
+      signal,
+    ),
   export: (orgId: string, body: CampaignExportRequest, signal: AbortSignal) =>
     request(`/organizations/${orgId}/campaign-exports`, responseExport, signal, body),
 
@@ -76,7 +77,7 @@ export const campaignsApi = {
     campaignId: string,
     query: CampaignPerformanceQuery,
     signal: AbortSignal,
-  ) => request(at(orgId, `/${campaignId}/assets${params(query)}`), campaignAssets, signal),
+  ) => request(at(orgId, `/${campaignId}/assets${params(query)}`), readable.campaignAssets, signal),
   forAsset: (orgId: string, type: CampaignAssetType, ref: string, signal: AbortSignal) =>
     request(at(orgId, `/for-asset${params({ type, ref })}`), assetCampaigns, signal),
   addAsset: (
@@ -95,7 +96,7 @@ export const campaignsApi = {
     ),
 
   links: (orgId: string, query: TrackingLinkPageQuery, signal: AbortSignal) =>
-    request(links(orgId, params(query)), trackingLinkPage, signal),
+    request(links(orgId, params(query)), readable.trackingLinkPage, signal),
   createLink: (orgId: string, body: z.input<typeof createTrackingLink>, signal: AbortSignal) =>
     request(links(orgId), trackingLink, signal, body),
   updateLink: (

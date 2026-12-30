@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import {
   attributionReport,
+  campaignAsset,
+  campaignGoalProgress,
+  campaignPage,
+  campaignPerformance,
   contactActivityPage,
   formDetail,
   invitationDirectoryRow,
@@ -15,6 +19,7 @@ import {
   privacySettings,
   reportingSettings,
   role,
+  trackingLinkPage,
   trafficReport,
   type Permission,
 } from './contracts/contracts';
@@ -40,6 +45,16 @@ const ownAccess = {
 const campaignRow = trafficReport.shape.campaigns.element;
 const campaigns = z.array(campaignRow.extend({ record: campaignRow.shape.record.optional() }));
 const activity = contactActivityPage.shape.items.element;
+/** From before conversion rates followed spam reviews, results came without what they cover. */
+const measured = <Conversion extends z.ZodType, Cover extends z.ZodType>({
+  conversion,
+  availability,
+}: {
+  conversion: Conversion;
+  availability: Cover;
+}) => ({ conversion: conversion.optional(), availability: availability.optional() });
+const listedCampaign = campaignPage.shape.items.element;
+const listedLink = trackingLinkPage.shape.items.element;
 
 export const readable = {
   organization: workspace,
@@ -61,7 +76,25 @@ export const readable = {
   }),
   trafficReport: trafficReport.extend({
     campaigns,
-    conversion: trafficReport.shape.conversion.optional(),
+    ...measured(trafficReport.shape),
+  }),
+  campaignPage: campaignPage.extend({
+    items: z.array(listedCampaign.extend(measured(listedCampaign.shape))),
+  }),
+  trackingLinkPage: trackingLinkPage.extend({
+    items: z.array(listedLink.extend(measured(listedLink.shape))),
+  }),
+  campaignAssets: z.array(
+    campaignAsset.extend({ availability: campaignAsset.shape.availability.optional() }),
+  ),
+  campaignPerformance: campaignPerformance.extend({
+    availability: campaignPerformance.shape.availability.optional(),
+    previous: campaignPerformance.shape.previous.optional(),
+    goals: z.array(
+      campaignGoalProgress.extend({
+        availability: campaignGoalProgress.shape.availability.optional(),
+      }),
+    ),
   }),
   attributionReport: attributionReport.extend({ campaigns }),
   contactActivityPage: contactActivityPage.extend({
@@ -86,6 +119,11 @@ export type InvitationRow = z.infer<typeof readable.invitationPage>['items'][num
 export type FormDetail = z.infer<typeof readable.formDetail>;
 export type PrivacySettingsView = z.infer<typeof readable.privacySettings>;
 export type TrafficReport = z.infer<typeof readable.trafficReport>;
+export type CampaignRow = z.infer<typeof readable.campaignPage>['items'][number];
+export type TrackingLinkPage = z.infer<typeof readable.trackingLinkPage>;
+export type TrackingLinkRow = TrackingLinkPage['items'][number];
+export type CampaignAsset = z.infer<typeof readable.campaignAssets>[number];
+export type CampaignPerformance = z.infer<typeof readable.campaignPerformance>;
 export type AttributionReport = z.infer<typeof readable.attributionReport>;
 export type ContactActivityPage = z.infer<typeof readable.contactActivityPage>;
 export type ContactActivity = ContactActivityPage['items'][number];

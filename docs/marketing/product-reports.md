@@ -14,10 +14,15 @@ A response one of the business's forms accepted on a verified website. It is cou
 - **Total** for the period, with the dates, and the time zone days are counted in. Owners get a link to change it.
 - **By day** (or **By month** for periods over 92 days): bars, and "Show as a table" with the same numbers. The bars are hidden from screen readers; the table is their equivalent.
 - **By form**, **By website** and **By entry point** (Hosted page, Embedded form, API, Not recorded). Archived forms and websites are marked. Past the 100 largest, the rest are summed as "Other forms" or "Other websites".
+- **Traffic**, from visitors who accepted analytics: visitors, visits and page views, by channel, source, campaign, landing page and device.
+- **Where conversions came from**, by channel, source, campaign and landing page, crediting the converting visit or the first touch, and how many have no source. With it, the **conversion rate**: the share of tracked visits in which someone sent an accepted response.
+- **One campaign:** people with campaign access can limit the page to it, and campaign names open the campaign.
 - **Nothing counted:** "No conversions between …", with a suggestion to choose a longer period or share a live form. A workspace with no websites is pointed to Websites.
 - **Couldn't load:** the message and **Try again**.
 
 "Not recorded" covers conversions counted before the entry point was kept.
+
+When visits or the rate can't be relied on for the whole period, the page says from which day they can ("Counted from 12 Dec 2026"), or that visits weren't counted. It never shows a missing number as nought.
 
 ## Elsewhere
 
@@ -26,9 +31,9 @@ A response one of the business's forms accepted on a verified website. It is cou
 
 ## Why a number can change
 
-- A response marked spam leaves the count; marked not spam, it returns.
+- A response marked spam leaves the count; marked not spam, it returns. The conversion rate follows: a visit whose only response is spam didn't convert.
 - A new reporting time zone moves the day edges for every period, past ones included.
 
 ## Not yet
 
-Where visitors came from (referrers, UTM campaigns, landing pages) and first- and latest-touch attribution need the analytics script and tracking consent first. Comparisons with the previous period and exports of a report are not built.
+Exports of a report, and comparisons with the previous period on this page. A [campaign](product-campaigns.md) has both.

@@ -1,11 +1,13 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { amountText, readAmount } from '@/lib/money';
+import { periodText } from '@/features/reports/report-period';
 import { pageMemory } from '@/lib/page-memory';
 import {
   campaign,
   campaignId,
   campaignsServer,
+  covers,
   naira,
   nameId,
   options,
@@ -14,6 +16,8 @@ import {
   withoutMoney,
 } from '@/test/campaigns';
 import { addresses, api, formId, open, owner, pick, sent } from '@/test/contacts';
+
+const day = (date: string) => periodText(date, date);
 
 beforeEach(() => pageMemory.clear());
 afterEach(() => {
@@ -129,6 +133,7 @@ describe('a campaign’s overview', () => {
                     from: '2026-12-01',
                     to: null,
                     incomplete: true,
+                    availability: { state: 'partial', from: '2026-12-10' },
                   },
                 ],
               }),
@@ -139,6 +144,85 @@ describe('a campaign’s overview', () => {
     const goals = await screen.findByRole('region', { name: 'Goals' });
     expect(goals).toHaveTextContent('1,240 of 1,000 · Reached, 124%');
     expect(goals).toHaveTextContent('past your retention period');
+    expect(goals).toHaveTextContent(`Counted from ${day('2026-12-10')}.`);
+  });
+
+  const showing = (overrides: Parameters<typeof performance>[0]) =>
+    open(
+      path,
+      campaignsServer((at) =>
+        at === `~${path}/performance` ? Response.json(performance(overrides)) : undefined,
+      ),
+    );
+  const figure = (region: HTMLElement, label: string) =>
+    within(region).getByText(label, { selector: 'dt' }).parentElement!;
+
+  it('compares with the period before in words, rates in points, and leaves out what it can’t', async () => {
+    showing({
+      previous: {
+        from: '2026-11-29',
+        to: '2026-11-30',
+        soFar: true,
+        visits: 1_000,
+        conversions: 86,
+        newContacts: null,
+        conversion: { measured: 1_000, converted: 80 },
+      },
+    });
+    const region = await screen.findByRole('region', { name: 'Results' });
+    expect(region).toHaveTextContent(/Changes are against .*Nov.*, up to the same point\./);
+    expect(figure(region, 'Visits')).toHaveTextContent('Up 24% from 1,000');
+    expect(figure(region, 'Conversions')).toHaveTextContent('No change from 86');
+    expect(figure(region, 'New contacts')).not.toHaveTextContent('from');
+    expect(figure(region, 'Conversion rate')).toHaveTextContent('Down 3 points from 8%');
+  });
+
+  it('never shows visits that weren’t counted as nought', async () => {
+    const gone = { state: 'unavailable', from: '2026-12-20' } as const;
+    showing({
+      results: { ...results, visits: 0, existingContacts: 12, contactsUnknown: 0 },
+      conversion: { measured: 0, converted: 0 },
+      availability: covers({ visits: gone, rate: gone }),
+      goals: [
+        {
+          metric: 'visits',
+          target: 500,
+          label: '',
+          formIds: [],
+          value: 0,
+          from: '2026-12-01',
+          to: null,
+          incomplete: false,
+          availability: gone,
+        },
+      ],
+    });
+    const region = await screen.findByRole('region', { name: 'Results' });
+    for (const label of ['Visits', 'Conversion rate']) {
+      expect(figure(region, label)).toHaveTextContent(`Not counted before ${day('2026-12-20')}`);
+      expect(figure(region, label)).not.toHaveTextContent(/\b0\b/);
+    }
+    expect(figure(region, 'Conversions')).toHaveTextContent('86');
+    expect(screen.getByRole('region', { name: 'Goals' })).not.toHaveTextContent('0%');
+    expect(screen.getByText(/That isn’t the same as no visits/)).toBeVisible();
+  });
+
+  it('says where a rate starts, and works with a server that doesn’t say what it covers', async () => {
+    const { availability: _availability, previous: _previous, ...older } = performance();
+    void [_availability, _previous];
+    showing({ availability: covers({ rate: { state: 'partial', from: '2026-12-02' } }) });
+    const region = await screen.findByRole('region', { name: 'Results' });
+    expect(figure(region, 'Conversion rate')).toHaveTextContent(
+      `50 of 1,000 tracked visitsCounted from ${day('2026-12-02')}`,
+    );
+    cleanup();
+    open(
+      path,
+      campaignsServer((at) => (at === `~${path}/performance` ? Response.json(older) : undefined)),
+    );
+    const plain = await screen.findByRole('region', { name: 'Results' });
+    expect(figure(plain, 'Visits')).toHaveTextContent('1,240');
+    expect(plain).not.toHaveTextContent('Changes are against');
   });
 
   it('sends people counted to the same people: period, model and kind', async () => {

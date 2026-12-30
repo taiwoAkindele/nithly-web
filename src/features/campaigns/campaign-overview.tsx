@@ -1,12 +1,7 @@
 // What a campaign has brought: goals, the main numbers, the trend and what works.
 import { Link } from 'react-router';
-import type {
-  CampaignDetail,
-  CampaignGoalProgress,
-  CampaignOptions,
-  CampaignPerformance,
-  CampaignResults,
-} from '@/api/contracts/contracts';
+import type { CampaignPerformance } from '@/api/compatible';
+import type { CampaignDetail, CampaignOptions, CampaignResults } from '@/api/contracts/contracts';
 import {
   Table,
   TableBody,
@@ -15,19 +10,18 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  coverageText,
+  isBefore,
+  isKnown,
+  Known,
+  notCounted,
+} from '@/features/reports/availability';
 import { conversionRate, Section, TrendChart } from '@/features/reports/report-parts';
 import { bucketText, periodText } from '@/features/reports/report-period';
 import { moneyText } from '@/lib/money';
 import type { CampaignView } from './campaign-route';
 import { datesText, goalName, linkChannel, metricLabels } from './campaign-words';
-
-/** Something that isn't counted: never shown as nought. */
-const none = (
-  <span className="text-muted-foreground">
-    <span aria-hidden>—</span>
-    <span className="sr-only">Not counted</span>
-  </span>
-);
 
 /* ------------------------------------------------------------------ goals */
 
@@ -35,10 +29,12 @@ const GoalMeter = ({
   goal,
   forms,
 }: {
-  goal: CampaignGoalProgress;
+  goal: CampaignPerformance['goals'][number];
   forms: CampaignOptions['forms'];
 }) => {
-  const share = goal.value / goal.target;
+  const known = isKnown(goal.availability);
+  const coverage = coverageText(goal.availability);
+  const share = known ? goal.value / goal.target : 0;
   const percent = share.toLocaleString(undefined, { style: 'percent', maximumFractionDigits: 0 });
   const chosen = goal.formIds.map(
     (formId) => forms.find(({ id }) => id === formId)?.name ?? 'a form no longer published',
@@ -48,10 +44,12 @@ const GoalMeter = ({
     <li className="rounded-md border border-divider bg-surface p-4">
       <p className="font-medium wrap-anywhere">{goalName(goal)}</p>
       <p className="mt-1 text-sm tabular-nums">
-        <span className="text-2xl font-semibold">{goal.value.toLocaleString()}</span>{' '}
+        <span className="text-2xl font-semibold">
+          <Known value={goal.value} availability={goal.availability} />
+        </span>{' '}
         <span className="text-muted-foreground">
-          of {goal.target.toLocaleString()} · {goal.value >= goal.target ? 'Reached, ' : ''}
-          {percent}
+          of {goal.target.toLocaleString()}
+          {known && ` · ${goal.value >= goal.target ? 'Reached, ' : ''}${percent}`}
         </span>
       </p>
       <div aria-hidden className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
@@ -63,7 +61,7 @@ const GoalMeter = ({
       <p className="mt-2 text-xs text-muted-foreground wrap-anywhere">
         {goal.label && `${metricLabels[goal.metric]}. `}
         {covers}
-        {chosen.length > 0 && `, from ${chosen.join(', ')}`}.
+        {chosen.length > 0 && `, from ${chosen.join(', ')}`}.{coverage && ` ${coverage}.`}
         {goal.incomplete && ' Some of its earliest visits are past your retention period and gone.'}
       </p>
     </li>
@@ -72,18 +70,44 @@ const GoalMeter = ({
 
 /* ------------------------------------------------------------------ numbers */
 
+/** How a number moved, in words: the direction never rests on a colour or an arrow. */
+const changeText = (now: number, before: number) => {
+  if (now === before) return `No change from ${before.toLocaleString()}`;
+  const direction = now > before ? 'Up' : 'Down';
+  if (before === 0) return `${direction} from 0`;
+  const share = (Math.abs(now - before) / before).toLocaleString(undefined, {
+    style: 'percent',
+    maximumFractionDigits: 0,
+  });
+  return `${direction} ${share} from ${before.toLocaleString()}`;
+};
+type Rate = { measured: number; converted: number };
+/** Between two rates the difference is in points: a percentage of a percentage misleads. */
+const rateChangeText = (now: Rate, before: Rate) => {
+  const earlier = conversionRate(before);
+  if (!earlier || now.measured === 0) return null;
+  const points =
+    Math.round((now.converted / now.measured - before.converted / before.measured) * 1_000) / 10;
+  if (points === 0) return `No change from ${earlier}`;
+  const size = Math.abs(points).toLocaleString();
+  return `${points > 0 ? 'Up' : 'Down'} ${size} ${size === '1' ? 'point' : 'points'} from ${earlier}`;
+};
+
 const Figure = ({
   label,
   value,
   note,
+  change,
 }: {
   label: string;
   value: React.ReactNode;
   note?: React.ReactNode;
+  change?: string | null | undefined;
 }) => (
   <div className="rounded-md border border-divider bg-surface p-4">
     <dt className="text-sm text-muted-foreground">{label}</dt>
     <dd className="mt-1 text-2xl font-semibold tabular-nums wrap-anywhere">{value}</dd>
+    {change && <dd className="mt-1 text-xs font-medium tabular-nums">{change}</dd>}
     {note && <dd className="mt-1 text-xs text-muted-foreground">{note}</dd>}
   </div>
 );
@@ -104,7 +128,7 @@ const ResultsTable = ({
 }) => {
   const cell = (value: number | undefined) => (
     <TableCell className="h-13 px-2 text-right tabular-nums sm:px-3">
-      {value === undefined ? none : value.toLocaleString()}
+      {value === undefined ? notCounted : value.toLocaleString()}
     </TableCell>
   );
   return (
@@ -172,8 +196,19 @@ export const CampaignOverview = ({
   /** The people counted, for those who may see them. */
   contactsPath: ((contact: 'new' | 'existing') => string) | null;
 }) => {
-  const { results, conversion, costs, contactsReady } = performance;
-  const rate = conversionRate(conversion);
+  const { results, conversion, costs, contactsReady, availability, previous } = performance;
+  const visitsKnown = isKnown(availability?.visits);
+  const rate = isKnown(availability?.rate) ? conversionRate(conversion) : null;
+  const rateCovers = coverageText(availability?.rate);
+  const visitsCover = coverageText(availability?.visits);
+  const moved = (key: 'visits' | 'conversions' | 'newContacts') => {
+    const before = previous?.[key];
+    return before === null || before === undefined ? null : changeText(results[key], before);
+  };
+  const seen = ({ visits, ...counts }: CampaignResults) => ({
+    ...counts,
+    ...((visitsKnown || visits > 0) && { visits }),
+  });
   const period = performance.all
     ? 'Everything recorded'
     : periodText(performance.from, performance.to);
@@ -187,10 +222,10 @@ export const CampaignOverview = ({
     ...performance.channels.map(({ source, medium, ...counts }) => ({
       key: `${source ?? ''}:${medium ?? ''}`,
       name: [source ?? 'No source', medium].filter(Boolean).join(' · '),
-      ...counts,
+      ...seen(counts),
     })),
     ...(anyResult(performance.otherChannels)
-      ? [{ key: 'other', name: 'Other channels', ...performance.otherChannels }]
+      ? [{ key: 'other', name: 'Other channels', ...seen(performance.otherChannels) }]
       : []),
   ];
   const links: ResultRow[] = [
@@ -205,7 +240,7 @@ export const CampaignOverview = ({
         </span>
       ),
       ...counts,
-      ...((leadsTo === 'page' || visits > 0) && { visits }),
+      ...(((leadsTo === 'page' && visitsKnown) || visits > 0) && { visits }),
     })),
     ...(anyResult(performance.otherLinks)
       ? [
@@ -219,7 +254,7 @@ export const CampaignOverview = ({
                 </span>
               </span>
             ),
-            ...performance.otherLinks,
+            ...seen(performance.otherLinks),
           },
         ]
       : []),
@@ -262,21 +297,28 @@ export const CampaignOverview = ({
       <Section id="campaign-results" title="Results">
         <p className="mt-1 text-sm text-muted-foreground">
           {period}. Days run midnight to midnight in the {performance.timeZone} time zone.
+          {previous &&
+            ` Changes are against ${periodText(previous.from, previous.to)}${
+              previous.soFar ? ', up to the same point' : ''
+            }.`}
         </p>
         <dl className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
           <Figure
             label="Visits"
-            value={results.visits.toLocaleString()}
-            note="People who accepted analytics"
+            value={<Known value={results.visits} availability={availability?.visits} />}
+            change={moved('visits')}
+            note={visitsCover ?? 'People who accepted analytics'}
           />
           <Figure
             label="Conversions"
-            value={results.conversions.toLocaleString()}
-            note="Accepted responses"
+            value={<Known value={results.conversions} availability={availability?.conversions} />}
+            change={moved('conversions')}
+            note={coverageText(availability?.conversions) ?? 'Accepted responses'}
           />
           <Figure
             label="New contacts"
             value={results.newContacts.toLocaleString()}
+            change={moved('newContacts')}
             note={people('new', results.newContacts)}
           />
           <Figure
@@ -286,11 +328,18 @@ export const CampaignOverview = ({
           />
           <Figure
             label="Conversion rate"
-            value={rate ?? '—'}
+            value={rate ?? notCounted}
+            change={previous?.conversion && rateChangeText(conversion, previous.conversion)}
             note={
-              rate
-                ? `${conversion.converted.toLocaleString()} of ${conversion.measured.toLocaleString()} tracked visits`
-                : 'No tracked visits measured'
+              rate ? (
+                <>
+                  {conversion.converted.toLocaleString()} of {conversion.measured.toLocaleString()}{' '}
+                  tracked visits
+                  {rateCovers && <span className="block">{rateCovers}</span>}
+                </>
+              ) : (
+                (rateCovers ?? 'No tracked visits yet')
+              )
             }
           />
         </dl>
@@ -359,13 +408,23 @@ export const CampaignOverview = ({
               {(['conversions', 'visits'] as const).map((measure) => (
                 <div key={measure} className="mt-3 min-w-0">
                   <h3 className="text-sm font-medium">{metricLabels[measure]}</h3>
-                  <TrendChart
-                    interval={performance.interval}
-                    series={performance.series.map((point) => ({
-                      start: point.start,
-                      count: point[measure],
-                    }))}
-                  />
+                  {measure === 'visits' && !visitsKnown ? (
+                    <p className="mt-3 text-sm text-muted-foreground">
+                      Visits weren’t counted for this campaign in this period, so there is nothing
+                      to draw. That isn’t the same as no visits.
+                    </p>
+                  ) : (
+                    <TrendChart
+                      interval={performance.interval}
+                      series={performance.series.map((point) => ({
+                        start: point.start,
+                        count: point[measure],
+                      }))}
+                    />
+                  )}
+                  {measure === 'visits' && visitsKnown && visitsCover && (
+                    <p className="mt-2 text-xs text-muted-foreground">{visitsCover}.</p>
+                  )}
                 </div>
               ))}
             </div>
@@ -398,7 +457,9 @@ export const CampaignOverview = ({
                           {bucketText(start, performance.interval)}
                         </th>
                         <TableCell className="px-3 text-right tabular-nums sm:px-4">
-                          {visits.toLocaleString()}
+                          {visits === 0 && isBefore(start, availability?.visits)
+                            ? notCounted
+                            : visits.toLocaleString()}
                         </TableCell>
                         <TableCell className="px-3 text-right tabular-nums sm:px-4">
                           {conversions.toLocaleString()}

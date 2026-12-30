@@ -11,13 +11,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import type {
-  CampaignOptions,
-  TrackingLinkPage,
-  TrackingLinkPageQuery,
-  TrackingLinkRow,
-} from '@/api/contracts/contracts';
+import type { TrackingLinkPage, TrackingLinkRow } from '@/api/compatible';
+import type { CampaignOptions, TrackingLinkPageQuery } from '@/api/contracts/contracts';
 import { StatusBadge } from '@/components/status-badge';
+import { Known, notCounted } from '@/features/reports/availability';
+import { RateCell } from '@/features/reports/report-parts';
 import { useFeedback } from '@/hooks/use-feedback';
 import { campaignRequest, type CampaignsResult } from './campaign-route';
 import { campaignPath, channelChoices, linkChannel, tagsText } from './campaign-words';
@@ -82,14 +80,11 @@ const columnsFor = (orgId: string, oneCampaign: boolean): DataTableColumn<Tracki
     header: 'Visits',
     className: 'text-right tabular-nums',
     // A form's own page counts no visits, so nought there would mislead.
-    cell: ({ destination, results }) =>
+    cell: ({ destination, results, availability }) =>
       destination.type === 'form' && results.visits === 0 ? (
-        <span className="text-muted-foreground">
-          <span aria-hidden>—</span>
-          <span className="sr-only">Not counted</span>
-        </span>
+        notCounted
       ) : (
-        results.visits.toLocaleString()
+        <Known value={results.visits} availability={availability?.visits} />
       ),
   },
   {
@@ -103,6 +98,14 @@ const columnsFor = (orgId: string, oneCampaign: boolean): DataTableColumn<Tracki
     header: 'New contacts',
     className: 'text-right tabular-nums',
     cell: ({ results }) => results.newContacts.toLocaleString(),
+  },
+  {
+    id: 'rate',
+    header: 'Conversion rate',
+    className: 'text-right tabular-nums',
+    cell: ({ conversion, availability }) => (
+      <RateCell conversion={conversion} availability={availability?.rate} />
+    ),
   },
 ];
 
@@ -241,7 +244,8 @@ export const LinksTable = ({
       />
       <p className="mt-3 text-sm text-muted-foreground">
         Everything recorded, by the visit each response was sent in. Visits count people who
-        accepted analytics; archived links still count.
+        accepted analytics, and the conversion rate is the share of them that sent a response.
+        Archived links still count.
       </p>
       {dialog?.kind === 'create' && (
         <CreateLinkDialog

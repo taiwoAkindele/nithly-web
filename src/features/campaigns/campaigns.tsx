@@ -21,12 +21,15 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import type { CampaignMoney, CampaignPageQuery, CampaignRow } from '@/api/contracts/contracts';
+import type { CampaignRow } from '@/api/compatible';
+import type { CampaignMoney, CampaignPageQuery } from '@/api/contracts/contracts';
 import { useExportDownload } from '@/api/download';
 import { ColumnsMenu } from '@/components/columns-menu';
 import { formatDateTime } from '@/components/dates';
 import { StatusBadge } from '@/components/status-badge';
 import { personName } from '@/features/contacts/contact-words';
+import { Known } from '@/features/reports/availability';
+import { RateCell } from '@/features/reports/report-parts';
 import { useFeedback } from '@/hooks/use-feedback';
 import { PageHeader } from '@/layouts/page-header';
 import { moneyText } from '@/lib/money';
@@ -53,6 +56,7 @@ const columnLabels = {
   conversions: 'Conversions',
   newContacts: 'New contacts',
   visits: 'Visits',
+  rate: 'Conversion rate',
   budget: 'Budget',
   spent: 'Spent',
   remaining: 'Remaining',
@@ -78,9 +82,16 @@ const cells: Record<Column, (row: CampaignRow) => React.ReactNode> = {
       none
     ),
   dates: ({ startsOn, endsOn }) => datesText(startsOn, endsOn),
-  conversions: ({ results }) => results.conversions.toLocaleString(),
+  conversions: ({ results, availability }) => (
+    <Known value={results.conversions} availability={availability?.conversions} />
+  ),
   newContacts: ({ results }) => results.newContacts.toLocaleString(),
-  visits: ({ results }) => results.visits.toLocaleString(),
+  visits: ({ results, availability }) => (
+    <Known value={results.visits} availability={availability?.visits} />
+  ),
+  rate: ({ conversion, availability }) => (
+    <RateCell conversion={conversion} availability={availability?.rate} />
+  ),
   budget: ({ money }) => amount(money, 'budget'),
   spent: ({ money }) => amount(money, 'spent'),
   remaining: ({ money }) => amount(money, 'remaining'),
@@ -92,7 +103,13 @@ const sortKeys: Partial<Record<Column, string>> = {
   updatedAt: 'updatedAt',
   createdAt: 'createdAt',
 };
-const numeric: readonly Column[] = ['conversions', 'newContacts', 'visits', ...moneyColumns];
+const numeric: readonly Column[] = [
+  'conversions',
+  'newContacts',
+  'visits',
+  'rate',
+  ...moneyColumns,
+];
 
 const columnsFor = (orgId: string, columns: readonly Column[]): DataTableColumn<CampaignRow>[] => [
   {
@@ -389,7 +406,12 @@ const CampaignsList = ({
         })}
       />
       <p className="mt-3 text-sm text-muted-foreground">
-        Results are everything recorded, by the visit each response was sent in.
+        Results are everything recorded, by the visit each response was sent in. The conversion rate
+        is the share of tracked visits that sent one; a dash means visits weren’t counted.
+        {result?.items.some(
+          ({ availability }) => availability?.newContacts.state === 'processing',
+        ) &&
+          ' Nithly is still working out which past responses came from new people, so new contacts may rise.'}
       </p>
       {creating && (
         <CreateCampaignDialog

@@ -1,19 +1,24 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { periodText } from '@/features/reports/report-period';
 import { pageMemory } from '@/lib/page-memory';
 import {
   campaign,
   campaignId,
   campaignRow,
   campaignsServer,
+  covers,
   link,
   linkId,
+  options,
   pageOf,
   websiteId,
   withoutMoney,
 } from '@/test/campaigns';
 import { addresses, formId, open, orgId, pick, sent, withContacts } from '@/test/contacts';
 import { readCampaignQuery } from './campaign-route';
+
+const day = (date: string) => periodText(date, date);
 
 beforeEach(() => pageMemory.clear());
 afterEach(() => {
@@ -56,6 +61,36 @@ describe('campaigns list', () => {
     await user.click(screen.getByRole('button', { name: 'Columns' }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Budget' }));
     expect(screen.getByRole('row', { name: /December sale/ })).toHaveTextContent('200,000.00');
+  });
+
+  it('gives a rate with what it covers, and a dash where visits weren’t counted', async () => {
+    const list = pageOf([
+      campaignRow({
+        availability: covers({ rate: { state: 'partial', from: '2026-12-12' } }),
+      }),
+      campaignRow({
+        id: 'c52c5f13-7d6e-4b8a-a1c2-3d4e5f6a7b8c',
+        name: 'Old launch',
+        results: { visits: 0, conversions: 7, newContacts: 0 },
+        conversion: { measured: 0, converted: 0 },
+        availability: covers({
+          visits: { state: 'unavailable', from: null },
+          rate: { state: 'unavailable', from: null },
+        }),
+      }),
+    ]);
+    const { user } = open(
+      '/campaigns',
+      campaignsServer((path) => (path === '~/campaigns' ? list.clone() : undefined)),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Columns' }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Conversion rate' }));
+    expect(screen.getByRole('row', { name: /December sale/ })).toHaveTextContent(
+      `5%Counted from ${day('2026-12-12')}`,
+    );
+    const old = screen.getByRole('row', { name: /Old launch/ });
+    expect(within(old).getAllByText('Not counted')).toHaveLength(2);
+    expect(old).toHaveTextContent('7');
   });
 
   it('is hidden from, and explained to, people without access', async () => {
@@ -176,6 +211,84 @@ describe('tracking links', () => {
     ]);
     expect(await screen.findByRole('img', { name: 'QR code for Status post' })).toBeVisible();
     expect(addresses(fetch)).not.toMatch(/qr/i);
+  });
+
+  describe('to a page', () => {
+    const main = { id: websiteId, name: 'Main site', hostnames: ['shop.example.com'] };
+    const blog = {
+      id: linkId,
+      name: 'Blog',
+      hostnames: ['blog.example.com', 'news.example.com'],
+    };
+    const unverified = { id: campaignId, name: 'New site', hostnames: [] };
+    const openPage = async (websites: ReturnType<typeof options>['websites']) => {
+      const fetch = campaignsServer((path, init) => {
+        if (path === '~/campaigns/options') return Response.json(options({ websites }));
+        if (path !== '~/campaign-links' || init?.method !== 'POST') return undefined;
+        const { results, ...made } = link();
+        void results;
+        return Response.json(made, { status: 201 });
+      });
+      const { user } = open(`/campaigns/${campaignId}?tab=links`, fetch);
+      await user.click(await screen.findByRole('button', { name: 'Create link' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Create a tracking link' }));
+      await user.type(dialog.getByLabelText('Name'), 'Flyer');
+      await pick(user, 'Where it leads', 'A page on your website');
+      const create = () => user.click(dialog.getByRole('button', { name: 'Create link' }));
+      return { fetch, user, dialog, create };
+    };
+
+    it('asks which website, then fills in its address', async () => {
+      const { fetch, user, dialog, create } = await openPage([main, blog]);
+      expect(dialog.queryByLabelText('Page address')).not.toBeInTheDocument();
+      await create();
+      expect(dialog.getByRole('combobox', { name: 'Website' })).toBeInvalid();
+
+      await pick(user, 'Website', 'Main site');
+      expect(dialog.getByLabelText('Page address')).toHaveValue('https://shop.example.com/');
+      await user.type(dialog.getByLabelText('Page address'), 'about');
+      await pick(user, 'Website', 'Blog');
+      const address = dialog.getByLabelText('Page address');
+      expect(address).toHaveValue('https://blog.example.com/');
+      expect(address).toHaveAccessibleDescription('On blog.example.com, news.example.com.');
+
+      await user.type(address, 'about');
+      await create();
+      await screen.findByRole('dialog', { name: 'Your link is ready' });
+      expect(sent(fetch, '/campaign-links')).toEqual([
+        expect.objectContaining({
+          destination: { type: 'page', url: 'https://blog.example.com/about' },
+        }),
+      ]);
+    });
+
+    it('chooses the only website that can be used', async () => {
+      const { dialog } = await openPage([unverified, main]);
+      expect(dialog.getByRole('combobox', { name: 'Website' })).toHaveTextContent('Main site');
+      expect(dialog.getByLabelText('Page address')).toHaveValue('https://shop.example.com/');
+    });
+
+    it('refuses an address on another website', async () => {
+      const { fetch, user, dialog, create } = await openPage([main, blog]);
+      await pick(user, 'Website', 'Main site');
+      const address = dialog.getByLabelText('Page address');
+      await user.clear(address);
+      await user.type(address, 'https://blog.example.com/about');
+      await create();
+      expect(address).toBeInvalid();
+      expect(dialog.getByText(/Enter a page on Main site/)).toBeVisible();
+      expect(sent(fetch, '/campaign-links')).toEqual([]);
+    });
+
+    it('asks for a domain to be verified first', async () => {
+      const { fetch, user, dialog, create } = await openPage([main, unverified]);
+      await pick(user, 'Website', 'New site');
+      expect(dialog.getByText(/domain isn’t verified yet/)).toBeVisible();
+      expect(dialog.queryByLabelText('Page address')).not.toBeInTheDocument();
+      await create();
+      expect(dialog.getByRole('combobox', { name: 'Website' })).toBeInvalid();
+      expect(sent(fetch, '/campaign-links')).toEqual([]);
+    });
   });
 
   it('shows the server’s reason beside the tag it refused, opening the tags', async () => {

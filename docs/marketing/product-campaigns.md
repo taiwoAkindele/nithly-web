@@ -25,9 +25,9 @@ States follow the dates by themselves. They never decide what counts: a link in 
 
 ## A campaign
 
-- **Overview:** goals, then results for a period: visits, conversions, new contacts, existing contacts and the conversion rate. Then costs, a chart by day or month, and results by channel, link and form. "What Nithly can't see" says what is missing, such as QR scans, WhatsApp chats and calls.
+- **Overview:** goals, then results for a period: visits, conversions, new contacts, existing contacts and the conversion rate, each compared in words with the period before where both can be relied on ("Up 24% from 1,000"). Rates are compared in points. A period that isn't over is compared up to the same point. Then costs, a chart by day or month, and results by channel, link and form. "What Nithly can't see" says what is missing, such as QR scans, WhatsApp chats and calls.
 - **Assets:** the forms and pages it uses. **All activity** and **From this campaign** are separate columns, because adding a form never credits the campaign with its responses.
-- **Tracking links:** create, copy, rename and archive links, and get a QR code as PNG or SVG. QR codes are drawn in the browser.
+- **Tracking links:** create, copy, rename and archive links, and get a QR code as PNG or SVG. QR codes are drawn in the browser. A link to a page asks which website first, then fills in that website’s address.
 - **Contacts:** the people who responded, new or existing, for the same period and model. Needs contact access.
 - **Budget:** one budget and dated spending. Needs budget access.
 - **Settings:** details, goals and the names it is found by. **Add older results** finds campaign names already in use that no campaign has, and shows what each would bring before adding it.
@@ -36,7 +36,8 @@ A form's **Share** tab shows the campaigns it is in, and adds it to one.
 
 ## What the numbers mean
 
-- **Conversion rate:** the share of tracked visits in which someone sent an accepted response. Someone who sends two forms in one visit counts once. Reports shows the same rate.
+- **Conversion rate:** the share of tracked visits in which someone sent an accepted response. Someone who sends two forms in one visit counts once. Marking a visit's only response as spam takes it out, and undoing that puts it back. Reports and the export show the same rate.
+- **"Counted from 12 Dec 2026"** under a number: Nithly has nothing reliable from before, and doesn't guess it. **"Still being updated"**: it will be right shortly.
 - **New contacts:** people whose first response made their contact and came from the campaign. Anyone added by hand or imported before is **existing**.
 - **Converting visit** credits the visit a response was sent in. **First touch** credits the earliest known one.
 - **Goals** cover the campaign's own dates, credit the converting visit, and count past activity as soon as dates or names change. Responses after the last day still show in the results, but don't move a goal.
@@ -61,4 +62,4 @@ Someone with Reports but not campaign access still sees the campaign names links
 
 ## Not here yet
 
-Sending email or messages, ad account connections, short links, comparing campaigns, revenue, multi-touch models, and cost per qualified lead.
+Sending email or messages, ad account connections, short links, comparing campaigns with each other, revenue, multi-touch models, and cost per qualified lead.

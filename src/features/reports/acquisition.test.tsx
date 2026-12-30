@@ -4,6 +4,9 @@ import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { AttributionReport, TrafficReport } from '@/api/compatible';
 import { Acquisition } from './acquisition';
+import { periodText } from './report-period';
+
+const day = (date: string) => periodText(date, date);
 
 const period = { timeZone: 'Africa/Lagos', from: '2026-12-20', to: '2026-12-26' };
 const traffic = (overrides: Partial<TrafficReport> = {}): TrafficReport => ({
@@ -14,6 +17,10 @@ const traffic = (overrides: Partial<TrafficReport> = {}): TrafficReport => ({
   pageViews: 41,
   // Two of the visits sent three responses between them: the rate counts visits.
   conversion: { measured: 20, converted: 2 },
+  availability: {
+    visits: { state: 'complete', from: null },
+    rate: { state: 'complete', from: null },
+  },
   series: [],
   landingPages: [{ path: '/pricing', count: 9 }],
   channels: [
@@ -104,11 +111,19 @@ describe('traffic and attribution', () => {
     expect(within(table).getAllByRole('link')).toHaveLength(1);
   });
 
-  it('says when visits from before the rate was kept are left out, and hides it on an older server', () => {
-    show({ traffic: traffic({ conversion: { measured: 10, converted: 1 } }) });
-    expect(screen.getByText(/Visits from before Nithly recorded this are left out/)).toBeVisible();
-    const { conversion: _conversion, ...older } = traffic();
-    void _conversion;
+  it('says where the rate starts, and hides it on an older server', () => {
+    show({
+      traffic: traffic({
+        conversion: { measured: 10, converted: 1 },
+        availability: {
+          visits: { state: 'complete', from: null },
+          rate: { state: 'partial', from: '2026-12-23' },
+        },
+      }),
+    });
+    expect(screen.getByText(`Counted from ${day('2026-12-23')}.`, { exact: false })).toBeVisible();
+    const { conversion: _conversion, availability: _availability, ...older } = traffic();
+    void [_conversion, _availability];
     show({ traffic: older });
     expect(screen.getAllByText(/of tracked visits converted/)).toHaveLength(1);
   });
@@ -118,6 +133,30 @@ describe('traffic and attribution', () => {
     await user.click(screen.getByRole('combobox', { name: 'Attribution model' }));
     await user.click(await screen.findByRole('option', { name: 'First touch' }));
     expect(onModel).toHaveBeenCalledWith('first');
+  });
+
+  it('tells visits that weren’t counted from no visits', () => {
+    show({
+      traffic: traffic({
+        conversion: { measured: 0, converted: 0 },
+        availability: {
+          visits: { state: 'unavailable', from: '2026-12-28' },
+          rate: { state: 'unavailable', from: '2026-12-28' },
+        },
+        visitors: 0,
+        sessions: 0,
+        pageViews: 0,
+        landingPages: [],
+        channels: [],
+      }),
+    });
+    expect(
+      screen.getByText(
+        `Visits weren’t counted in this period. Not counted before ${day('2026-12-28')}.`,
+        { exact: false },
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/No visits counted in this period/)).not.toBeInTheDocument();
   });
 
   it('explains empty traffic and conversions without a source', () => {

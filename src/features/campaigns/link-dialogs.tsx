@@ -39,6 +39,7 @@ type Draft = {
   paid: boolean;
   type: 'form' | 'page';
   formId: string;
+  websiteId: string;
   url: string;
   source: string;
   medium: string;
@@ -52,15 +53,30 @@ const suggested = (key: CampaignChannel, paid: boolean) => {
   return { source: channel?.source ?? '', medium: (paid ? channel?.paid : channel?.organic) ?? '' };
 };
 
+type Website = CampaignOptions['websites'][number];
+/** Where a website's pages start, or nothing while it has no verified domain. */
+const homeOf = (website?: Website) =>
+  website?.hostnames[0] ? `https://${website.hostnames[0]}/` : '';
+
+const pageProblems = (draft: Draft, website?: Website): Record<string, string> => {
+  if (!website) return { websiteId: 'Choose a website.' };
+  if (website.hostnames.length === 0) return { websiteId: 'Verify this website’s domain first.' };
+  const address = draft.url.trim();
+  if (!URL.canParse(address)) {
+    return { destination: 'Enter a whole address, starting with https://.' };
+  }
+  return website.hostnames.includes(new URL(address).hostname)
+    ? {}
+    : { destination: `Enter a page on ${website.name}, or choose another website.` };
+};
+
 /** What must be filled in before the server is asked. The rest of the rules are the server's. */
-const problemsOf = (draft: Draft) => {
+const problemsOf = (draft: Draft, website?: Website) => {
   const problems: Record<string, string> = {};
   if (!draft.campaignId) problems['campaignId'] = 'Choose a campaign.';
   if (!draft.name.trim()) problems['name'] = 'Enter a name.';
   if (draft.type === 'form' && !draft.formId) problems['destination'] = 'Choose a form.';
-  if (draft.type === 'page' && !URL.canParse(draft.url.trim())) {
-    problems['destination'] = 'Enter a whole address, starting with https://.';
-  }
+  if (draft.type === 'page') Object.assign(problems, pageProblems(draft, website));
   for (const key of ['source', 'medium'] as const) {
     if (!draft[key].trim()) problems[`tags.${key}`] = 'Enter a word, such as newsletter.';
   }
@@ -84,7 +100,8 @@ export const CreateLinkDialog = ({
   onClose: () => void;
 }) => {
   const creating = useFetcher<CampaignsResult>();
-  const hosts = options.websites.flatMap(({ hostnames }) => hostnames);
+  const verified = options.websites.filter(({ hostnames }) => hostnames.length > 0);
+  const only = verified.length === 1 ? verified[0] : undefined;
   const [draft, setDraft] = useState<Draft>({
     name: '',
     campaignId: campaign?.id ?? '',
@@ -92,7 +109,8 @@ export const CreateLinkDialog = ({
     paid: false,
     type: options.forms.length > 0 ? 'form' : 'page',
     formId: options.forms.length === 1 ? (options.forms[0]?.id ?? '') : '',
-    url: hosts[0] ? `https://${hosts[0]}/` : '',
+    websiteId: only?.id ?? '',
+    url: homeOf(only),
     ...suggested('whatsapp', false),
     campaign: '',
     content: '',
@@ -103,6 +121,8 @@ export const CreateLinkDialog = ({
   const [showTags, setShowTags] = useState(false);
   useFeedback(creating, { inlineErrors: true });
   const pending = creating.state !== 'idle';
+  const website = options.websites.find(({ id }) => id === draft.websiteId);
+  const hosts = website?.hostnames ?? [];
   const problems = local ?? answeredFields(creating);
   const change = (next: Partial<Draft>) => {
     setDraft((current) => ({ ...current, ...next }));
@@ -136,7 +156,7 @@ export const CreateLinkDialog = ({
       fetcher={creating}
       onClose={onClose}
       onSubmit={() => {
-        const found = problemsOf(draft);
+        const found = problemsOf(draft, website);
         setLocal(found);
         if (tagProblem(found)) setShowTags(true);
         if (Object.keys(found).length > 0) return;
@@ -241,27 +261,50 @@ export const CreateLinkDialog = ({
           onChange={(formId) => change({ formId })}
         />
       ) : (
-        <Field
-          label="Page address"
-          hint={
-            hosts.length > 0
-              ? `On ${hosts.slice(0, 3).join(', ')}${hosts.length > 3 ? ' or another verified domain' : ''}.`
-              : 'It must be on a verified domain. Verify your website’s domain first.'
-          }
-          error={problems['destination']}
-        >
-          {(control) => (
-            <Input
-              {...control}
-              type="url"
-              autoComplete="off"
-              maxLength={campaignLimits.url}
-              readOnly={pending}
-              value={draft.url}
-              onChange={(event) => change({ url: event.target.value })}
-            />
+        <>
+          <ChoiceField
+            label="Website"
+            value={draft.websiteId}
+            disabled={pending}
+            choices={[
+              {
+                value: '',
+                label: options.websites.length > 0 ? 'Choose a website' : 'No websites yet',
+              },
+              ...options.websites.map(({ id, name }) => ({ value: id, label: name })),
+            ]}
+            {...(website &&
+              hosts.length === 0 && {
+                hint: 'Its domain isn’t verified yet. Verify it first, then create the link.',
+              })}
+            error={problems['websiteId']}
+            onChange={(websiteId) =>
+              change({
+                websiteId,
+                url: homeOf(options.websites.find(({ id }) => id === websiteId)),
+              })
+            }
+          />
+          {hosts.length > 0 && (
+            <Field
+              label="Page address"
+              hint={`On ${hosts.slice(0, 3).join(', ')}${hosts.length > 3 ? ' or another verified domain' : ''}.`}
+              error={problems['destination']}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  type="url"
+                  autoComplete="off"
+                  maxLength={campaignLimits.url}
+                  readOnly={pending}
+                  value={draft.url}
+                  onChange={(event) => change({ url: event.target.value })}
+                />
+              )}
+            </Field>
           )}
-        </Field>
+        </>
       )}
       <details
         open={showTags || tagProblem(problems)}

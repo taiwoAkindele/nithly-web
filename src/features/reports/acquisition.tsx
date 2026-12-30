@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/select';
 import type { AttributionReport, TrafficReport } from '@/api/compatible';
 import { channelText } from '@/lib/channels';
+import { coverageText } from './availability';
 import { conversionRate, CountTable, Section } from './report-parts';
 
 export type AttributionModel = AttributionReport['model'];
@@ -66,14 +67,20 @@ export const Acquisition = ({
   const { noSource, notRecorded } = attribution.unattributed;
   // A server from before campaigns doesn't say how many visits converted.
   const rate = traffic.conversion && conversionRate(traffic.conversion);
+  const visitsCover = coverageText(traffic.availability?.visits);
+  const rateCovers = coverageText(traffic.availability?.rate);
 
   return (
     <>
       <Section id="report-traffic" title="Traffic">
         {traffic.sessions === 0 ? (
           <p className="mt-3 text-sm text-muted-foreground">
-            No visits counted in this period. Visits are counted once the tracking code is on your
-            website and visitors accept analytics.{' '}
+            {traffic.availability?.visits.from &&
+            traffic.availability.visits.state === 'unavailable'
+              ? `Visits weren’t counted in this period. ${visitsCover ?? ''}.`
+              : 'No visits counted in this period.'}{' '}
+            Visits are counted once the tracking code is on your website and visitors accept
+            analytics.{' '}
             {websitesPath && (
               <Link to={websitesPath} className="font-medium underline underline-offset-4">
                 Find the tracking code
@@ -95,6 +102,7 @@ export const Acquisition = ({
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
               Only visitors who accepted analytics on your website are counted.
+              {visitsCover && ` ${visitsCover}.`}
             </p>
             <div className="grid gap-x-10 lg:grid-cols-2">
               <Listed
@@ -173,12 +181,13 @@ export const Acquisition = ({
         {rate && (
           <p className="mt-1 text-sm">
             <span className="font-semibold tabular-nums">{rate}</span> of tracked visits converted.
-            {traffic.conversion && traffic.conversion.measured < traffic.sessions && (
-              <span className="text-muted-foreground">
-                {' '}
-                Visits from before Nithly recorded this are left out.
-              </span>
-            )}
+            {rateCovers && <span className="text-muted-foreground"> {rateCovers}.</span>}
+          </p>
+        )}
+        {!rate && traffic.sessions > 0 && traffic.availability?.rate.state === 'unavailable' && (
+          <p className="mt-1 text-sm text-muted-foreground">
+            Nithly can’t give a conversion rate for these visits: it didn’t record which of them
+            sent a response.
           </p>
         )}
         {attributed === 0 ? (

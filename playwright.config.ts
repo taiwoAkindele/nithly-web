@@ -22,6 +22,33 @@ const sizes = {
   phone: { ...devices['Pixel 7'] },
 } as const;
 
+/**
+ * The test plays the business's website itself, on an address Chromium treats as public, and the
+ * form host is localhost; Chromium blocks a public page from framing a local one. Real sites and
+ * the real form host are both public, so this is a test-only setting.
+ */
+const localForms = '--disable-features=LocalNetworkAccessChecks';
+
+/**
+ * The browsers a business's visitors use, as engines and emulated screens. WebKit here isn't
+ * Safari and an emulated phone isn't one: real devices are checked by hand.
+ */
+const chromium = (device: (typeof devices)[string]) => ({
+  ...device,
+  launchOptions: {
+    // What a page sends as it closes carries the browser's own name, not the emulated one, and
+    // headless Chromium's is refused as automated.
+    args: [localForms, `--user-agent=${device.userAgent}`],
+  },
+});
+const visitors = {
+  'chromium desktop': chromium(devices['Desktop Chrome']),
+  'chromium phone': chromium(devices['Pixel 7']),
+  'firefox desktop': { ...devices['Desktop Firefox'], launchOptions: { args: [] } },
+  'webkit desktop': { ...devices['Desktop Safari'], launchOptions: { args: [] } },
+  'webkit phone': { ...devices['iPhone 15'], launchOptions: { args: [] } },
+} as const;
+
 const shared = {
   testDir: './e2e',
   outputDir: './e2e/.state/results',
@@ -38,12 +65,7 @@ const local: PlaywrightTestConfig = {
   globalTeardown: './e2e/global-teardown.ts',
   use: {
     baseURL: dashboard,
-    launchOptions: {
-      // The test plays the business's website itself, on an address Chromium treats as public, and
-      // the form host is localhost; Chromium blocks a public page from framing a local one. Real
-      // sites and the real form host are both public, so this is a test-only setting.
-      args: ['--disable-features=LocalNetworkAccessChecks'],
-    },
+    launchOptions: { args: [localForms] },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
@@ -65,6 +87,13 @@ const local: PlaywrightTestConfig = {
       dependencies: ['sign-in'],
       use: { ...sizes.desktop, colorScheme: 'light' },
     },
+    // Campaign visitors, in every engine.
+    ...Object.entries(visitors).map(([name, use]) => ({
+      name: name.replace(' ', '-'),
+      testMatch: /[\\/]visitors[\\/].*\.e2e\.ts$/,
+      dependencies: ['sign-in'],
+      use: { ...use, colorScheme: 'light' as const },
+    })),
     // Accessibility and layout at every size, in both colour schemes.
     ...(['desktop', 'tablet', 'phone'] as const).flatMap((size) =>
       (['light', 'dark'] as const).map((colorScheme) => ({

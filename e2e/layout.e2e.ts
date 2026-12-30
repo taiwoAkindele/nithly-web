@@ -16,7 +16,15 @@ import { apiOrigin, formsOrigin, ownerState, readSeed } from './stack';
  * created.
  */
 test.use({ storageState: ownerState });
-test.beforeEach(({ page }) => watchCsp(page));
+test.beforeEach(async ({ page, colorScheme }) => {
+  // The dashboard's theme is each person's saved choice, dark until they choose, whatever the
+  // browser prefers: without this, the light runs would check the dark theme again.
+  await page.addInitScript(
+    (theme) => window.localStorage.setItem('nithly.theme', theme),
+    colorScheme === 'light' ? 'light' : 'dark',
+  );
+  await watchCsp(page);
+});
 const seed = readSeed();
 
 const check = async (page: Page, where: string) => {
@@ -116,13 +124,7 @@ test('a contact, its dialogs, and the list’s filters', async ({ page }) => {
   await check(page, 'contact tags');
 });
 
-test('campaigns, a campaign’s tabs, and its dialogs', async ({ page, colorScheme }) => {
-  // The dashboard's theme is each person's saved choice, dark until they choose, whatever the
-  // browser prefers.
-  await page.addInitScript(
-    (theme) => window.localStorage.setItem('nithly.theme', theme),
-    colorScheme === 'light' ? 'light' : 'dark',
-  );
+test('campaigns, a campaign’s tabs, and its dialogs', async ({ page }) => {
   const campaigns = `/organizations/${seed.orgId}/campaigns`;
   await page.goto(`${campaigns}?tab=links`);
   await expect(page.getByRole('table', { name: 'Tracking links' })).toBeVisible();
@@ -146,6 +148,16 @@ test('campaigns, a campaign’s tabs, and its dialogs', async ({ page, colorSche
   const creating = page.getByRole('dialog', { name: 'Create a tracking link' });
   await creating.getByText('Tags in the link').click();
   await check(page, 'create a tracking link');
+  await creating.getByText('Tags in the link').click();
+  await creating.getByRole('combobox', { name: 'Where it leads' }).click();
+  await page.getByRole('option', { name: 'A page on your website' }).click();
+  await expect(creating.getByLabel('Page address')).toHaveValue(`https://${seed.hostname}/`);
+  await check(page, 'a tracking link to a page');
+  await creating.getByRole('combobox', { name: 'Website' }).click();
+  await page.getByRole('option', { name: 'Choose a website' }).click();
+  await creating.getByRole('button', { name: 'Create link' }).click();
+  await expect(creating.getByText('Choose a website.', { exact: true })).toBeVisible();
+  await check(page, 'a tracking link without a website');
   await page.keyboard.press('Escape');
   await page
     .getByRole('button', { name: /^Actions for/ })

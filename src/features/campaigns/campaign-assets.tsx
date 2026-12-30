@@ -13,10 +13,12 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import type { CampaignAsset, CampaignOptions } from '@/api/contracts/contracts';
+import type { CampaignAsset } from '@/api/compatible';
+import type { CampaignOptions } from '@/api/contracts/contracts';
 import { StatusBadge } from '@/components/status-badge';
 import { ChoiceField } from '@/features/contacts/contact-controls';
 import { FormDialog } from '@/features/contacts/contact-dialogs';
+import { coverageText, isKnown, notCounted } from '@/features/reports/availability';
 import { useFeedback } from '@/hooks/use-feedback';
 import { answeredFields } from './campaign-dialogs';
 import { campaignRequest, type CampaignsResult } from './campaign-route';
@@ -115,7 +117,8 @@ const AddAssetDialog = ({
   );
 };
 
-const unitText = (unit: CampaignAsset['unit'], count: number) => {
+const unitText = ({ unit, availability }: CampaignAsset, count: number) => {
+  if (!isKnown(availability)) return notCounted;
   const word = unit === 'visits' ? 'visit' : 'conversion';
   return `${count.toLocaleString()} ${count === 1 ? word : `${word}s`}`;
 };
@@ -196,13 +199,15 @@ export const CampaignAssetsTab = ({
                       <span className="block text-xs font-normal text-muted-foreground">
                         {asset.type === 'form' ? 'Form' : 'Page'}
                         {asset.website && ` on ${asset.website.name}`}
+                        {coverageText(asset.availability) &&
+                          ` · ${coverageText(asset.availability) ?? ''}`}
                       </span>
                     </th>
                     <TableCell className="px-3 text-right tabular-nums sm:px-4">
-                      {unitText(asset.unit, asset.all)}
+                      {unitText(asset, asset.all)}
                     </TableCell>
                     <TableCell className="px-3 text-right tabular-nums sm:px-4">
-                      {unitText(asset.unit, asset.fromCampaign)}
+                      {unitText(asset, asset.fromCampaign)}
                     </TableCell>
                     {canManage && (
                       <TableCell className="px-2 text-right">

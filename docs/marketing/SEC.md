@@ -88,6 +88,7 @@ Additional threats for server submission:
 | T48 | Reports reveal campaigns to people without access | The raw name stays; a campaign's ID and name are given only with `campaigns.read`, and filtering by one is refused | `campaign-results.test`, `campaigns.e2e` |
 | T49 | A count left after an erasure points back to the person | The conversion's response reference is replaced with a random one and its times are rounded | `campaign-results.test` |
 | T50 | A tracking link leads somewhere harmful or carries personal details | Only `https` pages on the workspace's own verified domains, or its published forms; tags and addresses holding an email or phone number are refused; QR codes are drawn in the browser | `campaigns.test` |
+| T51 | A response is tied to someone's browsing | Correcting conversion rates after a spam review needs to know which visit a response was sent in. That is one record of two references (`visit_outcomes`), scoped to the workspace, in no API, export or log, and deleted with the response, the visit, or the visitor's own deletion. **Accepted remaining risk:** someone who can read the whole database can follow it. It isn't described as anonymous; database access is what protects it | `visit-outcomes.test`, `personal-data.test` |
 
 ## 4. Controls by area
 
