@@ -1,5 +1,5 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { ChartColumn } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { ChartColumn, X } from 'lucide-react';
 import {
   Link,
   useLoaderData,
@@ -10,8 +10,6 @@ import {
   type LoaderFunctionArgs,
 } from 'react-router';
 import { Button } from '@/components/ui/button';
-import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -24,75 +22,55 @@ import { PageHeader } from '@/layouts/page-header';
 import { ApiFailure, requireAuthentication } from '@/api/transport';
 import {
   id,
-  responseRangeDaysLimit,
   type ConversionReport,
   type ConversionReportQuery,
   type ConversionSource,
 } from '@/api/contracts/contracts';
+import { campaignsApi } from '@/features/campaigns/api';
 import { workspacesApi } from '@/features/workspaces/api';
 import { can } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 import { reportsApi } from './api';
-import { CountTable, Section, type CountRow } from './report-parts';
+import { CountTable, Section, TrendChart, type CountRow } from './report-parts';
+import {
+  bucketText,
+  CustomPeriodForm,
+  periodQueryFor,
+  periods,
+  PeriodSelect,
+  periodText,
+  readPeriod,
+  type PeriodView,
+} from './report-period';
 import { Acquisition, type AttributionModel } from './acquisition';
 
 /* ------------------------------------------------------------------ query */
 
-/** The Responses tab's periods, in the same words, plus a period of the person's own dates. */
-const periods = [
-  { value: '7', label: 'Last 7 days' },
-  { value: '30', label: 'Last 30 days' },
-  { value: '90', label: 'Last 90 days' },
-  { value: '365', label: 'Last 12 months' },
-  { value: 'custom', label: 'Custom period' },
-] as const;
-type Period = (typeof periods)[number]['value'];
-
-export type ReportView = {
-  period: Period;
-  from: string;
-  to: string;
+export type ReportView = PeriodView & {
   websiteId: string;
+  /** One campaign's results, for people who can see campaigns. */
+  campaignId: string;
   model: AttributionModel;
 };
 
-const calendarDate = /^\d{4}-\d{2}-\d{2}$/u;
-
 /** The report's filters, read from the address. Anything unexpected falls back to the default. */
 export const readReportView = (params: URLSearchParams): ReportView => {
-  const period = periods.find(({ value }) => value === params.get('period'))?.value ?? '30';
-  const date = (key: string) => {
-    const value = params.get(key) ?? '';
-    return calendarDate.test(value) ? value : '';
-  };
   const websiteId = id.safeParse(params.get('websiteId'));
+  const campaignId = id.safeParse(params.get('campaignId'));
   return {
-    period,
-    from: period === 'custom' ? date('from') : '',
-    to: period === 'custom' ? date('to') : '',
+    ...readPeriod(params),
     websiteId: websiteId.success ? websiteId.data : '',
+    campaignId: campaignId.success ? campaignId.data : '',
     model: params.get('model') === 'first' ? 'first' : 'converting',
   };
 };
 
 /** The server's query for a view: a number of days, or the custom dates once both are set. */
 export const reportQueryFor = (view: ReportView): ConversionReportQuery => ({
-  ...(view.period === 'custom'
-    ? view.from && view.to && { from: view.from, to: view.to }
-    : { days: Number(view.period) }),
+  ...periodQueryFor(view),
   ...(view.websiteId && { websiteId: view.websiteId }),
+  ...(view.campaignId && { campaignId: view.campaignId }),
 });
-
-const dayCount = (from: string, to: string) =>
-  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
-
-/** What's wrong with custom dates, in the words of the fields, or nothing. */
-export const periodProblem = (from: string, to: string) => {
-  if (!from || !to) return 'Choose a start and an end date.';
-  if (from > to) return 'The end date is before the start date.';
-  if (dayCount(from, to) > responseRangeDaysLimit) return 'Choose a period of at most a year.';
-  return null;
-};
 
 /* ------------------------------------------------------------------ loader */
 
@@ -102,6 +80,8 @@ export const loadReports = async ({ params, request }: LoaderFunctionArgs) => {
   const { signal } = request;
   const view = readReportView(new URL(request.url).searchParams);
   const organization = await requireAuthentication(workspacesApi.organization(orgId.data, signal));
+  // Someone who can't see campaigns has no filter by them: the server would refuse it.
+  if (!can(organization, 'campaigns.read')) view.campaignId = '';
   const query = reportQueryFor(view);
   // Traffic and attribution are optional: the conversion report still opens without them.
   const optional = <T,>(operation: Promise<T>) =>
@@ -109,6 +89,9 @@ export const loadReports = async ({ params, request }: LoaderFunctionArgs) => {
       if (signal.aborted) throw error;
       return null;
     });
+  const campaign = view.campaignId
+    ? optional(campaignsApi.campaign(orgId.data, view.campaignId, signal))
+    : Promise.resolve(null);
   const acquisition = Promise.all([
     optional(reportsApi.traffic(orgId.data, query, signal)),
     optional(reportsApi.attribution(orgId.data, { ...query, model: view.model }, signal)),
@@ -116,11 +99,20 @@ export const loadReports = async ({ params, request }: LoaderFunctionArgs) => {
   try {
     const report = await requireAuthentication(reportsApi.conversions(orgId.data, query, signal));
     const [traffic, attribution] = await acquisition;
-    return { organization, view, report, traffic, attribution, error: null, invalidPeriod: false };
+    return {
+      organization,
+      view,
+      report,
+      traffic,
+      attribution,
+      campaign: await campaign,
+      error: null,
+      invalidPeriod: false,
+    };
   } catch (error) {
-    await acquisition.catch(() => undefined);
+    await Promise.all([acquisition, campaign]).catch(() => undefined);
     if (signal.aborted || !(error instanceof ApiFailure)) throw error;
-    const none = { traffic: null, attribution: null };
+    const none = { traffic: null, attribution: null, campaign: null };
     // Dates typed into the address that the server refuses: ask for them again.
     if (error.status === 422) {
       return { organization, view, report: null, ...none, error: null, invalidPeriod: true };
@@ -146,125 +138,10 @@ const sourceText: Record<ConversionSource, string> = {
   unknown: 'Not recorded',
 };
 
-/** Calendar dates are days, not moments: format them in UTC so no time zone moves them. */
-const dayFormat = new Intl.DateTimeFormat(undefined, {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
-const shortDayFormat = new Intl.DateTimeFormat(undefined, {
-  day: 'numeric',
-  month: 'short',
-  timeZone: 'UTC',
-});
-const monthFormat = new Intl.DateTimeFormat(undefined, {
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
-const asDate = (date: string) => new Date(`${date}T00:00:00Z`);
-export const periodText = (from: string, to: string) =>
-  from === to ? dayFormat.format(asDate(from)) : dayFormat.formatRange(asDate(from), asDate(to));
-const bucketText = (start: string, interval: ConversionReport['interval']) =>
-  (interval === 'day' ? shortDayFormat : monthFormat).format(asDate(start));
 const conversionsText = (count: number) =>
   count === 1 ? '1 conversion' : `${count.toLocaleString()} conversions`;
 
 /* ------------------------------------------------------------------ pieces */
-
-const CustomPeriodForm = ({
-  view,
-  invalid,
-  onApply,
-}: {
-  view: ReportView;
-  invalid: boolean;
-  onApply: (from: string, to: string) => void;
-}) => {
-  const [from, setFrom] = useState(view.from);
-  const [to, setTo] = useState(view.to);
-  const [problem, setProblem] = useState<string | null>(
-    invalid ? (periodProblem(view.from, view.to) ?? 'Check the dates and try again.') : null,
-  );
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const found = periodProblem(from, to);
-    setProblem(found);
-    if (!found) onApply(from, to);
-  };
-  return (
-    <form
-      onSubmit={submit}
-      noValidate
-      aria-label="Custom period"
-      className="flex flex-wrap items-start gap-3"
-    >
-      <Field label="From" error={problem && !from ? problem : undefined}>
-        {(control) => (
-          <Input
-            {...control}
-            type="date"
-            value={from}
-            onChange={(event) => setFrom(event.target.value)}
-            className="w-44"
-          />
-        )}
-      </Field>
-      <Field label="To" error={problem && from ? problem : undefined}>
-        {(control) => (
-          <Input
-            {...control}
-            type="date"
-            value={to}
-            onChange={(event) => setTo(event.target.value)}
-            className="w-44"
-          />
-        )}
-      </Field>
-      <Button type="submit" variant="secondary" className="sm:mt-7">
-        Show period
-      </Button>
-    </form>
-  );
-};
-
-/**
- * Bars for each day or month. Hidden from screen readers: the table beneath holds the same
- * numbers. Hovering a bar shows its count.
- */
-const TrendChart = ({ report }: { report: ConversionReport }) => {
-  const largest = Math.max(1, ...report.series.map(({ count }) => count));
-  const first = report.series[0];
-  const last = report.series.at(-1);
-  return (
-    <div aria-hidden className="mt-3 rounded-md border border-divider bg-surface p-4">
-      <p className="mb-2 text-xs text-muted-foreground tabular-nums">{largest.toLocaleString()}</p>
-      <div className="flex h-40 items-end gap-0.5 border-b border-divider">
-        {report.series.map(({ start, count }) => (
-          <div key={start} className="group relative flex h-full flex-1 items-end">
-            <div
-              className={cn(
-                'w-full rounded-t-sm bg-primary group-hover:opacity-80',
-                count === 0 && 'invisible',
-              )}
-              style={{ height: `max(2px, ${(count / largest) * 100}%)` }}
-            />
-            <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-xs text-background shadow-lg group-hover:block">
-              {bucketText(start, report.interval)}: {count.toLocaleString()}
-            </span>
-          </div>
-        ))}
-      </div>
-      {first && last && (
-        <div className="mt-2 flex justify-between gap-4 text-xs text-muted-foreground">
-          <span>{bucketText(first.start, report.interval)}</span>
-          {last !== first && <span>{bucketText(last.start, report.interval)}</span>}
-        </div>
-      )}
-    </div>
-  );
-};
 
 const NameWithStatus = ({ name, archived }: { name: ReactNode; archived: boolean }) => (
   <span className="flex flex-wrap items-center gap-2">
@@ -276,7 +153,7 @@ const NameWithStatus = ({ name, archived }: { name: ReactNode; archived: boolean
 /* ------------------------------------------------------------------ page */
 
 export const ReportsPage = () => {
-  const { organization, view, report, traffic, attribution, error, invalidPeriod } =
+  const { organization, view, report, traffic, attribution, campaign, error, invalidPeriod } =
     useLoaderData<typeof loadReports>();
   const navigation = useNavigation();
   const location = useLocation();
@@ -313,23 +190,11 @@ export const ReportsPage = () => {
         description="Conversions are responses your forms accepted on verified websites. Spam is never counted."
       />
       <div className="flex flex-wrap items-center gap-2">
-        <Select
+        <PeriodSelect
           value={view.period}
-          onValueChange={(period) =>
-            update({ period: period === '30' ? '' : period, from: '', to: '' })
-          }
-        >
-          <SelectTrigger aria-label="Period">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {periods.map(({ value, label }) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          choices={periods}
+          onChange={(period) => update({ period: period === '30' ? '' : period, from: '', to: '' })}
+        />
         {websites.length > 1 && (
           <Select
             value={view.websiteId || 'all'}
@@ -349,6 +214,27 @@ export const ReportsPage = () => {
               ))}
             </SelectContent>
           </Select>
+        )}
+        {view.campaignId && (
+          <span className="flex max-w-full items-center gap-1 rounded-md border border-input pl-3 text-sm">
+            <span className="min-w-0 truncate">
+              Campaign:{' '}
+              {campaign ? (
+                <Link to={`${orgPath}/campaigns/${campaign.id}`}>{campaign.name}</Link>
+              ) : (
+                'one campaign'
+              )}
+            </span>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="size-9 px-0"
+              aria-label="Show every campaign"
+              onClick={() => update({ campaignId: '' })}
+            >
+              <X aria-hidden />
+            </Button>
+          </span>
         )}
       </div>
       {view.period === 'custom' && (
@@ -397,6 +283,7 @@ export const ReportsPage = () => {
             attribution={attribution}
             model={view.model}
             onModel={(model) => update({ model: model === 'converting' ? '' : model })}
+            campaignPath={(campaignId) => `${orgPath}/campaigns/${campaignId}`}
             websitesPath={can(organization, 'websites.read') ? `${orgPath}/websites` : null}
           />
         )}
@@ -512,7 +399,7 @@ const ReportBody = ({
         {timeZoneLine}
       </section>
       <Section id="report-trend" title={report.interval === 'day' ? 'By day' : 'By month'}>
-        <TrendChart report={report} />
+        <TrendChart series={report.series} interval={report.interval} />
         <details className="mt-3">
           <summary className="cursor-pointer text-sm font-medium">Show as a table</summary>
           <CountTable

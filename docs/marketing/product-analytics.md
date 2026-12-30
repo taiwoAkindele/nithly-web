@@ -55,6 +55,5 @@ Apps such as WhatsApp and Instagram often send no referrer, so their visits coun
 - a Nithly consent banner
 - country and browser
 - last non-direct and multi-touch models
-- a UTM link builder and campaign records
 - email notices about usage
 - plans and billing

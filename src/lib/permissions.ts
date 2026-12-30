@@ -1,6 +1,8 @@
 import {
+  campaignPermissions,
   contactPermissions,
   rolePermissions,
+  type CampaignPermission,
   type ContactPermission,
   type Permission,
   type Role,
@@ -19,11 +21,20 @@ export const roleLabels: Record<Role, string> = {
   member: 'Member',
 };
 
-/** What a role may do before anyone changes a person's own contact access. */
+/** What a role may do before anyone changes a person's own access. */
 export const granted = (role: Role, permission: Permission) =>
   (rolePermissions[role] as readonly Permission[]).includes(permission);
 export const roleContactAccess = (role: Role) =>
   contactPermissions.filter((name) => granted(role, name));
+export const roleCampaignAccess = (role: Role) =>
+  campaignPermissions.filter((name) => granted(role, name));
+
+export const campaignPermissionLabels: Record<CampaignPermission, string> = {
+  'campaigns.read': 'View campaigns and their results',
+  'campaigns.manage': 'Create and change campaigns and their links',
+  'campaigns.budget.read': 'View budgets, spending and costs',
+  'campaigns.budget.manage': 'Change budgets and record spending',
+};
 
 export const contactPermissionLabels: Record<ContactPermission, string> = {
   'contacts.read': 'View contacts',

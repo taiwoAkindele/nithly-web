@@ -1,16 +1,7 @@
-// The list's filter panel and columns menu.
+// The list's filter panel.
 import { useState } from 'react';
-import { Columns3, SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
@@ -28,20 +19,8 @@ import {
 import { CheckField } from '@/features/forms/builder-controls';
 import { channelText } from '@/lib/channels';
 import { ChoiceField, TagPicker } from './contact-controls';
-import {
-  allColumns,
-  defaultColumns,
-  filterCount,
-  readFilters,
-  type ContactColumn,
-} from './contact-query';
-import {
-  columnLabels,
-  marketingLabels,
-  originLabels,
-  personName,
-  statusLabels,
-} from './contact-words';
+import { filterCount, readFilters } from './contact-query';
+import { marketingLabels, originLabels, personName, statusLabels } from './contact-words';
 
 const any = { value: '', label: 'Any' };
 const choicesOf = (labels: Readonly<Record<string, string>>) => [
@@ -280,42 +259,3 @@ export const FilterPanel = ({
     </Sheet>
   );
 };
-
-export const ColumnsMenu = ({
-  columns,
-  onChange,
-}: {
-  columns: readonly ContactColumn[];
-  onChange: (columns: ContactColumn[]) => void;
-}) => (
-  // Not modal: the page behind stays reachable, rather than hidden with its controls still in it.
-  <DropdownMenu modal={false}>
-    <DropdownMenuTrigger asChild>
-      <Button size="sm" variant="secondary">
-        <Columns3 aria-hidden /> Columns
-      </Button>
-    </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" className="max-h-[min(28rem,60dvh)]">
-      <DropdownMenuLabel>Show beside the name</DropdownMenuLabel>
-      {allColumns.map((column) => (
-        <DropdownMenuCheckboxItem
-          key={column}
-          checked={columns.includes(column)}
-          // The menu stays open, to choose several.
-          onSelect={(event) => event.preventDefault()}
-          onCheckedChange={(checked) =>
-            onChange(
-              allColumns.filter((item) => (item === column ? checked : columns.includes(item))),
-            )
-          }
-        >
-          {columnLabels[column]}
-        </DropdownMenuCheckboxItem>
-      ))}
-      <DropdownMenuSeparator />
-      <DropdownMenuItem onSelect={() => onChange(defaultColumns)}>
-        Use the usual columns
-      </DropdownMenuItem>
-    </DropdownMenuContent>
-  </DropdownMenu>
-);

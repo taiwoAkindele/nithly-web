@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import {
+  attributionReport,
+  contactActivityPage,
   formDetail,
   invitationDirectoryRow,
   invitationPage,
+  memberAccess,
   memberDirectoryRow,
   memberPage,
   organization,
@@ -10,7 +13,9 @@ import {
   personalData,
   personalDataDeleted,
   privacySettings,
+  reportingSettings,
   role,
+  trafficReport,
   type Permission,
 } from './contracts/contracts';
 
@@ -27,25 +32,42 @@ const tolerantPermissions = z
   .transform((names) => names.filter((name): name is Permission => known.has(name)));
 
 const workspace = organization.extend({ role: tolerantRole, permissions: tolerantPermissions });
-const { contactAccess } = memberDirectoryRow.shape;
+const { contactAccess, campaignAccess } = memberDirectoryRow.shape;
+const ownAccess = {
+  contactAccess: contactAccess.optional(),
+  campaignAccess: campaignAccess.optional(),
+};
+const campaignRow = trafficReport.shape.campaigns.element;
+const campaigns = z.array(campaignRow.extend({ record: campaignRow.shape.record.optional() }));
+const activity = contactActivityPage.shape.items.element;
 
 export const readable = {
   organization: workspace,
   organizations: z.array(workspace),
   memberPage: memberPage.extend({
-    items: z.array(
-      memberDirectoryRow.extend({ role: tolerantRole, contactAccess: contactAccess.optional() }),
-    ),
+    items: z.array(memberDirectoryRow.extend({ role: tolerantRole, ...ownAccess })),
   }),
   invitationPage: invitationPage.extend({
     items: z.array(
       invitationDirectoryRow.extend({
         role: tolerantRole,
-        contactAccess: contactAccess.optional(),
+        ...ownAccess,
       }),
     ),
   }),
   formDetail: formDetail.extend({ contactMapping: formDetail.shape.contactMapping.optional() }),
+  reportingSettings: reportingSettings.extend({
+    currency: reportingSettings.shape.currency.optional(),
+  }),
+  trafficReport: trafficReport.extend({
+    campaigns,
+    conversion: trafficReport.shape.conversion.optional(),
+  }),
+  attributionReport: attributionReport.extend({ campaigns }),
+  contactActivityPage: contactActivityPage.extend({
+    items: z.array(activity.extend({ campaign: activity.shape.campaign.optional() })),
+  }),
+  memberAccess: memberAccess.extend(ownAccess),
   privacySettings: privacySettings.extend({
     contactRetentionDays: privacySettings.shape.contactRetentionDays.optional(),
   }),
@@ -63,6 +85,10 @@ export type MemberRow = z.infer<typeof readable.memberPage>['items'][number];
 export type InvitationRow = z.infer<typeof readable.invitationPage>['items'][number];
 export type FormDetail = z.infer<typeof readable.formDetail>;
 export type PrivacySettingsView = z.infer<typeof readable.privacySettings>;
+export type TrafficReport = z.infer<typeof readable.trafficReport>;
+export type AttributionReport = z.infer<typeof readable.attributionReport>;
+export type ContactActivityPage = z.infer<typeof readable.contactActivityPage>;
+export type ContactActivity = ContactActivityPage['items'][number];
 export type PersonalData = z.infer<typeof readable.personalData>;
 
 /** Drops the fields a newer server added, wherever the schema says they are unexpected. */

@@ -116,6 +116,46 @@ test('a contact, its dialogs, and the list’s filters', async ({ page }) => {
   await check(page, 'contact tags');
 });
 
+test('campaigns, a campaign’s tabs, and its dialogs', async ({ page, colorScheme }) => {
+  // The dashboard's theme is each person's saved choice, dark until they choose, whatever the
+  // browser prefers.
+  await page.addInitScript(
+    (theme) => window.localStorage.setItem('nithly.theme', theme),
+    colorScheme === 'light' ? 'light' : 'dark',
+  );
+  const campaigns = `/organizations/${seed.orgId}/campaigns`;
+  await page.goto(`${campaigns}?tab=links`);
+  await expect(page.getByRole('table', { name: 'Tracking links' })).toBeVisible();
+  await check(page, 'tracking links');
+  await page.goto(campaigns);
+  await check(page, 'campaigns');
+  await expectHeadingFocused(page, 'campaigns');
+  await page.getByRole('button', { name: 'Create campaign' }).first().click();
+  await expect(page.getByRole('dialog', { name: 'Create a campaign' })).toBeVisible();
+  await check(page, 'create campaign');
+  await page.keyboard.press('Escape');
+
+  const first = page.getByRole('table', { name: 'Campaigns' }).getByRole('link').first();
+  const path = new URL((await first.getAttribute('href')) ?? '', 'http://localhost').pathname;
+  for (const tab of ['overview', 'assets', 'links', 'contacts', 'budget', 'settings']) {
+    await page.goto(`${path}?tab=${tab}`);
+    await check(page, `campaign ${tab}`);
+  }
+  await page.goto(`${path}?tab=links`);
+  await page.getByRole('button', { name: 'Create link' }).first().click();
+  const creating = page.getByRole('dialog', { name: 'Create a tracking link' });
+  await creating.getByText('Tags in the link').click();
+  await check(page, 'create a tracking link');
+  await page.keyboard.press('Escape');
+  await page
+    .getByRole('button', { name: /^Actions for/ })
+    .first()
+    .click();
+  await page.getByRole('menuitem', { name: 'Copy link or QR code' }).click();
+  await expect(page.getByRole('img', { name: /^QR code for/ })).toBeVisible();
+  await check(page, 'link and QR code');
+});
+
 test('the hosted form', async ({ page }) => {
   const formPath = await firstForm(page);
   await page.goto(`${formPath}?tab=share`);

@@ -18,9 +18,10 @@ import {
   id,
   setContactMarketing,
   updateContact,
-  type ContactActivityPage,
   type ResponseExport,
 } from '@/api/contracts/contracts';
+import type { ContactActivityPage } from '@/api/compatible';
+import { campaignsApi } from '@/features/campaigns/api';
 import { workspacesApi } from '@/features/workspaces/api';
 import { can } from '@/lib/permissions';
 import { pageMemory } from '@/lib/page-memory';
@@ -87,7 +88,13 @@ export const loadContacts = async ({ params, request }: LoaderFunctionArgs) => {
     new URL(request.url).searchParams,
     pageMemory.read(searchMemory(orgId)),
   );
+  // Someone who can't see campaigns gets every contact: the server would refuse the rest.
+  if (!can(organization, 'campaigns.read')) delete query.campaign;
   const options = requireAuthentication(contactsApi.options(orgId, signal));
+  // Optional: only its name is shown.
+  const campaign = query.campaign
+    ? campaignsApi.campaign(orgId, query.campaign.id, signal).catch(() => null)
+    : Promise.resolve(null);
   // Optional: the list still opens if the imports can't be read.
   const imports = can(organization, 'contacts.import')
     ? contactsApi.imports(orgId, signal).catch(() => [])
@@ -99,13 +106,14 @@ export const loadContacts = async ({ params, request }: LoaderFunctionArgs) => {
       return { result: null, error: error.message };
     },
   );
-  const [found, choices, recent] = await Promise.all([page, options, imports]);
+  const [found, choices, recent, from] = await Promise.all([page, options, imports, campaign]);
   return {
     organization,
     list: {
       query,
       ...found,
       options: choices,
+      campaignName: from?.name ?? null,
       running: recent.find(({ state }) => state === 'running') ?? null,
     },
   };

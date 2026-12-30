@@ -1,9 +1,9 @@
 import type { z } from 'zod';
+import { readable } from '@/api/compatible';
 import { request } from '@/api/transport';
 import {
   acknowledged,
   bulkResult,
-  contactActivityPage,
   contactDetail,
   contactErased,
   contactImport,
@@ -49,7 +49,7 @@ export const contactsApi = {
   activity: (orgId: string, contactId: string, cursor: string | undefined, signal: AbortSignal) =>
     request(
       `${at(orgId, contactId)}/activity${cursor ? `?${new URLSearchParams({ cursor }).toString()}` : ''}`,
-      contactActivityPage,
+      readable.contactActivityPage,
       signal,
     ),
   update: (

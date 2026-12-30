@@ -9,6 +9,7 @@ import {
   House,
   LayoutGrid,
   LogOut,
+  Megaphone,
   Menu,
   Moon,
   PanelLeftClose,
@@ -236,6 +237,16 @@ const Sidebar = ({
                     },
                   ]
                 : []),
+              ...(can(active, 'campaigns.read')
+                ? [
+                    {
+                      path: `${workspacePath}/campaigns`,
+                      text: 'Campaigns',
+                      icon: Megaphone,
+                      end: false,
+                    },
+                  ]
+                : []),
               ...(can(active, 'reports.read')
                 ? [
                     {
@@ -367,6 +378,7 @@ export const ApplicationShell = () => {
     if (matchPath('/organizations/:orgId/websites/*', pathname)) return 'Websites';
     if (matchPath('/organizations/:orgId/forms/*', pathname)) return 'Forms';
     if (matchPath('/organizations/:orgId/contacts/*', pathname)) return 'Contacts';
+    if (matchPath('/organizations/:orgId/campaigns/*', pathname)) return 'Campaigns';
     if (matchPath('/organizations/:orgId/reports', pathname)) return 'Reports';
     if (matchPath('/organizations/:orgId/team', pathname)) return 'Team';
     return 'Home';

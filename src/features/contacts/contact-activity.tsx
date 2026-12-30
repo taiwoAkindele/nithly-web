@@ -15,10 +15,9 @@ import {
   contactLimits,
   contactProperty,
   contactStatus,
-  type ContactActivity,
-  type ContactActivityPage,
   type ContactStatus,
 } from '@/api/contracts/contracts';
+import type { ContactActivity, ContactActivityPage } from '@/api/compatible';
 import { RequestError } from '@/app/layout';
 import { formatDateTime } from '@/components/dates';
 import { useFeedback } from '@/hooks/use-feedback';
@@ -230,6 +229,17 @@ const ResponseEntry = ({ orgId, item }: { orgId: string; item: ContactActivity }
         <p className="text-muted-foreground wrap-anywhere">
           {source}
           {item.source?.campaign && ` · ${item.source.campaign}`}
+        </p>
+      )}
+      {item.campaign && (
+        <p className="text-muted-foreground wrap-anywhere">
+          Campaign:{' '}
+          <Link
+            to={`/organizations/${orgId}/campaigns/${item.campaign.id}`}
+            className="underline underline-offset-4"
+          >
+            {item.campaign.name}
+          </Link>
         </p>
       )}
     </Entry>

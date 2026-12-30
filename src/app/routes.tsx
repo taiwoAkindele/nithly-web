@@ -200,6 +200,38 @@ export const marketingRoutes: RouteObject[] = [
                 },
               },
               {
+                path: 'organizations/:orgId/campaigns',
+                ErrorBoundary: PageError,
+                lazy: async () => {
+                  const [{ CampaignsPage }, { keepsCampaigns, loadCampaigns, manageCampaigns }] =
+                    await Promise.all([
+                      import('@/features/campaigns/campaigns'),
+                      import('@/features/campaigns/campaign-route'),
+                    ]);
+                  return {
+                    Component: CampaignsPage,
+                    loader: loadCampaigns,
+                    action: manageCampaigns,
+                    shouldRevalidate: keepsCampaigns,
+                  };
+                },
+              },
+              {
+                path: 'organizations/:orgId/campaigns/:campaignId',
+                ErrorBoundary: PageError,
+                lazy: async () => {
+                  const [{ CampaignPage }, { keepsCampaigns, loadCampaign }] = await Promise.all([
+                    import('@/features/campaigns/campaign-page'),
+                    import('@/features/campaigns/campaign-route'),
+                  ]);
+                  return {
+                    Component: CampaignPage,
+                    loader: loadCampaign,
+                    shouldRevalidate: keepsCampaigns,
+                  };
+                },
+              },
+              {
                 path: 'organizations/:orgId/reports',
                 ErrorBoundary: PageError,
                 lazy: async () => {

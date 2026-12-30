@@ -7,6 +7,20 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { cn } from '@/lib/utils';
+import { bucketText } from './report-period';
+
+/**
+ * The conversion rate of tracked visits: different visits with at least one accepted response,
+ * out of those measured. Null when there's nothing to divide by.
+ */
+export const conversionRate = ({ measured, converted }: { measured: number; converted: number }) =>
+  measured > 0
+    ? (converted / measured).toLocaleString(undefined, {
+        style: 'percent',
+        maximumFractionDigits: 1,
+      })
+    : null;
 
 export type CountRow = { key: string; name: ReactNode; count: number };
 
@@ -72,3 +86,46 @@ export const Section = ({
     {children}
   </section>
 );
+
+/**
+ * Bars for each day or month. Hidden from screen readers: the table beneath holds the same
+ * numbers. Hovering a bar shows its count.
+ */
+export const TrendChart = ({
+  series,
+  interval,
+}: {
+  series: readonly { start: string; count: number }[];
+  interval: 'day' | 'month';
+}) => {
+  const largest = Math.max(1, ...series.map(({ count }) => count));
+  const first = series[0];
+  const last = series.at(-1);
+  return (
+    <div aria-hidden className="mt-3 rounded-md border border-divider bg-surface p-4">
+      <p className="mb-2 text-xs text-muted-foreground tabular-nums">{largest.toLocaleString()}</p>
+      <div className="flex h-40 items-end gap-0.5 border-b border-divider">
+        {series.map(({ start, count }) => (
+          <div key={start} className="group relative flex h-full flex-1 items-end">
+            <div
+              className={cn(
+                'w-full rounded-t-sm bg-primary group-hover:opacity-80',
+                count === 0 && 'invisible',
+              )}
+              style={{ height: `max(2px, ${(count / largest) * 100}%)` }}
+            />
+            <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-xs text-background shadow-lg group-hover:block">
+              {bucketText(start, interval)}: {count.toLocaleString()}
+            </span>
+          </div>
+        ))}
+      </div>
+      {first && last && (
+        <div className="mt-2 flex justify-between gap-4 text-xs text-muted-foreground">
+          <span>{bucketText(first.start, interval)}</span>
+          {last !== first && <span>{bucketText(last.start, interval)}</span>}
+        </div>
+      )}
+    </div>
+  );
+};

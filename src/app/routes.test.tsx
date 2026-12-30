@@ -847,7 +847,14 @@ describe('marketing foundation', () => {
     expect(dialog.getByRole('checkbox', { name: 'View contacts' })).toBeChecked();
     await user.click(dialog.getByRole('button', { name: 'Save access' }));
     expect(await screen.findByText('Access changed.')).toBeVisible();
-    expect(bodies).toEqual([{ role: 'member', contactAccess: ['contacts.read', 'contacts.edit'] }]);
+    // Campaign access left as the role gives it travels as such.
+    expect(bodies).toEqual([
+      {
+        role: 'member',
+        contactAccess: ['contacts.read', 'contacts.edit'],
+        campaignAccess: null,
+      },
+    ]);
     expect(await screen.findByText('Custom')).toBeVisible();
     cleanup();
 

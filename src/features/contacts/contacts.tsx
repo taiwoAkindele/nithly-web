@@ -41,8 +41,10 @@ import {
 } from '@/api/contracts/contracts';
 import { useExportDownload } from '@/api/download';
 import { RequestError } from '@/app/layout';
+import { ColumnsMenu } from '@/components/columns-menu';
 import { formatDateTime } from '@/components/dates';
 import { StatusBadge } from '@/components/status-badge';
+import { periodText } from '@/features/reports/report-period';
 import { useFeedback } from '@/hooks/use-feedback';
 import { PageHeader } from '@/layouts/page-header';
 import { pageMemory } from '@/lib/page-memory';
@@ -56,8 +58,10 @@ import {
   ownerChoices,
   statusChoices,
 } from './contact-dialogs';
-import { ColumnsMenu, FilterPanel } from './contact-filters';
+import { FilterPanel } from './contact-filters';
 import {
+  allColumns,
+  campaignKeys,
   defaultColumns,
   filterCount,
   filterParams,
@@ -327,9 +331,45 @@ const standardViews = [
   { key: 'new', label: 'New this week', search: 'created=7' },
 ];
 
+/** Says the list is one campaign's people, counted as the campaign counts them. */
+const CampaignNote = ({
+  orgId,
+  campaign: { id, model, contact, days, from, to },
+  name,
+  onClear,
+}: {
+  orgId: string;
+  campaign: NonNullable<LoadedList['query']['campaign']>;
+  name: string | null;
+  onClear: () => void;
+}) => {
+  const period =
+    from && to ? periodText(from, to) : days ? `the last ${plural(days, 'day')}` : 'any time';
+  return (
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-divider bg-surface px-4 py-3 text-sm">
+      <p className="min-w-0 wrap-anywhere">
+        {contact === 'new' && 'New contacts who'}
+        {contact === 'existing' && 'Existing contacts who'}
+        {!contact && 'People who'} responded through{' '}
+        <Link to={`/organizations/${orgId}/campaigns/${id}`} className="font-medium">
+          {name ?? 'a campaign'}
+        </Link>
+        <span className="text-muted-foreground">
+          {' · '}
+          {period} · {model === 'first' ? 'first touch' : 'converting visit'}
+        </span>
+      </p>
+      <Button size="sm" variant="secondary" onClick={onClear}>
+        Show all contacts
+      </Button>
+    </div>
+  );
+};
+
 const ViewTabs = ({
   views,
   view,
+  inCampaign,
   deleted,
   filters,
   onSave,
@@ -339,6 +379,8 @@ const ViewTabs = ({
 }: {
   views: readonly ContactView[];
   view: ContactView | null;
+  /** One campaign's people: none of the views, and not something a view can hold. */
+  inCampaign: boolean;
   deleted: boolean;
   filters: string;
   onSave: () => void;
@@ -354,7 +396,7 @@ const ViewTabs = ({
       className="mb-4 flex gap-5 overflow-x-auto border-b border-divider"
     >
       {standardViews.map(({ key, label, search }) => {
-        const active = !inMenu && filters === search;
+        const active = !inMenu && !inCampaign && filters === search;
         return (
           <Link
             key={key}
@@ -396,7 +438,9 @@ const ViewTabs = ({
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
-          {!deleted && <DropdownMenuItem onSelect={onSave}>Save as a new view</DropdownMenuItem>}
+          {!deleted && !inCampaign && (
+            <DropdownMenuItem onSelect={onSave}>Save as a new view</DropdownMenuItem>
+          )}
           {view && canChange && (
             <>
               <DropdownMenuItem onSelect={onChange}>Change this view</DropdownMenuItem>
@@ -432,7 +476,7 @@ type OpenDialog =
   | { kind: 'delete'; row: ContactRow };
 
 const ContactsList = ({ organization, list }: { organization: Organization; list: LoadedList }) => {
-  const { query, result, error, options, running } = list;
+  const { query, result, error, options, running, campaignName } = list;
   const orgId = organization.id;
   const navigation = useNavigation();
   const location = useLocation();
@@ -486,7 +530,7 @@ const ContactsList = ({ organization, list }: { organization: Organization; list
   };
   const applyFilters = (next: typeof query.filters) => {
     const params = filterParams(next);
-    for (const key of ['sort', 'direction', 'pageSize', 'view']) {
+    for (const key of ['sort', 'direction', 'pageSize', 'view', ...campaignKeys]) {
       const value = searchParams.get(key);
       if (value) params.set(key, value);
     }
@@ -562,6 +606,7 @@ const ContactsList = ({ organization, list }: { organization: Organization; list
       <ViewTabs
         views={options.views}
         view={view}
+        inCampaign={Boolean(query.campaign)}
         deleted={query.deleted}
         filters={filters}
         canChange={Boolean(view && (view.shared ? allowed.settings : view.mine))}
@@ -569,6 +614,14 @@ const ContactsList = ({ organization, list }: { organization: Organization; list
         onChange={() => setDialog({ kind: 'change-view' })}
         onDelete={() => setDialog({ kind: 'delete-view' })}
       />
+      {query.campaign && (
+        <CampaignNote
+          orgId={orgId}
+          campaign={query.campaign}
+          name={campaignName}
+          onClear={() => update(Object.fromEntries(campaignKeys.map((key) => [key, ''])))}
+        />
+      )}
       {query.deleted && (
         <p className="mb-4 text-sm text-muted-foreground">
           Deleted contacts can be restored for {contactLimits.recoveryDays} days. After that they go
@@ -592,7 +645,13 @@ const ContactsList = ({ organization, list }: { organization: Organization; list
                 onApply={applyFilters}
               />
             )}
-            <ColumnsMenu columns={columns} onChange={setColumns} />
+            <ColumnsMenu
+              all={allColumns}
+              usual={defaultColumns}
+              labels={columnLabels}
+              columns={columns}
+              onChange={setColumns}
+            />
             {allowed.export && !query.deleted && (
               <Button
                 size="sm"
@@ -720,6 +779,8 @@ const ContactsList = ({ organization, list }: { organization: Organization; list
         empty={
           query.deleted ? (
             <p className="font-medium">Nothing was deleted recently.</p>
+          ) : query.campaign ? (
+            <p className="font-medium">Nobody has responded through this campaign here.</p>
           ) : (
             <>
               <ContactRound aria-hidden className="size-5 text-muted-foreground" />
@@ -771,10 +832,11 @@ const ContactsList = ({ organization, list }: { organization: Organization; list
           request={{
             q: query.q,
             filters: query.filters,
+            ...(query.campaign && { campaign: query.campaign }),
             sort: query.sort,
             direction: query.direction,
           }}
-          what={`${exportable}${filtered || query.q ? ', as filtered now' : ''}`}
+          what={`${exportable}${filtered || query.q || query.campaign ? ', as filtered now' : ''}`}
           onClose={close}
         />
       )}

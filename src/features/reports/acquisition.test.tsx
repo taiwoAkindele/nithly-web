@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
-import type { AttributionReport, TrafficReport } from '@/api/contracts/contracts';
+import type { AttributionReport, TrafficReport } from '@/api/compatible';
 import { Acquisition } from './acquisition';
 
 const period = { timeZone: 'Africa/Lagos', from: '2026-12-20', to: '2026-12-26' };
@@ -12,6 +12,8 @@ const traffic = (overrides: Partial<TrafficReport> = {}): TrafficReport => ({
   visitors: 12,
   sessions: 20,
   pageViews: 41,
+  // Two of the visits sent three responses between them: the rate counts visits.
+  conversion: { measured: 20, converted: 2 },
   series: [],
   landingPages: [{ path: '/pricing', count: 9 }],
   channels: [
@@ -31,9 +33,9 @@ const attribution = (overrides: Partial<AttributionReport> = {}): AttributionRep
   unattributed: { noSource: 2, notRecorded: 1 },
   channels: [{ channel: 'campaign', count: 3 }],
   sources: [{ source: 'whatsapp', count: 3 }],
-  campaigns: [{ campaign: 'december_promo', count: 3 }],
+  campaigns: [{ campaign: 'december_promo', count: 3, record: null }],
   landingPages: [{ path: '/offer', count: 3 }],
-  trackedConversions: 2,
+  trackedConversions: 3,
   websites: [],
   ...overrides,
 });
@@ -47,6 +49,7 @@ const show = (props: Partial<Parameters<typeof Acquisition>[0]> = {}) => {
         attribution={attribution()}
         model="converting"
         onModel={onModel}
+        campaignPath={(campaignId) => `/organizations/o/campaigns/${campaignId}`}
         websitesPath="/organizations/o/websites"
         {...props}
       />
@@ -73,13 +76,41 @@ describe('traffic and attribution', () => {
     expect(origins).toHaveTextContent('3 conversions have a source.');
     expect(origins).toHaveTextContent('2 have none: no analytics consent or campaign link.');
     expect(origins).toHaveTextContent('1 was counted before sources were kept.');
-    // Conversions linked to a tracked visit, over tracked visits: 2 of 20.
+    // Different visits that converted, over visits measured: 2 of 20, never 3 responses.
     expect(origins).toHaveTextContent('10% of tracked visits converted.');
     expect(
       within(screen.getByRole('table', { name: 'Conversions by campaign' })).getByRole('row', {
         name: /december_promo/,
       }),
     ).toHaveTextContent('3');
+  });
+
+  it('names a campaign’s record where the server gives one, and only the raw name otherwise', () => {
+    const record = { id: 'c1', name: 'December sale' };
+    show({
+      attribution: attribution({
+        campaigns: [
+          { campaign: 'december_promo', count: 3, record },
+          { campaign: 'old-links', count: 1, record: null },
+        ],
+      }),
+    });
+    const table = screen.getByRole('table', { name: 'Conversions by campaign' });
+    expect(within(table).getByRole('link', { name: 'December sale' })).toHaveAttribute(
+      'href',
+      '/organizations/o/campaigns/c1',
+    );
+    expect(within(table).getByRole('row', { name: /old-links/ })).toBeVisible();
+    expect(within(table).getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('says when visits from before the rate was kept are left out, and hides it on an older server', () => {
+    show({ traffic: traffic({ conversion: { measured: 10, converted: 1 } }) });
+    expect(screen.getByText(/Visits from before Nithly recorded this are left out/)).toBeVisible();
+    const { conversion: _conversion, ...older } = traffic();
+    void _conversion;
+    show({ traffic: older });
+    expect(screen.getAllByText(/of tracked visits converted/)).toHaveLength(1);
   });
 
   it('switches the attribution model', async () => {
@@ -91,7 +122,14 @@ describe('traffic and attribution', () => {
 
   it('explains empty traffic and conversions without a source', () => {
     show({
-      traffic: traffic({ visitors: 0, sessions: 0, pageViews: 0, landingPages: [], channels: [] }),
+      traffic: traffic({
+        conversion: { measured: 0, converted: 0 },
+        visitors: 0,
+        sessions: 0,
+        pageViews: 0,
+        landingPages: [],
+        channels: [],
+      }),
       attribution: attribution({
         channels: [],
         sources: [],

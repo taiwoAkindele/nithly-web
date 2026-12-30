@@ -54,6 +54,7 @@ import {
   AccessInputs,
   currentAccess,
   MemberAccessDialog,
+  roleAccess,
   type Access,
 } from './member-access';
 import {
@@ -66,7 +67,7 @@ import {
 import { Initials, initialsOf } from '@/components/initials';
 import { RequestError } from '@/app/layout';
 import { loadWorkspaceOverview } from '@/features/workspaces/organizations';
-import { can, roleContactAccess, roleLabels } from '@/lib/permissions';
+import { can, roleLabels } from '@/lib/permissions';
 import { useApplicationData } from '@/app/application-shell';
 import { SeatSummary } from '@/features/workspaces/seat-summary';
 
@@ -136,13 +137,17 @@ type TeamResult = {
   invitationCreated?: boolean;
   accessChanged?: boolean;
 };
-/** The role and contact access a dialog sent, read back from its fields. */
+/** The role and own access a dialog sent, read back from its fields. */
 const accessFrom = (fields: FormData) => {
-  const contactAccess = fields.get('contactAccess');
+  const sent = (name: string) => {
+    const value = fields.get(name);
+    return typeof value === 'string' ? (JSON.parse(value) as unknown) : undefined;
+  };
+  const campaignAccess = sent('campaignAccess');
   return {
     role: fields.get('role'),
-    contactAccess:
-      typeof contactAccess === 'string' ? (JSON.parse(contactAccess) as unknown) : undefined,
+    contactAccess: sent('contactAccess'),
+    ...(campaignAccess !== undefined && { campaignAccess }),
   };
 };
 
@@ -382,7 +387,7 @@ const RowActions = ({
 );
 
 /** Where an invitation starts. */
-const asMember: Access = { role: 'member', contacts: roleContactAccess('member') };
+const asMember: Access = roleAccess('member');
 
 /** Home links here with { invite: true } in the navigation state to open the invite dialog. */
 const isInviteRequest = (state: unknown) =>
@@ -532,7 +537,7 @@ export const OrganizationPage = () => {
                   </Field>
                   {choosesAccess && (
                     <>
-                      <AccessInputs value={inviting} />
+                      <AccessInputs organization={organization} value={inviting} />
                       <AccessFields
                         organization={organization}
                         value={inviting}

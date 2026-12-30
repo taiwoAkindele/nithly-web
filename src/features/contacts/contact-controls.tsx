@@ -33,6 +33,7 @@ export const ChoiceField = ({
   choices,
   onChange,
   hint,
+  error,
   disabled = false,
 }: {
   label: string;
@@ -40,9 +41,10 @@ export const ChoiceField = ({
   choices: readonly Choice[];
   onChange: (value: string) => void;
   hint?: string;
+  error?: string | undefined;
   disabled?: boolean;
 }) => (
-  <Field label={label} {...(hint && { hint })}>
+  <Field label={label} {...(hint && { hint })} error={error}>
     {(control) => (
       <Select
         value={value || none}

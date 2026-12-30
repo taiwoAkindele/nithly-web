@@ -4,6 +4,9 @@ import { ApiFailure, formFailure, requireAuthentication } from '@/api/transport'
 import { formsApi } from './api';
 import { responsesApi } from '@/features/responses/api';
 import { contactsApi } from '@/features/contacts/api';
+import { campaignsApi } from '@/features/campaigns/api';
+import { currentCampaigns } from '@/features/campaigns/campaign-route';
+import type { FormCampaignsView } from '@/features/campaigns/form-campaigns';
 import { workspacesApi } from '@/features/workspaces/api';
 import {
   contactMappingInput,
@@ -63,6 +66,28 @@ const loadResponses = (orgId: string, formId: string, url: URL, signal: AbortSig
   return Promise.all([list, detail]);
 };
 
+const loadCampaignsOf = async (
+  orgId: string,
+  formId: string,
+  canAdd: boolean,
+  signal: AbortSignal,
+): Promise<FormCampaignsView | null> => {
+  try {
+    const [{ items: used }, current] = await Promise.all([
+      campaignsApi.forAsset(orgId, 'form', formId, signal),
+      canAdd ? currentCampaigns(orgId, signal) : [],
+    ]);
+    const taken = new Set(used.map(({ campaign }) => campaign.id));
+    return {
+      used,
+      choices: current.flatMap(({ id, name }) => (taken.has(id) ? [] : [{ id, name }])),
+    };
+  } catch (error) {
+    if (signal.aborted) throw error;
+    return null;
+  }
+};
+
 export const loadForm = async ({ params, request }: LoaderFunctionArgs) => {
   const { orgId, formId } = routeIds(params);
   if (!formId) throw new Response(null, { status: 404 });
@@ -78,6 +103,11 @@ export const loadForm = async ({ params, request }: LoaderFunctionArgs) => {
         : Promise.resolve([null, null] as const),
     ]),
   );
+  // Optional: the Share tab still opens if its campaigns can't be read.
+  const campaigns =
+    tabOf(url.search) === 'share' && can(organization, 'campaigns.read')
+      ? await loadCampaignsOf(orgId, formId, can(organization, 'campaigns.manage'), signal)
+      : null;
   // Optional: the response still opens if its contact can't be read.
   const contact =
     detail && can(organization, 'contacts.read')
@@ -89,7 +119,7 @@ export const loadForm = async ({ params, request }: LoaderFunctionArgs) => {
           },
         )
       : undefined;
-  return { organization, form, notifications, responses, detail, contact };
+  return { organization, form, notifications, responses, detail, contact, campaigns };
 };
 
 export type FormResult = ResponsesResult & {

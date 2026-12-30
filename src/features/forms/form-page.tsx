@@ -43,6 +43,7 @@ import { FormBuilder } from './form-builder';
 import { problemsFor, type Mapping } from './form-draft';
 import { FormPreview } from './form-preview';
 import { FormResponses, type ResponsesView } from '@/features/responses/form-responses';
+import { FormCampaigns, type FormCampaignsView } from '@/features/campaigns/form-campaigns';
 import { FormShare } from './form-share';
 import { archiveDescription } from './forms';
 import { RequestError } from '@/app/layout';
@@ -156,6 +157,7 @@ const FormEditor = ({
   responses,
   detail,
   contact,
+  campaigns,
 }: {
   form: FormDetail;
   organization: ReturnType<typeof useLoaderData<typeof loadForm>>['organization'];
@@ -163,6 +165,7 @@ const FormEditor = ({
   responses: ResponsesView | null;
   detail: ResponseDetail | null;
   contact: ReturnType<typeof useLoaderData<typeof loadForm>>['contact'];
+  campaigns: FormCampaignsView | null;
 }) => {
   const location = useLocation();
   const canReadResponses = can(organization, 'submissions.read');
@@ -423,12 +426,15 @@ const FormEditor = ({
       )}
 
       {tab === 'share' && (
-        <FormShare
-          form={form}
-          organizationId={organization.id}
-          canOpenPrivacy={can(organization, 'privacy.read')}
-          canManageKeys={can(organization, 'integrations.manage')}
-        />
+        <div className="space-y-10">
+          <FormShare
+            form={form}
+            organizationId={organization.id}
+            canOpenPrivacy={can(organization, 'privacy.read')}
+            canManageKeys={can(organization, 'integrations.manage')}
+          />
+          {campaigns && <FormCampaigns orgId={organization.id} formId={form.id} view={campaigns} />}
+        </div>
       )}
 
       {tab === 'responses' && responses && (
@@ -536,7 +542,7 @@ const FormEditor = ({
 
 /** One form: build, preview and settings. */
 export const FormPage = () => {
-  const { organization, form, notifications, responses, detail, contact } =
+  const { organization, form, notifications, responses, detail, contact, campaigns } =
     useLoaderData<typeof loadForm>();
   return (
     <FormEditor
@@ -547,6 +553,7 @@ export const FormPage = () => {
       responses={responses}
       detail={detail}
       contact={contact}
+      campaigns={campaigns}
     />
   );
 };

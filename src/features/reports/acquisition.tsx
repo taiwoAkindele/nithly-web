@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
   Select,
@@ -6,9 +7,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import type { AttributionReport, TrafficReport } from '@/api/contracts/contracts';
+import type { AttributionReport, TrafficReport } from '@/api/compatible';
 import { channelText } from '@/lib/channels';
-import { CountTable, Section } from './report-parts';
+import { conversionRate, CountTable, Section } from './report-parts';
 
 export type AttributionModel = AttributionReport['model'];
 
@@ -29,7 +30,7 @@ const Listed = ({
   empty,
 }: {
   label: string;
-  rows: { key: string; name: string; count: number }[];
+  rows: { key: string; name: ReactNode; count: number }[];
   valueLabel: string;
   empty: string;
 }) =>
@@ -50,24 +51,21 @@ export const Acquisition = ({
   attribution,
   model,
   onModel,
+  campaignPath,
   websitesPath,
 }: {
   traffic: TrafficReport;
   attribution: AttributionReport;
   model: AttributionModel;
   onModel: (model: AttributionModel) => void;
+  campaignPath: (campaignId: string) => string;
   /** Where the tracking code is found, for people who can open websites. */
   websitesPath: string | null;
 }) => {
   const attributed = attribution.channels.reduce((sum, { count }) => sum + count, 0);
   const { noSource, notRecorded } = attribution.unattributed;
-  const rate =
-    traffic.sessions > 0
-      ? (attribution.trackedConversions / traffic.sessions).toLocaleString(undefined, {
-          style: 'percent',
-          maximumFractionDigits: 1,
-        })
-      : null;
+  // A server from before campaigns doesn't say how many visits converted.
+  const rate = traffic.conversion && conversionRate(traffic.conversion);
 
   return (
     <>
@@ -175,6 +173,12 @@ export const Acquisition = ({
         {rate && (
           <p className="mt-1 text-sm">
             <span className="font-semibold tabular-nums">{rate}</span> of tracked visits converted.
+            {traffic.conversion && traffic.conversion.measured < traffic.sessions && (
+              <span className="text-muted-foreground">
+                {' '}
+                Visits from before Nithly recorded this are left out.
+              </span>
+            )}
           </p>
         )}
         {attributed === 0 ? (
@@ -197,9 +201,20 @@ export const Acquisition = ({
               label="Campaign"
               valueLabel="Conversions"
               empty="No campaign links."
-              rows={attribution.campaigns.map(({ campaign, count }) => ({
+              rows={attribution.campaigns.map(({ campaign, count, record }) => ({
                 key: campaign,
-                name: campaign,
+                name: record ? (
+                  <span className="flex min-w-0 flex-col">
+                    <Link to={campaignPath(record.id)} className="wrap-anywhere">
+                      {record.name}
+                    </Link>
+                    <span className="text-xs font-normal text-muted-foreground wrap-anywhere">
+                      {campaign}
+                    </span>
+                  </span>
+                ) : (
+                  campaign
+                ),
                 count,
               }))}
             />

@@ -84,6 +84,10 @@ Additional threats for server submission:
 | T44 | A form answer replaces what the team knows, or merges two people | Matching by exact email only; a person's value is never replaced, a different answer is a suggestion; every value keeps where it came from | `contacts.test` |
 | T45 | A hostile CSV | Size, row, column and cell limits; an own parser with no evaluation; every value validated; formulas neutralised in exports and in the skipped-rows file; one import at a time | `contact-imports.test` |
 | T46 | Contact searches leak through addresses or storage | Search text and addresses only in request bodies; the dashboard keeps them in memory only and forgets them on sign-out | web `contacts.test`, `contacts.e2e` |
+| T47 | Someone sees budgets or costs they shouldn't | Four campaign permissions; money is left out of every answer and file without `campaigns.budget.read`, and checked again when a file is downloaded; members start with none | `campaigns.test`, `access.test` |
+| T48 | Reports reveal campaigns to people without access | The raw name stays; a campaign's ID and name are given only with `campaigns.read`, and filtering by one is refused | `campaign-results.test`, `campaigns.e2e` |
+| T49 | A count left after an erasure points back to the person | The conversion's response reference is replaced with a random one and its times are rounded | `campaign-results.test` |
+| T50 | A tracking link leads somewhere harmful or carries personal details | Only `https` pages on the workspace's own verified domains, or its published forms; tags and addresses holding an email or phone number are refused; QR codes are drawn in the browser | `campaigns.test` |
 
 ## 4. Controls by area
 

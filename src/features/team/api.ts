@@ -6,7 +6,6 @@ import {
   createdInvitation,
   invitationPreview,
   invitationResponsePreview,
-  memberAccess,
   type inviteMember,
   type invitationProof,
   type joinInvitedOrganization,
@@ -49,7 +48,13 @@ export const teamApi = {
     body: z.infer<typeof setMemberAccess>,
     signal: AbortSignal,
   ) =>
-    request(`/organizations/${id}/members/${memberId}/access`, memberAccess, signal, body, 'PUT'),
+    request(
+      `/organizations/${id}/members/${memberId}/access`,
+      readable.memberAccess,
+      signal,
+      body,
+      'PUT',
+    ),
   invitation: (id: string, signal: AbortSignal) =>
     request(`/invitations/${id}`, invitationPreview, signal),
   acceptInvitation: (id: string, signal: AbortSignal) =>

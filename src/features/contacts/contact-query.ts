@@ -1,6 +1,7 @@
 // The contacts list's filters and sorting, as its address carries them. Search text isn't part of
 // it: it can be someone's name or email, so it stays in memory.
 import {
+  contactCampaign,
   contactColumn,
   contactFilters,
   contactSearch,
@@ -66,15 +67,36 @@ export const filterParams = (filters: ContactFilters) =>
 
 export const filterCount = (filters: ContactFilters) => [...filterParams(filters).keys()].length;
 
+/**
+ * The people one campaign counts, as its own page links here: which campaign, the period, the
+ * model, and new or existing contacts. The address keeps it apart from the filters, because a
+ * saved view can't hold it.
+ */
+export const campaignKeys = ['campaignId', 'model', 'days', 'from', 'to', 'responded'] as const;
+const readCampaign = (params: URLSearchParams) => {
+  const read = (name: (typeof campaignKeys)[number]) => params.get(name) || undefined;
+  const parsed = contactCampaign.safeParse({
+    id: read('campaignId'),
+    model: read('model'),
+    days: read('days'),
+    from: read('from'),
+    to: read('to'),
+    contact: read('responded'),
+  });
+  return parsed.success ? parsed.data : undefined;
+};
+
 const pageSizes = [20, 50, 100] as const;
 /** What to ask the server for: the address, with the search text kept in memory. */
 export const readContactsQuery = (params: URLSearchParams, q: string): ContactSearch => {
   const { sort, direction, page } = contactSearch.shape;
   const deleted = params.get('deleted') === '1';
   const pageSize = Number(params.get('pageSize'));
+  const campaign = deleted ? undefined : readCampaign(params);
   return {
     q: q.slice(0, 100),
     filters: deleted ? {} : readFilters(params),
+    ...(campaign && { campaign }),
     deleted,
     sort: sort.catch('lastActivityAt').parse(params.get('sort') ?? undefined),
     direction: direction.catch('desc').parse(params.get('direction') ?? undefined),

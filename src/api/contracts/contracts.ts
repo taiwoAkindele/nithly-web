@@ -16,10 +16,15 @@ import {
   contactRetentionDays,
   personContact,
 } from './contact-contracts';
+import { currencyCode } from './money';
+import { attributionModel, periodRules, reportFields } from './periods';
 
 export * from './answers';
+export * from './campaign-contracts';
 export * from './contact-contracts';
 export * from './form-contracts';
+export * from './money';
+export { attributionModel, responseRangeDaysLimit, type AttributionModel } from './periods';
 
 export const apiBase = '/api/v1';
 export const id = z.uuid();
@@ -43,6 +48,20 @@ export const contactPermissions = [
 export const contactPermission = z.enum(contactPermissions);
 /** Null: the role's own set. */
 export const contactAccess = z.array(contactPermission).max(contactPermissions.length).nullable();
+
+/** What a person may do with campaigns, and with their money, granted the same way as contacts. */
+export const campaignPermissions = [
+  'campaigns.read',
+  'campaigns.manage',
+  'campaigns.budget.read',
+  'campaigns.budget.manage',
+] as const;
+export const campaignPermission = z.enum(campaignPermissions);
+/** Null: the role's own set. */
+export const campaignAccess = z
+  .array(campaignPermission)
+  .max(campaignPermissions.length)
+  .nullable();
 
 /**
  * Every workspace capability has a name. Code checks permissions, never roles, so a new role is a
@@ -76,11 +95,13 @@ export const permissions = [
   'privacy.manage',
   'reports.read',
   ...contactPermissions,
+  ...campaignPermissions,
 ] as const;
 export const permission = z.enum(permissions);
 export type Role = z.infer<typeof role>;
 export type Permission = z.infer<typeof permission>;
 export type ContactPermission = z.infer<typeof contactPermission>;
+export type CampaignPermission = z.infer<typeof campaignPermission>;
 
 /** Kept with owners: permanent erasure, retention, and who is an administrator. */
 const ownerOnly = ['submissions.delete', 'privacy.manage', 'members.roles'] as const;
@@ -92,7 +113,8 @@ export const rolePermissions = {
       !(ownerOnly as readonly string[]).includes(name),
   ),
   // Members see form definitions and conversion counts but no personal data. Contacts are personal
-  // data, so a member has no contact access until someone who may grant it does.
+  // data, so a member has no contact access until someone who may grant it does. Campaigns hold
+  // plans and money, so the same goes for them.
   member: ['workspace.read', 'members.read', 'websites.read', 'forms.read', 'reports.read'],
 } as const satisfies Record<Role, readonly Permission[]>;
 
@@ -131,6 +153,7 @@ export const memberDirectoryRow = z.strictObject({
   joinedAt: z.iso.datetime().nullable(),
   /** The person's own contact access; null while they have their role's. */
   contactAccess,
+  campaignAccess,
 });
 
 export const invitationDirectoryRow = z.strictObject({
@@ -138,6 +161,7 @@ export const invitationDirectoryRow = z.strictObject({
   email,
   role: role.exclude(['owner']),
   contactAccess,
+  campaignAccess,
   status: invitationStatus,
   inviter: z.string().min(1).nullable(),
   sentAt: z.iso.datetime().nullable(),
@@ -193,6 +217,10 @@ export const apiError = z.strictObject({
     'contact_restricted',
     'import_running',
     'import_invalid',
+    'stale_campaign',
+    'campaign_archived',
+    'campaign_name_taken',
+    'campaign_link_exists',
     'rate_limited',
     'unavailable',
     'internal',
@@ -273,17 +301,20 @@ export const organization = z.strictObject({
 });
 export const organizations = z.array(organization);
 export const members = z.array(z.strictObject({ id, email, role }));
-/** Omitted: a member with the member's contact access, which is none. */
+/** Omitted: a member with the member's contact and campaign access, which is none. */
 export const inviteMember = z.strictObject({
   email: accountEmail,
   role: role.exclude(['owner']).optional(),
   contactAccess: contactAccess.optional(),
+  campaignAccess: campaignAccess.optional(),
 });
 export const setMemberAccess = z.strictObject({
   role: role.exclude(['owner']),
   contactAccess,
+  /** Omitted by dashboards from before campaigns: it stays as it is. */
+  campaignAccess: campaignAccess.optional(),
 });
-export const memberAccess = setMemberAccess.extend({ id });
+export const memberAccess = setMemberAccess.extend({ id, campaignAccess });
 export const invitation = z.strictObject({ id, email, expiresAt: z.iso.datetime() });
 export const invitations = z.array(invitation);
 export const createdInvitation = invitation.extend({ url: z.url(), delivered: z.boolean() });
@@ -562,8 +593,7 @@ export const setFormNotifications = z.strictObject({
   userIds: z.array(id).max(notifyRecipientsLimit),
 });
 
-/** The longest period one list or export covers, and the most rows one export holds. */
-export const responseRangeDaysLimit = 366;
+/** The most rows one export holds. */
 export const responseExportRowLimit = 10_000;
 /** Responses past this many from the newest can't be paged to; narrow the period instead. */
 export const responseDepthLimit = 10_000;
@@ -886,8 +916,16 @@ export const reportingTimeZone = z
   .min(1)
   .max(64)
   .refine(isReportingTimeZone, 'Choose a time zone from the list.');
-export const reportingSettings = z.strictObject({ reportingTimeZone: z.string() });
-export const saveReportingSettings = z.strictObject({ reportingTimeZone });
+export const reportingSettings = z.strictObject({
+  reportingTimeZone: z.string(),
+  /** What the workspace plans and records money in. Null until someone chooses it. */
+  currency: z.string().nullable(),
+});
+export const saveReportingSettings = z.strictObject({
+  reportingTimeZone,
+  /** Omitted: it stays as it is. Campaigns that already hold money keep their own. */
+  currency: currencyCode.optional(),
+});
 
 /** Up to this many days a report counts by day; longer periods count by month. */
 export const reportDailyDaysLimit = 92;
@@ -896,45 +934,10 @@ export const reportRowsLimit = 100;
 /** The most websites offered as a filter. */
 export const reportWebsitesLimit = 500;
 
-const calendarDay = (date: string) => {
-  const [year = 0, month = 1, day = 1] = date.split('-').map(Number);
-  return Date.UTC(year, month - 1, day) / 86_400_000;
-};
-/**
- * A period of whole days in the reporting time zone, both ends included, at most a year: either
- * `from` and `to`, or the last `days` days including today. With neither, the last 30 days.
- */
-const reportPeriod = {
-  from: z.iso.date().optional(),
-  to: z.iso.date().optional(),
-  days: z.coerce.number().int().min(1).max(responseRangeDaysLimit).optional(),
-  websiteId: id.optional(),
-};
-/** The rules every report period follows, whichever report asks. */
-const periodRules = (
-  {
-    from,
-    to,
-    days,
-  }: { from?: string | undefined; to?: string | undefined; days?: number | undefined },
-  context: z.RefinementCtx,
-) => {
-  const problem = (message: string, field: string) =>
-    context.addIssue({ code: 'custom', message, path: [field] });
-  if (days !== undefined && (from !== undefined || to !== undefined)) {
-    problem('Choose either a number of days or dates.', 'days');
-  }
-  if ((from === undefined) !== (to === undefined)) {
-    problem('Choose both a start and an end date.', 'from');
-  }
-  if (from && to && from > to) {
-    problem('The end date is before the start date.', 'to');
-  }
-  if (from && to && calendarDay(to) - calendarDay(from) >= responseRangeDaysLimit) {
-    problem('Choose a period of at most a year.', 'to');
-  }
-};
-export const conversionReportQuery = z.strictObject(reportPeriod).superRefine(periodRules);
+/** Every report can be of one campaign, for people who can see campaigns. */
+const reportQuery = { ...reportFields, campaignId: id.optional() };
+/** With a campaign: conversions credited to it by the visit they were sent in. */
+export const conversionReportQuery = z.strictObject(reportQuery).superRefine(periodRules);
 /** Where a conversion's response came in. `unknown`: counted before the entry point was kept. */
 export const conversionSource = z.enum(['hosted', 'embed', 'api', 'unknown']);
 const conversionCount = z.number().int().nonnegative();
@@ -1082,7 +1085,21 @@ const namedCounts = <Key extends string, Value extends z.ZodType>(key: Key, valu
     )
     .max(reportRowsLimit);
 
-export const trafficReportQuery = z.strictObject(reportPeriod).superRefine(periodRules);
+/**
+ * A campaign name as links carry it, and the campaign it belongs to. `record` is null when it
+ * belongs to none, and always null for someone who can't see campaigns.
+ */
+const campaignCounts = z
+  .array(
+    z.strictObject({
+      campaign: z.string(),
+      count: analyticsCount,
+      record: z.strictObject({ id, name: z.string() }).nullable(),
+    }),
+  )
+  .max(reportRowsLimit);
+
+export const trafficReportQuery = z.strictObject(reportQuery).superRefine(periodRules);
 /** Visits from production environments that consented to analytics. */
 export const trafficReport = z.strictObject({
   timeZone: z.string(),
@@ -1092,6 +1109,12 @@ export const trafficReport = z.strictObject({
   visitors: analyticsCount,
   sessions: analyticsCount,
   pageViews: analyticsCount,
+  /**
+   * The conversion rate of tracked visits is `converted` ÷ `measured`: different visits in which
+   * at least one response was accepted, never the number of responses. `measured` leaves out
+   * visits from before Nithly recorded this, so it can be less than `sessions`.
+   */
+  conversion: z.strictObject({ measured: analyticsCount, converted: analyticsCount }),
   series: z
     .array(
       z.strictObject({ start: z.iso.date(), sessions: analyticsCount, pageViews: analyticsCount }),
@@ -1100,14 +1123,13 @@ export const trafficReport = z.strictObject({
   landingPages: namedCounts('path', z.string()),
   channels: namedCounts('channel', analyticsChannel),
   sources: namedCounts('source', z.string()),
-  campaigns: namedCounts('campaign', z.string()),
+  campaigns: campaignCounts,
   devices: namedCounts('device', analyticsDevice),
   websites: reportWebsites,
 });
 
-export const attributionModel = z.enum(['first', 'converting']);
 export const attributionReportQuery = z
-  .strictObject({ ...reportPeriod, model: attributionModel.default('converting') })
+  .strictObject({ ...reportQuery, model: attributionModel.default('converting') })
   .superRefine(periodRules);
 /** Counted conversions by where they came from, under one model. */
 export const attributionReport = z.strictObject({
@@ -1120,11 +1142,11 @@ export const attributionReport = z.strictObject({
   unattributed: z.strictObject({ noSource: analyticsCount, notRecorded: analyticsCount }),
   channels: namedCounts('channel', analyticsChannel),
   sources: namedCounts('source', z.string()),
-  campaigns: namedCounts('campaign', z.string()),
+  campaigns: campaignCounts,
   landingPages: namedCounts('path', z.string()),
   /**
-   * Conversions linked to a consented visit. Divided by the traffic report's sessions for the
-   * same period, it is the conversion rate of tracked visits, never of all conversions.
+   * Conversions linked to a consented visit. One visit can have several, so this isn't what the
+   * conversion rate uses: see `conversion` in the traffic report.
    */
   trackedConversions: analyticsCount,
   websites: reportWebsites,

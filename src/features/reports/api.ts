@@ -1,8 +1,7 @@
+import { readable } from '@/api/compatible';
 import { request } from '@/api/transport';
 import {
-  attributionReport,
   conversionReport,
-  trafficReport,
   type AttributionReportQuery,
   type ConversionReportQuery,
   type TrafficReportQuery,
@@ -26,11 +25,15 @@ export const reportsApi = {
       signal,
     ),
   traffic: (id: string, query: TrafficReportQuery, signal: AbortSignal) =>
-    request(`/organizations/${id}/reports/traffic${reportParams(query)}`, trafficReport, signal),
+    request(
+      `/organizations/${id}/reports/traffic${reportParams(query)}`,
+      readable.trafficReport,
+      signal,
+    ),
   attribution: (id: string, query: AttributionReportQuery, signal: AbortSignal) =>
     request(
       `/organizations/${id}/reports/attribution${reportParams(query)}`,
-      attributionReport,
+      readable.attributionReport,
       signal,
     ),
 };

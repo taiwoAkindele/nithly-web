@@ -14,6 +14,9 @@ const statuses = {
   closed: { label: 'Closed', variant: 'neutral' },
   accepted: { label: 'Accepted', variant: 'success' },
   spam: { label: 'Spam', variant: 'neutral' },
+  scheduled: { label: 'Scheduled', variant: 'outline' },
+  running: { label: 'Active', variant: 'success' },
+  ended: { label: 'Ended', variant: 'neutral' },
   restricted: { label: 'Restricted', variant: 'neutral' },
 } as const;
 

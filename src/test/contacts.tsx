@@ -118,6 +118,7 @@ export const entry = (overrides: Partial<ContactActivity>): ContactActivity => (
   submissionId: null,
   responseDeleted: false,
   source: null,
+  campaign: null,
   note: null,
   changes: [],
   assignee: null,

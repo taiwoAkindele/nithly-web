@@ -4,7 +4,7 @@ import { ApiFailure, downloadExport, requestFile } from '@/api/transport';
 import type { ResponseExport } from '@/api/contracts/contracts';
 
 /** Hands a file to the browser to save, then lets go of it. */
-const saveFile = (blob: Blob, fileName: string) => {
+export const saveFile = (blob: Blob, fileName: string) => {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;

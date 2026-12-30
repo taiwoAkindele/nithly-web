@@ -58,6 +58,7 @@ export const FormDialog = ({
   busyText = 'Saving…',
   fetcher,
   valid = true,
+  destructive = false,
   onSubmit,
   onClose,
   children,
@@ -66,8 +67,12 @@ export const FormDialog = ({
   description?: ReactNode;
   submit: string;
   busyText?: string;
-  fetcher: { state: string; data?: ContactsResult | undefined };
+  fetcher: {
+    state: string;
+    data?: { error?: { message: string; requestId: string | undefined } } | undefined;
+  };
   valid?: boolean;
+  destructive?: boolean;
   onSubmit: () => void;
   onClose: () => void;
   children: ReactNode;
@@ -98,7 +103,11 @@ export const FormDialog = ({
             <DialogClose asChild>
               <Button variant="secondary">Cancel</Button>
             </DialogClose>
-            <Button type="submit" disabled={pending || !valid}>
+            <Button
+              type="submit"
+              disabled={pending || !valid}
+              {...(destructive && { variant: 'destructive' as const })}
+            >
               {pending ? busyText : submit}
             </Button>
           </DialogFooter>

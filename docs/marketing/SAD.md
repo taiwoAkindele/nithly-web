@@ -59,7 +59,7 @@ Statements are marked **Built**, **Planned** or **Decision needed**.
 
 **Rules** (Built; each enforced by lint or a test):
 
-- The bounded contexts are identity, websites, forms, responses, contacts, suppressions, notifications, privacy, analytics and integrations. Across contexts, a folder is used only through its `index.ts`.
+- The bounded contexts are identity, websites, forms, responses, contacts, campaigns, suppressions, notifications, privacy, analytics and integrations. Across contexts, a folder is used only through its `index.ts`.
 - Only repositories reach collections. Tenant collections are handed out only for a **scope** issued by the access check, or a reviewed system or cross-tenant reason.
 - Indexes are created by migrations.
 - The module graph has no cycles (`form-catalog` and `core` exist to keep it so). Controllers require a session through `SessionGuard` and read the person through `@CurrentUser()`; permission checks are in services because they lock inside transactions. Request and response shapes are Zod contracts shared with the dashboard.
@@ -85,6 +85,7 @@ There are 40 collections, each owned by one repository and declared in a collect
 | Forms | forms, form versions | While the workspace exists; versions never change |
 | Responses | submissions, receipts, history, conversions, consent records, team email deliveries | Responses by retention; receipts 7 days; conversions never deleted |
 | Contacts | contacts, timeline, notes, tags, saved views, imports and their rows | Until deleted, or the workspace's own period; 30 days in Recently deleted; imported rows 7 days |
+| Campaigns | campaigns, names, links, assets, expenses. No results: they are counted when read | While the workspace exists |
 | Marketing opt-outs | A digest of workspace and address | Until the person opts in again |
 | Operations | jobs, job attempts, audit events, rate limits, export tickets, privacy settings | Jobs 90 days after finishing; audit 365 days; tickets 60 seconds |
 
@@ -104,6 +105,7 @@ Timestamps are stored in UTC. Lists use indexed, workspace-scoped queries with b
 9. **Retention:** hourly jobs, one per hour across servers, erase expired responses and long-deleted contacts in bounded batches, holding restricted ones.
 10. **Contacts:** a stored response publishes `submission.changed` → a background job makes the contact match the response as it is now, in its own transaction. It writes to the response as a lock, so an erasure at the same moment wins and nothing is recreated. A unique index on workspace and email makes simultaneous first responses one contact. An hourly check finds any response whose contact was never made.
 11. **Import:** the file becomes staged rows and is discarded → the person matches columns and sees what would happen → a job commits each row with its result, so an interruption repeats nothing.
+12. **Campaign results:** a request reads the campaign's names → counts visits, conversions and timelines carrying them, through the same counting code as Reports. New or existing is marked once, in the transaction that joins a response to its contact.
 
 ## 6. Cross-cutting design
 
@@ -160,7 +162,8 @@ Each repository's CI runs lint, format, typecheck, tests and the build. The serv
 - **Analytics (Built, on by default):** a dependency-free tracking script on the public host; a plain-text batch ingest on the public host, checked against the tracking ID's verified domains; sessions and page views in their own collections with TTL expiry; attribution resolved before intake and kept as a snapshot without identifiers. See `nithly-server/docs/api/analytics.md`.
 - **Conversion reporting:** reads conversions and their acquisition snapshot; capped date ranges; indexed queries first, rollups only if measured load requires them.
 - **Contacts (Built):** see `nithly-server/docs/api/contacts.md`. Custom properties would add entries to the same property list.
-- **Campaigns and automation:** their own modules; automation reuses the job queue.
+- **Campaigns (Built):** see `nithly-server/docs/api/campaigns.md`. New kinds of asset, such as an email, add a type to the same list.
+- **Automation:** its own module, on the same job queue.
 
 ## 10. Open architecture decisions
 

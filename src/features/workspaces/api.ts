@@ -2,7 +2,6 @@ import type { z } from 'zod';
 import { readable } from '@/api/compatible';
 import { request } from '@/api/transport';
 import {
-  reportingSettings,
   seatUsage,
   workspacePreference,
   type renameOrganization,
@@ -33,10 +32,17 @@ export const workspacesApi = {
   seats: (id: string, signal: AbortSignal) =>
     request(`/organizations/${id}/seats`, seatUsage, signal),
   reportingSettings: (id: string, signal: AbortSignal) =>
-    request(`/organizations/${id}/reporting-settings`, reportingSettings, signal),
+    request(`/organizations/${id}/reporting-settings`, readable.reportingSettings, signal),
   saveReportingSettings: (
     id: string,
     body: z.infer<typeof saveReportingSettings>,
     signal: AbortSignal,
-  ) => request(`/organizations/${id}/reporting-settings`, reportingSettings, signal, body, 'PUT'),
+  ) =>
+    request(
+      `/organizations/${id}/reporting-settings`,
+      readable.reportingSettings,
+      signal,
+      body,
+      'PUT',
+    ),
 };

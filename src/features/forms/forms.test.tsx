@@ -484,6 +484,54 @@ describe('sharing a form', () => {
     }
   });
 
+  it('adds the form to a campaign it isn’t in yet, from the Share tab', async () => {
+    const used = 'c12c5f13-7d6e-4b8a-a1c2-3d4e5f6a7b8c';
+    const other = 'c22c5f13-7d6e-4b8a-a1c2-3d4e5f6a7b8c';
+    const row = (id: string, name: string) => ({
+      id,
+      name,
+      state: 'active',
+      objective: null,
+      owner: null,
+      startsOn: null,
+      endsOn: null,
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+      results: { visits: 0, conversions: 0, newContacts: 0 },
+      money: null,
+    });
+    const bodies: unknown[] = [];
+    const fetch = api(owner, (address, init) => {
+      const [path = ''] = address.split('?');
+      if (path === apiForm) return Response.json(detail());
+      if (path.endsWith('/campaigns/for-asset')) {
+        return Response.json({
+          items: [
+            { assetId: other, campaign: { id: used, name: 'December sale' }, state: 'active' },
+          ],
+        });
+      }
+      if (path.endsWith('/campaigns')) {
+        const items = [row(used, 'December sale'), row(other, 'New year')];
+        return Response.json({ items, total: 2, page: 1, pageSize: 100 });
+      }
+      if (path.endsWith(`/campaigns/${other}/assets`) && init?.method === 'POST') {
+        bodies.push(JSON.parse(String(init.body)));
+        return Response.json({ id: used }, { status: 201 });
+      }
+      return undefined;
+    });
+    const { user } = open(`${editorPath}?tab=share`, fetch);
+    const section = within(await screen.findByRole('region', { name: 'Campaigns' }));
+    expect(section.getByRole('link', { name: 'December sale' })).toBeVisible();
+    await user.click(section.getByRole('button', { name: 'Add to a campaign' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add to a campaign' }));
+    // Only one is left, so it is chosen already.
+    expect(dialog.getByRole('combobox', { name: 'Campaign' })).toHaveTextContent('New year');
+    await user.click(dialog.getByRole('button', { name: 'Add to campaign' }));
+    await waitFor(() => expect(bodies).toEqual([{ type: 'form', formId }]));
+  });
+
   it('gives the link and embed code, and says why the form takes no responses yet', async () => {
     const fetch = api(owner, (path) =>
       path === apiForm

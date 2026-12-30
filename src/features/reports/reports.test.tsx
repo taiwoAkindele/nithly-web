@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { rolePermissions, type ConversionReport } from '@/api/contracts/contracts';
 import { apiOrigin } from '@/test/api-origin';
 import { marketingRoutes } from '@/app/routes';
-import { periodProblem, readReportView, reportQueryFor } from './reports';
+import { periodProblem } from './report-period';
+import { readReportView, reportQueryFor } from './reports';
 
 const orgId = '5ff15230-7d12-4e30-a244-65d89a40ade9';
 const mainSite = '0b0e5a8c-4f43-4c55-9d3e-6a1f2d3c4b5a';

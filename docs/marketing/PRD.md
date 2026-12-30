@@ -28,12 +28,12 @@ Nithly is a web-first marketing and customer acquisition platform for businesses
 | Who | What they do | Status |
 | --- | --- | --- |
 | **Owner** | Everything in a workspace: team, websites, forms, responses, exports, personal data requests, privacy settings | Built |
-| **Member** | Sees the workspace, team, websites, forms (including embed code) and conversion reports. No responses, exports or privacy settings. Contacts only when given access | Built |
+| **Member** | Sees the workspace, team, websites, forms (including embed code) and conversion reports. No responses, exports or privacy settings. Contacts and campaigns only when given access | Built |
 | **Administrator** | Everything except permanent erasure, privacy settings and choosing administrators, which stay with owners | Built |
 | **Respondent** | A member of the public who answers a form; never signs in | Built |
 | **Nithly support** | Handles exceptions: reviews, rejections and suspensions of a workspace's collection, and domain recovery, through audited scripts only. Ordinary workspaces never need support to start | Built |
 
-Contact access is set for each person, separately from their role: view, create, edit, assign, import, export, delete and settings. Transferring ownership: Planned. Roles are workspace-wide; per-website roles: Decision needed.
+Contact access is set for each person, separately from their role: view, create, edit, assign, import, export, delete and settings. Campaign access is set the same way: view, manage, view budgets and change budgets. Transferring ownership: Planned. Roles are workspace-wide; per-website roles: Decision needed.
 
 ## 3. The pilot outcome
 
@@ -66,7 +66,7 @@ An authorised business user verifies a website, publishes a form, receives a val
 | Analytics | Built (on by default; configurable) | Consent-gated tracking script, visits, page views, sources, UTM tags, devices; usage limits; Analytics panel per website |
 | Conversion reporting | Built | Counts of server-confirmed conversions by period, website, form and entry point, and where they came from (first touch or converting visit) for hosted, embedded and API forms |
 | Contacts | Built | One contact per email, from forms, by hand or a CSV; search, filters, saved views, bulk changes, owners, tags, notes, timeline, sources, marketing preference, import and export |
-| Campaigns | Planned | Campaign records and UTM link builder |
+| Campaigns | Built | Campaigns with states, goals and budgets; tracking links with QR codes; results by channel, link and form; the contacts each brought; older links brought in by name |
 | Automation | Planned | Acknowledgements to respondents where permitted, contact tagging |
 | Integrations | Built | Scoped website API keys, server submissions and setup guidance |
 
@@ -134,6 +134,17 @@ An authorised business user verifies a website, publishes a form, receives a val
 - Contacts are kept until deleted unless the workspace sets a period. Response, contact and analytics retention are independent.
 - **Acceptance:** server tests for matching, order, concurrency, precedence, spam review, erasure races, imports and permissions; the browser journey; accessibility at three sizes. Details: [product-contacts.md](product-contacts.md).
 
+### 5.10 Campaigns
+- A campaign has an aim, owner, dates, goals, tracking links, assets and a budget. Its results are counted from recorded visits and responses, by the campaign name (`utm_campaign`) its links carry. A name belongs to one campaign.
+- Its state follows its dates in the workspace's time zone and never decides what counts.
+- The conversion rate is the share of different tracked visits in which someone sent an accepted response. Reports and Campaigns show the same number.
+- A contact is new once, for the response that made it, however many arrive at the same moment. Where the past can't tell, it says unknown.
+- Goals credit the converting visit within the campaign's own dates, past activity included.
+- Budgets, spending and costs are shown and exported only for people with budget access. The workspace currency is chosen once; none is assumed.
+- Consent stays with the business: campaigns follow each website's analytics settings.
+- After an erasure, counts stay with nothing that could be tied to the person.
+- **Acceptance:** server tests for matching, counting, concurrency, states, money, permissions, erasure and the history job; dashboard tests; the browser journey; accessibility at three sizes in light and dark. Details: [product-campaigns.md](product-campaigns.md).
+
 ## 6. Planned areas
 
 | Area | Key requirements (from the pivot proposal) |
@@ -141,7 +152,7 @@ An authorised business user verifies a website, publishes a form, receives a val
 | Analytics | Built: see [product-analytics.md](product-analytics.md) and `nithly-server/docs/api/analytics.md`. Deferred: custom events, a Nithly consent banner, country and browser, multi-touch models, rollups |
 | Conversion reporting | Counts from accepted server-side responses only; first and latest touch with explicit "unknown"; spam excluded; reporting time zone per workspace |
 | Contacts, later | Custom properties, merging two contacts, more sources |
-| Campaigns | Campaign records, validated UTM links, first/latest-touch reports |
+| Campaigns, later | Sending messages, ad account spend, short links, comparing campaigns, cost per qualified lead |
 | Automation | Acknowledgement emails only where enabled and permitted; contact tagging; durable jobs with history |
 | Integrations | Owners manage website-scoped API keys stored as verifiers. Server submissions use the published form and appear with source API. Archiving the website revokes its keys. The dashboard includes setup guidance. |
 

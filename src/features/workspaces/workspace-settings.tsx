@@ -48,7 +48,14 @@ import {
 } from '@/api/contracts/contracts';
 import { RequestError } from '@/app/layout';
 import { loadWorkspaceOverview } from './organizations';
-import { can, contactPermissionLabels, granted, roleLabels } from '@/lib/permissions';
+import { currencyChoices } from '@/lib/money';
+import {
+  campaignPermissionLabels,
+  can,
+  contactPermissionLabels,
+  granted,
+  roleLabels,
+} from '@/lib/permissions';
 import { SettingsRow, SettingsSection } from '@/app/settings-layout';
 
 /**
@@ -86,9 +93,20 @@ export const renameWorkspace = async ({ params, request }: ActionFunctionArgs) =
   const organizationId = id.safeParse(params.orgId);
   if (!organizationId.success) throw new Response(null, { status: 404 });
   const form = await request.formData();
-  if (form.get('intent') === 'time-zone') {
-    const input = saveReportingSettings.safeParse({ reportingTimeZone: form.get('timeZone') });
-    if (!input.success) return { fieldError: 'Choose a time zone from the list.' };
+  const intent = form.get('intent');
+  if (intent === 'time-zone' || intent === 'currency') {
+    const input = saveReportingSettings.safeParse({
+      reportingTimeZone: form.get('timeZone'),
+      ...(intent === 'currency' && { currency: form.get('currency') }),
+    });
+    if (!input.success) {
+      return {
+        fieldError:
+          intent === 'currency'
+            ? 'Choose a currency from the list.'
+            : 'Choose a time zone from the list.',
+      };
+    }
     try {
       await requireAuthentication(
         workspacesApi.saveReportingSettings(organizationId.data, input.data, request.signal),
@@ -166,10 +184,25 @@ const timeZoneChoices = (current: string) => {
   return known.includes(current) ? known : [current, ...known];
 };
 
-const TimeZoneForm = ({ timeZone, onDone }: { timeZone: string; onDone: () => void }) => {
+/** One reporting setting chosen from a list. */
+const ReportingForm = ({
+  intent,
+  timeZone,
+  current,
+  choices,
+  words,
+  onDone,
+}: {
+  intent: 'time-zone' | 'currency';
+  timeZone: string;
+  current: string;
+  choices: readonly { value: string; label: string }[];
+  words: { label: string; hint: string; submit: string; saved: string };
+  onDone: () => void;
+}) => {
   const save = useFetcher<typeof renameWorkspace>();
   const notify = useToast();
-  const [chosen, setChosen] = useState(timeZone);
+  const [chosen, setChosen] = useState(current);
   const pending = save.state !== 'idle';
   const result = save.data;
   const handled = useRef(result);
@@ -177,19 +210,20 @@ const TimeZoneForm = ({ timeZone, onDone }: { timeZone: string; onDone: () => vo
   useEffect(() => {
     if (save.state === 'idle' && result && 'saved' in result && handled.current !== result) {
       handled.current = result;
-      notify({ title: 'Reporting time zone saved.', variant: 'success' });
+      notify({ title: words.saved, variant: 'success' });
       onDone();
     }
-  }, [save.state, result, notify, onDone]);
+  }, [save.state, result, notify, onDone, words.saved]);
 
   return (
     <save.Form method="post" className="space-y-4">
       {result && 'error' in result && <RequestError {...result.error} />}
-      <input type="hidden" name="intent" value="time-zone" />
-      <input type="hidden" name="timeZone" value={chosen} />
+      <input type="hidden" name="intent" value={intent} />
+      <input type="hidden" name="timeZone" value={intent === 'time-zone' ? chosen : timeZone} />
+      {intent === 'currency' && <input type="hidden" name="currency" value={chosen} />}
       <Field
-        label="Time zone"
-        hint="Type to jump to a place, such as Lagos."
+        label={words.label}
+        hint={words.hint}
         error={result && 'fieldError' in result ? result.fieldError : undefined}
       >
         {(control) => (
@@ -198,12 +232,12 @@ const TimeZoneForm = ({ timeZone, onDone }: { timeZone: string; onDone: () => vo
               {...control}
               className="h-(--control-min-height) w-full border-input text-base"
             >
-              <SelectValue />
+              <SelectValue placeholder="Choose one" />
             </SelectTrigger>
             <SelectContent>
-              {timeZoneChoices(timeZone).map((zone) => (
-                <SelectItem key={zone} value={zone}>
-                  {zone.replaceAll('_', ' ')}
+              {choices.map(({ value, label }) => (
+                <SelectItem key={value} value={value}>
+                  {label}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -214,8 +248,8 @@ const TimeZoneForm = ({ timeZone, onDone }: { timeZone: string; onDone: () => vo
         <DialogClose asChild>
           <Button variant="secondary">Cancel</Button>
         </DialogClose>
-        <Button type="submit" disabled={pending}>
-          {pending ? 'Saving…' : 'Save time zone'}
+        <Button type="submit" disabled={pending || !chosen}>
+          {pending ? 'Saving…' : words.submit}
         </Button>
       </DialogFooter>
     </save.Form>
@@ -226,6 +260,7 @@ export const WorkspaceGeneralPage = () => {
   const { organization, seats, reporting } = useLoaderData<typeof loadWorkspaceGeneral>();
   const [renaming, setRenaming] = useState(false);
   const [choosingTimeZone, setChoosingTimeZone] = useState(false);
+  const [choosingCurrency, setChoosingCurrency] = useState(false);
   const canRename = can(organization, 'workspace.update');
   const canManageTeam = can(organization, 'members.invite');
 
@@ -276,6 +311,29 @@ export const WorkspaceGeneralPage = () => {
             </p>
           </SettingsRow>
         )}
+        {/* A server from before campaigns doesn't keep a currency. */}
+        {reporting?.currency !== undefined && (
+          <SettingsRow
+            label="Currency"
+            action={
+              canRename && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-label={reporting.currency ? 'Change currency' : 'Choose a currency'}
+                  onClick={() => setChoosingCurrency(true)}
+                >
+                  {reporting.currency ? 'Change' : 'Choose'}
+                </Button>
+              )
+            }
+          >
+            <span className="font-medium">{reporting.currency ?? 'Not chosen yet'}</span>
+            <p className="text-muted-foreground">
+              Campaign budgets and spending are recorded in this currency.
+            </p>
+          </SettingsRow>
+        )}
         <SettingsRow
           label="Seats"
           action={
@@ -315,9 +373,47 @@ export const WorkspaceGeneralPage = () => {
                 the workspace. Past periods are counted again the same way.
               </DialogDescription>
             </DialogHeader>
-            <TimeZoneForm
+            <ReportingForm
+              intent="time-zone"
               timeZone={reporting.reportingTimeZone}
+              current={reporting.reportingTimeZone}
+              choices={timeZoneChoices(reporting.reportingTimeZone).map((zone) => ({
+                value: zone,
+                label: zone.replaceAll('_', ' '),
+              }))}
+              words={{
+                label: 'Time zone',
+                hint: 'Type to jump to a place, such as Lagos.',
+                submit: 'Save time zone',
+                saved: 'Reporting time zone saved.',
+              }}
               onDone={() => setChoosingTimeZone(false)}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
+      {reporting && (
+        <Dialog open={choosingCurrency} onOpenChange={setChoosingCurrency}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Currency</DialogTitle>
+              <DialogDescription>
+                New campaign budgets and spending use this currency. Campaigns that already have
+                amounts keep the currency they were recorded in.
+              </DialogDescription>
+            </DialogHeader>
+            <ReportingForm
+              intent="currency"
+              timeZone={reporting.reportingTimeZone}
+              current={reporting.currency ?? ''}
+              choices={currencyChoices(reporting.currency)}
+              words={{
+                label: 'Currency',
+                hint: 'Type a code to jump to it, such as NGN.',
+                submit: 'Save currency',
+                saved: 'Currency saved.',
+              }}
+              onDone={() => setChoosingCurrency(false)}
             />
           </DialogContent>
         </Dialog>
@@ -335,11 +431,11 @@ export const loadWorkspaceRoles = async ({ params, request }: LoaderFunctionArgs
 /** What each permission lets a person do, in the words the Roles page shows. */
 const permissionLabels: Record<Permission, string> = {
   'workspace.read': 'View the workspace and its seat usage',
-  'workspace.update': 'Rename the workspace and set its reporting time zone',
+  'workspace.update': 'Rename the workspace and set its reporting time zone and currency',
   'members.read': 'View the team',
   'members.invite': 'Invite people and resend invitations',
   'members.remove': 'Remove members',
-  'members.access': 'Change what members can do with contacts',
+  'members.access': 'Change what members can do with contacts and campaigns',
   'members.roles': 'Choose administrators',
   'invitations.read': 'View invitations',
   'invitations.manage': 'Cancel invitations',
@@ -360,6 +456,7 @@ const permissionLabels: Record<Permission, string> = {
   'privacy.manage': 'Change privacy settings',
   'reports.read': 'View conversion reports',
   ...contactPermissionLabels,
+  ...campaignPermissionLabels,
 };
 
 const Allowed = ({ allowed }: { allowed: boolean }) =>
@@ -383,7 +480,7 @@ export const WorkspaceRolesPage = () => {
     <>
       <PageHeader
         title="Roles and permissions"
-        description={`Each person has one role in ${organization.name}, and contact access can be set for each person in Team. Your role here is ${roleLabels[organization.role]}.`}
+        description={`Each person has one role in ${organization.name}, and access to contacts and campaigns can be set for each person in Team. Your role here is ${roleLabels[organization.role]}.`}
       />
       <div className="rounded-md border border-divider bg-surface">
         <Table>
