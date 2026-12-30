@@ -85,7 +85,9 @@ describe('the workflows list', () => {
     expect(row.getByText('On')).toBeVisible();
     expect(row.getByText('Unpublished changes')).toBeVisible();
     expect(row.getByText('Confirmation email, add tags')).toBeVisible();
-    expect(row.getByRole('link', { name: '3 failed' })).toHaveAttribute(
+    expect(row.getByText('Response to Order form')).toBeVisible();
+    expect(row.getByText('1,204')).toBeVisible();
+    expect(row.getByRole('link', { name: '3 failed in 7 days' })).toHaveAttribute(
       'href',
       expect.stringContaining(`${path}?tab=history&status=failed`),
     );
@@ -95,7 +97,7 @@ describe('the workflows list', () => {
     const fetch = automationServer();
     const { user, router } = open('/automation', fetch);
     await screen.findByRole('row', { name: /Order confirmation/ });
-    await pick(user, 'Filter by state', 'Paused');
+    await pick(user, 'Filter by status', 'Paused');
     await waitFor(() => expect(router.state.location.search).toContain('status=paused'));
     expect(addresses(fetch)).toMatch(/workflows\?.*status=paused/);
   });
@@ -186,7 +188,7 @@ describe('setting a workflow up', () => {
     expect(screen.getByRole('button', { name: 'Publish changes' })).toBeDisabled();
     // A code this dashboard doesn't know still reads as a sentence.
     expect(screen.getByText('This part needs to be set up again.')).toBeVisible();
-    expect(screen.getByRole('combobox', { name: 'Someone responds to' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'When someone responds to' })).toBeDisabled();
   });
 
   it('keeps unsaved work when a save is refused, and asks before leaving it', async () => {
@@ -313,6 +315,25 @@ describe('the execution history', () => {
       'href',
       expect.stringContaining(`tab=responses&response=${submissionId}`),
     );
+  });
+
+  it('narrows the workspace’s history to one workflow and one trigger, and back', async () => {
+    const fetch = automationServer((at) =>
+      at === '~/workflow-runs/search' ? runsPage([]) : undefined,
+    );
+    const { user, router } = open('/automation?tab=history', fetch);
+    await screen.findByText('Nothing yet. What your workflows do shows here.');
+    await pick(user, 'Filter by workflow', 'Order confirmation');
+    await waitFor(() => expect(router.state.location.search).toContain(workflowId));
+    await pick(user, 'Filter by trigger', 'Response to Order form');
+    await waitFor(() =>
+      expect(sent(fetch, '/workflow-runs/search').at(-1)).toMatchObject({ workflowId, formId }),
+    );
+    // It is still the workspace's history, not that workflow's page.
+    expect(await screen.findByText('No matching runs')).toBeVisible();
+    expect(screen.getByRole('columnheader', { name: 'Workflow' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: /Clear/ }));
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=history'));
   });
 
   it('finds one person by their whole address without putting it in an address', async () => {

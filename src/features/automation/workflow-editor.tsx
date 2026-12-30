@@ -62,8 +62,7 @@ const PreviewDialog = ({
       <DialogHeader>
         <DialogTitle>Email preview</DialogTitle>
         <DialogDescription>
-          What people get. Nithly adds the last lines to every email, so people know who it is from
-          and can stop them.
+          Nithly adds the last lines, so people know who it is from and can stop these emails.
         </DialogDescription>
       </DialogHeader>
       {pending && <p role="status">Putting the email together…</p>}
@@ -159,8 +158,8 @@ const EmailAction = ({
   return (
     <>
       <p className="text-sm text-muted-foreground">
-        Sent once to the email address in the response. Don’t use it for promotions: people get it
-        because they wrote to you, not because they agreed to marketing.
+        Sent once to the email address in the response. Not for promotions: they wrote to you, but
+        didn’t agree to marketing.
       </p>
       <Field label="Subject">
         {(control) => (
@@ -407,13 +406,13 @@ export const WorkflowSetup = ({
           <Issues workflow={workflow} dirty={dirty} />
         </div>
       )}
-      <section aria-labelledby="workflow-when" className="space-y-3">
-        <h2 id="workflow-when" className="text-lg font-semibold">
-          When
+      <section aria-labelledby="workflow-trigger" className="space-y-3">
+        <h2 id="workflow-trigger" className="text-lg font-semibold">
+          Trigger
         </h2>
         <div className={panel}>
           <ChoiceField
-            label="Someone responds to"
+            label="When someone responds to"
             value={formId}
             disabled={!editable || published}
             choices={[
@@ -424,8 +423,8 @@ export const WorkflowSetup = ({
             ]}
             hint={
               published
-                ? 'It keeps this form, so its history stays about one form. Create another workflow for another form.'
-                : 'Every accepted response counts: from its page, your website or the API. Spam never does.'
+                ? 'Set when it was first published. For another form, create another workflow.'
+                : 'From its page, your website or the API. Spam never counts.'
             }
             onChange={(value) =>
               onChange({ ...draft, trigger: { ...draft.trigger, formId: value } })
@@ -433,12 +432,12 @@ export const WorkflowSetup = ({
           />
         </div>
       </section>
-      <section aria-labelledby="workflow-then" className="space-y-3">
-        <h2 id="workflow-then" className="text-lg font-semibold">
-          Then
+      <section aria-labelledby="workflow-actions" className="space-y-3">
+        <h2 id="workflow-actions" className="text-lg font-semibold">
+          Actions
         </h2>
         {actions.length === 0 ? (
-          <p className="text-sm text-muted-foreground">It does nothing yet.</p>
+          <p className="text-sm text-muted-foreground">None yet.</p>
         ) : (
           <ul className="space-y-4">
             {actions.map((action) => (

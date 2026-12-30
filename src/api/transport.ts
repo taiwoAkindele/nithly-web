@@ -27,7 +27,7 @@ const apiUrl = `${readApiOrigin(import.meta.env['VITE_API_ORIGIN'])}${apiBase}`;
  * Says which contract this dashboard reads, so a server ahead of it answers in full and one ahead
  * of an older dashboard doesn't. Accept needs no preflight, and older servers ignore it.
  */
-const accept = 'application/json;v=2';
+const accept = 'application/json;v=3';
 /** An error code from a newer server is left out; its message still says what happened. */
 const errorAnswer = apiError.extend({ code: apiError.shape.code.optional().catch(undefined) });
 

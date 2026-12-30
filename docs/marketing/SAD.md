@@ -1,6 +1,6 @@
 # System Architecture Document (SAD): Nithly marketing platform
 
-Version 0.4 · 30 December 2026 · **Draft for owner approval**. 0.2 adds the foundation remediation: configuration, migrations, scopes, contexts, events, erasure, contract ownership and the hosting contract. 0.3: the dashboard calls the API on its own origin (`VITE_API_ORIGIN`, `API_ORIGIN`) instead of through the dashboard host. 0.4: automation and email from businesses.
+Version 0.5 · 30 December 2026 · **Draft for owner approval**. 0.2 adds the foundation remediation: configuration, migrations, scopes, contexts, events, erasure, contract ownership and the hosting contract. 0.3: the dashboard calls the API on its own origin (`VITE_API_ORIGIN`, `API_ORIGIN`) instead of through the dashboard host. 0.4: automation and email from businesses. 0.5: email limits changed while running, restored backups, health of sign-in email.
 
 Companions: [PRD](PRD.md) (what and why), [SEC](SEC.md) (protection requirements; governs conflicts). Detailed, code-level references live with the server: `nithly-server/docs/architecture.md`, `authorization.md`, `privacy-operations.md`, `configuration.md`, `deployment.md`, `api/` and `runbooks/`. The engineering rules for both repositories are in `nithly-server/docs/engineering-standards.md`. The legacy `docs/SAD.md` describes the earlier password manager.
 
@@ -68,7 +68,7 @@ Statements are marked **Built**, **Planned** or **Decision needed**.
 
 One MongoDB database per deployment, under any name. The name is configuration and decides nothing else.
 
-There are 59 collections, each owned by one repository and declared in a collection manifest, with its tenancy, personal data and erasure behaviour. A migration history and lock are added to them. The full list, fields and indexes are in `nithly-server/docs/architecture.md`.
+There are 60 collections, each owned by one repository and declared in a collection manifest, with its tenancy, personal data and erasure behaviour. A migration history and lock are added to them. The full list, fields and indexes are in `nithly-server/docs/architecture.md`.
 
 **Migrations** (Built) run automatically at startup: validate configuration, connect, lock, apply pending, ready, serve and run jobs.
 
@@ -154,8 +154,8 @@ The provider-neutral hosting contract is `nithly-server/docs/deployment.md`.
 
 | Level | Tooling | Count | Scope |
 | --- | --- | --- | --- |
-| Unit and component | Vitest, Testing Library (web) | 259 | Pages, components, contract parity with the server's exported contract |
-| Integration | Node test runner against a real replica set (server) | 304 | Every API, permissions per route, cross-tenant access, scopes and boundaries, migrations, configuration, tooling, events, erasure, concurrency, idempotency, privacy, and an end-to-end journey with a leak check |
+| Unit and component | Vitest, Testing Library (web) | 260 | Pages, components, contract parity with the server's exported contract |
+| Integration | Node test runner against a real replica set (server) | 312 | Every API, permissions per route, cross-tenant access, scopes and boundaries, migrations, configuration, tooling, events, erasure, concurrency, idempotency, privacy, and an end-to-end journey with a leak check |
 | Browser | Playwright (Chromium) with axe (web) | 104 | Journeys at desktop size; WCAG 2.2 AA, layout and the header policy (no CSP violations) at three sizes in light and dark |
 | Deployed | Playwright, `E2E_TARGET=deployed` (web) | 11 | Headers and HSTS, host separation, publishing, no-JavaScript intake, framing, counting, CSV safety, accessibility, member limits and sign-out against a running deployment |
 
@@ -167,7 +167,7 @@ Each repository's CI runs lint, format, typecheck, tests and the build. The serv
 - **Conversion reporting:** reads conversions and their acquisition snapshot; capped date ranges; indexed queries first, rollups only if measured load requires them.
 - **Contacts (Built):** see `nithly-server/docs/api/contacts.md`. Custom properties would add entries to the same property list.
 - **Campaigns (Built):** see `nithly-server/docs/api/campaigns.md`. New kinds of asset, such as an email, add a type to the same list.
-- **Automation (Built):** `automation` decides what should happen and keeps its history; `messaging` decides whether an email may go and sends it once. Neither uses anything but the existing job queue. New triggers and actions register themselves with the one engine. See `nithly-server/docs/api/automation.md`.
+- **Automation (Built):** `automation` decides what should happen and keeps its history; `messaging` decides whether an email may go and sends it once, knowing only which source it came from. Limits are settings in the database, read in the transaction that lets each email go. Neither uses anything but the existing job queue. New triggers and actions register themselves with the one engine. See `nithly-server/docs/api/automation.md`.
 
 ## 10. Open architecture decisions
 

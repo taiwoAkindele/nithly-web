@@ -160,6 +160,19 @@ test('someone who answers gets one email and a tag, and the workspace sees both'
   await page.getByPlaceholder('Find an exact email').fill(person);
   await expect(history.getByRole('row', { name: new RegExp(name) })).toHaveCount(1);
   expect(page.url()).not.toContain('ngozi');
+
+  // The workspace's history narrows to one workflow, and the list counts what it did.
+  await page.goto(`${automationPath}?tab=history`);
+  await page.getByRole('combobox', { name: 'Filter by workflow' }).click();
+  await page.getByRole('option', { name, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(workflowPath.split('/').at(-1) ?? ''));
+  await expect(history.getByRole('row', { name: new RegExp(name) })).toHaveCount(1);
+  await page.goto(automationPath);
+  const row = page
+    .getByRole('table', { name: 'Workflows' })
+    .getByRole('row', { name: new RegExp(name) });
+  await expect(row).toContainText(`Response to ${formName}`);
+  await expect(row.getByRole('cell', { name: '1', exact: true })).toBeVisible();
 });
 
 test('they can stop this business’s emails, and are not emailed again', async ({ page }) => {

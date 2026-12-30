@@ -221,10 +221,11 @@ export const readRunQuery = (params: URLSearchParams, workflowId?: string): RunQ
   const action = workflowActionType.safeParse(params.get('action'));
   const day = z.iso.date().optional().catch(undefined);
   const [from, to] = [day.parse(params.get('from')), day.parse(params.get('to'))];
+  const chosen = workflowId ?? idIn(params, 'workflowId');
   const formId = workflowId ? undefined : idIn(params, 'formId');
   const contactId = workflowId ? undefined : idIn(params, 'contactId');
   return {
-    ...(workflowId && { workflowId }),
+    ...(chosen && { workflowId: chosen }),
     ...(formId && { formId }),
     ...(contactId && { contactId }),
     ...(status.success && { status: status.data }),
@@ -234,6 +235,14 @@ export const readRunQuery = (params: URLSearchParams, workflowId?: string): RunQ
     ...pageOf(params),
   };
 };
+
+/** Every workflow, by name: a workspace has no more than fit on one page. */
+const everyWorkflow = workflowPageQuery.parse({
+  status: 'all',
+  sort: 'name',
+  direction: 'asc',
+  pageSize: 100,
+});
 
 /** The runs a history shows, and the one opened from it. */
 const loadHistory = async (
@@ -262,8 +271,20 @@ export const loadAutomation = async ({ params, request }: LoaderFunctionArgs) =>
   if (!can(organization, 'automation.read')) return { organization, view: null };
   const options = requireAuthentication(automationApi.options(orgId, signal));
   if (search.get('tab') === 'history') {
-    const [history, choices] = await Promise.all([loadHistory(orgId, search, signal), options]);
-    return { organization, view: { tab: 'history' as const, history, options: choices } };
+    const [history, choices, workflows] = await Promise.all([
+      loadHistory(orgId, search, signal),
+      options,
+      optional(automationApi.page(orgId, everyWorkflow, signal), signal),
+    ]);
+    return {
+      organization,
+      view: {
+        tab: 'history' as const,
+        history,
+        options: choices,
+        workflows: (workflows?.items ?? []).map(({ id, name }) => ({ id, name })),
+      },
+    };
   }
   const query = readWorkflowQuery(search);
   const [found, choices] = await Promise.all([

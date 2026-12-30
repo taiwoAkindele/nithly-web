@@ -151,7 +151,9 @@ An authorised business user verifies a website, publishes a form, receives a val
 - Pausing and archiving stop what hasn't begun for good. Nothing from a paused period runs later.
 - One response is confirmed at most once, whatever is repeated, however servers stop, and after a restored backup. When Nithly can't know whether an email went, it says so and doesn't send again.
 - Every email names the business, says why it came and can be stopped. A stop covers that business only and changes no marketing consent.
-- Limits per person, form, API key, workspace and for everyone; sending stops by itself on a few complaints or bounces. Support can allow, limit, hold or stop at once, without a deployment, and every such decision is audited.
+- Limits per person, form, API key, workspace and for everyone; sending stops by itself on a few complaints or bounces: first the workflow, then the workspace, then everyone. Support can allow, limit, hold or stop at once, without a deployment, and every such decision is audited.
+- After a restored backup, confirmation emails stay stopped until support has checked each workspace.
+- Tagging contacts works on its own: it needs no email to be set up or allowed.
 - Confirmation emails start with selected workspaces. Opening them to all is one setting, not a release.
 - The history shows what happened and what to do about it, and holds no address, answer or message. It shows no opening or completion rates.
 - **Acceptance:** server tests for which responses count, versions, pausing, concurrency, retries, limits, abuse, reports, stops, erasure, restore and permissions; drills with killed servers and a real backup; dashboard tests; the browser journey; accessibility at three sizes in light and dark. Details: [product-automation.md](product-automation.md).

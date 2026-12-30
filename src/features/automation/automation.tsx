@@ -12,7 +12,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import type { WorkflowRow } from '@/api/contracts/contracts';
+import { automationLimits, type WorkflowRow } from '@/api/contracts/contracts';
 import { formatDateTime } from '@/components/dates';
 import { StatusBadge } from '@/components/status-badge';
 import { useListAddress } from '@/features/campaigns/use-list-address';
@@ -21,8 +21,8 @@ import { PageHeader } from '@/layouts/page-header';
 import { can } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 import { automationRequest, type AutomationResult, type loadAutomation } from './automation-route';
-import { actionsText, statusBadge, workflowPath } from './automation-words';
-import { RunsTable } from './runs-table';
+import { actionsText, runsText, statusBadge, triggerText, workflowPath } from './automation-words';
+import { RunsTable, triggerChoices } from './runs-table';
 import { CreateWorkflowDialog, WorkflowStateDialog } from './workflow-dialogs';
 
 type Loaded = Awaited<ReturnType<typeof loadAutomation>>;
@@ -32,14 +32,11 @@ type View<Tab> = Extract<NonNullable<Loaded['view']>, { tab: Tab }>;
 const none = <span className="text-muted-foreground">—</span>;
 
 /** How many runs failed lately, leading to them. */
-export const Problems = ({ orgId, workflow }: { orgId: string; workflow: WorkflowRow }) =>
-  workflow.recentProblems === 0 ? (
-    none
-  ) : (
-    <Link to={`${workflowPath(orgId, workflow.id)}?tab=history&status=failed`}>
-      {workflow.recentProblems.toLocaleString()} failed
-    </Link>
-  );
+export const Problems = ({ orgId, workflow }: { orgId: string; workflow: WorkflowRow }) => (
+  <Link to={`${workflowPath(orgId, workflow.id)}?tab=history&status=failed`}>
+    {workflow.recentProblems.toLocaleString()} failed in 7 days
+  </Link>
+);
 
 const columnsFor = (orgId: string): DataTableColumn<WorkflowRow>[] => [
   {
@@ -58,8 +55,17 @@ const columnsFor = (orgId: string): DataTableColumn<WorkflowRow>[] => [
     ),
   },
   {
+    id: 'trigger',
+    header: 'Trigger',
+    cell: ({ form }) => (
+      <span className="block max-w-48 truncate" title={triggerText(form)}>
+        {triggerText(form)}
+      </span>
+    ),
+  },
+  {
     id: 'status',
-    header: 'State',
+    header: 'Status',
     cell: ({ status, unpublishedChanges }) => (
       <span className="flex flex-wrap gap-2">
         <StatusBadge status={statusBadge[status]} />
@@ -68,26 +74,26 @@ const columnsFor = (orgId: string): DataTableColumn<WorkflowRow>[] => [
     ),
   },
   {
-    id: 'form',
-    header: 'Form',
-    cell: ({ form }) => (
-      <span className="block max-w-48 truncate" title={form?.name}>
-        {form?.name ?? 'A deleted form'}
-      </span>
+    id: 'runs',
+    header: `Runs, ${automationLimits.historyDays} days`,
+    cell: (row) => (
+      <>
+        <span className="tabular-nums">{runsText(row.runs)}</span>
+        {row.recentProblems > 0 && (
+          <span className="block whitespace-nowrap">
+            <Problems orgId={orgId} workflow={row} />
+          </span>
+        )}
+      </>
     ),
   },
-  { id: 'actions', header: 'What it does', cell: ({ actions }) => actionsText(actions) },
   {
     id: 'lastRunAt',
     header: 'Last run',
     className: 'whitespace-nowrap',
     cell: ({ lastRunAt }) => (lastRunAt ? formatDateTime(lastRunAt) : none),
   },
-  {
-    id: 'problems',
-    header: 'Problems, last 7 days',
-    cell: (row) => <Problems orgId={orgId} workflow={row} />,
-  },
+  { id: 'actions', header: 'What it does', cell: ({ actions }) => actionsText(actions) },
   {
     id: 'updatedAt',
     header: 'Last changed',
@@ -127,7 +133,7 @@ const WorkflowsList = ({
         search={{ label: 'Search workflows', value: query.q, onChange: (q) => update({ q }, true) }}
         filters={[
           {
-            label: 'Filter by state',
+            label: 'Filter by status',
             value: query.status,
             choices: [
               { value: 'current', label: 'All but archived' },
@@ -135,20 +141,14 @@ const WorkflowsList = ({
               { value: 'paused', label: 'Paused' },
               { value: 'draft', label: 'Draft' },
               { value: 'archived', label: 'Archived' },
-              { value: 'all', label: 'Every state' },
+              { value: 'all', label: 'Every status' },
             ],
             onChange: (status) => update({ status: status === 'current' ? '' : status }),
           },
           {
-            label: 'Filter by form',
+            label: 'Filter by trigger',
             value: query.formId ?? '',
-            choices: [
-              { value: '', label: 'Any form' },
-              ...options.forms.map(({ id, name }) => ({ value: id, label: name })),
-              ...(query.formId && !options.forms.some(({ id }) => id === query.formId)
-                ? [{ value: query.formId, label: 'One form' }]
-                : []),
-            ],
+            choices: triggerChoices(options.forms, query.formId),
             onChange: (formId) => update({ formId }),
           },
         ]}
@@ -281,7 +281,6 @@ export const AutomationPage = () => {
     <div className="min-w-0">
       <PageHeader
         title="Automation"
-        description="What Nithly does for you each time someone responds to a form."
         action={
           view.tab === 'workflows' &&
           can(organization, 'automation.manage') && (
@@ -318,7 +317,7 @@ export const AutomationPage = () => {
         <RunsTable
           organization={organization}
           view={view.history}
-          forms={view.options.forms}
+          choices={{ forms: view.options.forms, workflows: view.workflows }}
           address={address}
         />
       )}

@@ -21,11 +21,27 @@ import type { useListAddress } from '@/features/campaigns/use-list-address';
 import { useFeedback } from '@/hooks/use-feedback';
 import { can } from '@/lib/permissions';
 import { automationRequest, type AutomationResult, type HistoryView } from './automation-route';
-import { actionLabels, actionStatus, runBadge } from './automation-words';
+import { actionLabels, actionStatus, runBadge, triggerText } from './automation-words';
 import { RunDetails } from './run-details';
 
 const email = searchWorkflowRuns.shape.email.unwrap();
-const none = <span className="text-muted-foreground">—</span>;
+
+type Named = { id: string; name: string };
+/** One that can't start a workflow any more still has its workflows and history. */
+export const triggerChoices = (forms: readonly Named[], chosen: string | undefined) => [
+  { value: '', label: 'Any trigger' },
+  ...forms.map((form) => ({ value: form.id, label: triggerText(form) })),
+  ...(chosen && !forms.some(({ id }) => id === chosen)
+    ? [{ value: chosen, label: 'Response to one form' }]
+    : []),
+];
+const workflowChoices = (workflows: readonly Named[], chosen: string | undefined) => [
+  { value: '', label: 'Any workflow' },
+  ...workflows.map(({ id, name }) => ({ value: id, label: name })),
+  ...(chosen && !workflows.some(({ id }) => id === chosen)
+    ? [{ value: chosen, label: 'One workflow' }]
+    : []),
+];
 
 const columnsFor = (
   openLink: (run: WorkflowRun) => { pathname: string; search: string },
@@ -48,24 +64,24 @@ const columnsFor = (
           id: 'workflow',
           header: 'Workflow',
           cell: ({ workflow }: WorkflowRun) => (
-            <span className="block max-w-56 truncate" title={workflow?.name}>
+            <span className="block max-w-44 truncate" title={workflow?.name}>
               {workflow?.name ?? 'A deleted workflow'}
             </span>
           ),
         },
         {
-          id: 'form',
-          header: 'Form',
+          id: 'trigger',
+          header: 'Trigger',
           cell: ({ form }: WorkflowRun) => (
-            <span className="block max-w-48 truncate" title={form?.name}>
-              {form?.name ?? none}
+            <span className="block max-w-44 truncate" title={triggerText(form)}>
+              {triggerText(form)}
             </span>
           ),
         },
       ]),
   {
     id: 'status',
-    header: 'Result',
+    header: 'Status',
     cell: ({ status }) => <StatusBadge status={runBadge[status]} />,
   },
   {
@@ -91,13 +107,13 @@ const columnsFor = (
 export const RunsTable = ({
   organization,
   view: { query, result, error, run },
-  forms,
+  choices,
   address: { busy, update, retry },
 }: {
   organization: Workspace;
   view: HistoryView;
-  /** The forms to filter by; left out for one workflow, which has one form. */
-  forms?: WorkflowOptions['forms'];
+  /** What to filter by; left out on one workflow's own page. */
+  choices?: { forms: WorkflowOptions['forms']; workflows: readonly Named[] };
   address: ReturnType<typeof useListAddress>;
 }) => {
   const orgId = organization.id;
@@ -107,7 +123,7 @@ export const RunsTable = ({
   const [person, setPerson] = useState('');
   const [choosingDates, setChoosingDates] = useState(false);
   useFeedback(searching, { inlineErrors: true });
-  const oneWorkflow = query.workflowId !== undefined;
+  const oneWorkflow = !choices;
   const opened = searchParams.get('run');
   const openLink = ({ id }: WorkflowRun) => {
     const params = new URLSearchParams(searchParams);
@@ -143,7 +159,13 @@ export const RunsTable = ({
   };
   const dated = Boolean(query.from ?? query.to);
   const filtered = Boolean(
-    person || query.status || query.action || query.formId || query.contactId || dated,
+    person ||
+    query.status ||
+    query.action ||
+    query.formId ||
+    query.contactId ||
+    (choices && query.workflowId) ||
+    dated,
   );
   const openRun = run?.id === opened ? run : null;
   return (
@@ -165,11 +187,27 @@ export const RunsTable = ({
           search: { label: 'Find an exact email', value: person, onChange: search },
         })}
         filters={[
+          ...(choices
+            ? [
+                {
+                  label: 'Filter by workflow',
+                  value: query.workflowId ?? '',
+                  choices: workflowChoices(choices.workflows, query.workflowId),
+                  onChange: (workflowId: string) => filter({ workflowId }),
+                },
+                {
+                  label: 'Filter by trigger',
+                  value: query.formId ?? '',
+                  choices: triggerChoices(choices.forms, query.formId),
+                  onChange: (formId: string) => filter({ formId }),
+                },
+              ]
+            : []),
           {
-            label: 'Filter by result',
+            label: 'Filter by status',
             value: query.status ?? '',
             choices: [
-              { value: '', label: 'Any result' },
+              { value: '', label: 'Any status' },
               { value: 'waiting', label: 'In progress' },
               { value: 'succeeded', label: 'Done' },
               { value: 'partial', label: 'Partly done' },
@@ -189,23 +227,6 @@ export const RunsTable = ({
             ],
             onChange: (action) => filter({ action }),
           },
-          ...(forms
-            ? [
-                {
-                  label: 'Filter by form',
-                  value: query.formId ?? '',
-                  choices: [
-                    { value: '', label: 'Any form' },
-                    ...forms.map(({ id, name }) => ({ value: id, label: name })),
-                    // One that can't start a workflow any more still has its history.
-                    ...(query.formId && !forms.some(({ id }) => id === query.formId)
-                      ? [{ value: query.formId, label: 'One form' }]
-                      : []),
-                  ],
-                  onChange: (formId: string) => filter({ formId }),
-                },
-              ]
-            : []),
         ]}
         toolbar={
           <>
@@ -246,7 +267,15 @@ export const RunsTable = ({
           noResults: {
             title: person && !whole ? 'Enter a whole email address' : 'No matching runs',
             onClear: () =>
-              filter({ status: '', action: '', formId: '', contactId: '', from: '', to: '' }),
+              filter({
+                status: '',
+                action: '',
+                workflowId: '',
+                formId: '',
+                contactId: '',
+                from: '',
+                to: '',
+              }),
           },
         })}
       />

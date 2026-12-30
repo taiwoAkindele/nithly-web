@@ -6,24 +6,24 @@ A workflow does something by itself when someone sends a form. In this release i
 
 **Automation** in the side menu, for people with automation access. Two tabs:
 
-- **Workflows:** search, status and form filters, and what each does, when it last ran and how many problems it had in 7 days.
-- **Execution history:** every run of every workflow. Filters cover workflow, form, status, action and dates, and an exact email address for people who may read responses.
+- **Workflows:** search, status and trigger filters, and for each its trigger, what it does, its status, how often it ran in 180 days, how many of those failed lately, and when it last ran.
+- **Execution history:** every run of every workflow. Filters cover workflow, trigger, status, action and dates, and an exact email address for people who may read responses.
 
 Filters are kept in the address, except an email address, which never appears there.
 
 ## Making a workflow
 
 1. **Create workflow** asks for a name and a form.
-2. **Setup:** add tags, a confirmation email, or both. **Save draft** keeps the work.
+2. **Setup** has the trigger, the form that starts it, and the actions: add tags, a confirmation email, or both. **Save draft** keeps the work.
 3. The page lists what is missing. Each point says what to do.
 4. **Preview** shows the email as it will be sent. **Send me a test** sends it to your own address, never to a customer.
 5. **Turn on** publishes the draft and starts it for responses from then on.
 
 Changes to a workflow that is on wait as a draft until they are published. Each published version is kept, and every run says which one it used.
 
-A form's own **Automation** tab has the same confirmation email and tags for that form alone. They are the same workflows, not copies.
+A form's own **Automation** tab lists the workflows its responses start. They are the same workflows, not copies. A response and a contact show what was done about them.
 
-| State | Means |
+| Status | Means |
 | --- | --- |
 | Draft | Never published |
 | On | Runs for every accepted response to its form |
@@ -38,6 +38,8 @@ A form's own **Automation** tab has the same confirmation email and tags for tha
 - One person gets at most one a day from one form, two from one business and three from all of Nithly, so nobody can use a form to flood someone.
 - Confirmations are a service message about a form somebody just sent. They aren't marketing, need no marketing consent, and never change it.
 - **Nithly opens them to a few workspaces first.** Until then the email can be written and previewed but not turned on, and tags work as usual.
+
+Nithly may stop the emails of one workflow or of a workspace when too many bounce or are reported as spam. The workflow, its history and the page below say so. Tags go on.
 
 **Settings → Workspace → Email** shows whether this workspace can send, today's count and the reply addresses.
 

@@ -1,15 +1,16 @@
 // How workflows, runs and emails read, the same on every screen.
-import type {
-  DeliveryStatus,
-  EmailSending,
-  ReplyAddress,
-  RunAction,
-  RunActionStatus,
-  RunStatus,
-  WorkflowActionType,
-  WorkflowRow,
-  WorkflowRun,
-  WorkflowStatus,
+import {
+  automationLimits,
+  type DeliveryStatus,
+  type EmailSending,
+  type ReplyAddress,
+  type RunAction,
+  type RunActionStatus,
+  type RunStatus,
+  type WorkflowActionType,
+  type WorkflowRow,
+  type WorkflowRun,
+  type WorkflowStatus,
 } from '@/api/contracts/contracts';
 import type { Status } from '@/components/status-badge';
 
@@ -67,6 +68,12 @@ export const actionsText = (types: WorkflowRow['actions']) => {
     ? 'Nothing yet'
     : names.map((name, index) => (index === 0 ? name : name.toLowerCase())).join(', ');
 };
+/** What starts a workflow. */
+export const triggerText = (form: { name: string } | null) =>
+  `Response to ${form?.name ?? 'a deleted form'}`;
+/** Counting stops at the limit, so the most it can say is "10,000+". */
+export const runsText = (runs: number) =>
+  `${runs.toLocaleString()}${runs >= automationLimits.runsCounted ? '+' : ''}`;
 export const runSourceText: Record<WorkflowRun['source'], string> = {
   hosted: 'Hosted page',
   embed: 'Embedded form',
@@ -113,7 +120,8 @@ const reasons: Record<string, string> = {
   api_key_revoked: 'The API key that sent the response was revoked.',
   email_off: 'Confirmation emails aren’t available on Nithly yet.',
   email_not_enabled: 'Confirmation emails aren’t switched on for this workspace yet.',
-  email_held: 'Nithly support has stopped this workspace’s confirmation emails.',
+  email_held: 'Nithly has stopped this workspace’s confirmation emails.',
+  email_workflow_held: 'Nithly stopped this workflow’s emails, and it was too late afterwards.',
   email_paused: 'Nithly paused confirmation emails for everyone, and it was too late afterwards.',
   reply_address_unavailable: 'Its reply address can’t be used any more. Choose another one.',
 };
@@ -124,7 +132,8 @@ const waitingReasons: Record<string, string> = {
   email_pace: 'Many emails are being sent. This one is waiting its turn.',
   email_burst: 'Many responses came at once. This email is waiting its turn.',
   email_service: 'The email service isn’t answering. Nithly keeps trying for a few hours.',
-  email_held: 'Nithly support has stopped this workspace’s confirmation emails for now.',
+  email_held: 'Nithly has stopped this workspace’s confirmation emails for now.',
+  email_workflow_held: 'Nithly has stopped this workflow’s emails for now. Contact support.',
   email_paused: 'Nithly has paused confirmation emails for everyone for now.',
 };
 const deliveryText: Partial<Record<DeliveryStatus, string>> = {
@@ -169,7 +178,8 @@ const issues: Record<string, string> = {
   email_off: 'Confirmation emails aren’t available on Nithly yet.',
   email_not_enabled:
     'Confirmation emails aren’t switched on for this workspace yet. Contact Nithly support to ask for them.',
-  email_held: 'Nithly support has stopped this workspace’s confirmation emails. Contact support.',
+  email_held: 'Nithly has stopped this workspace’s confirmation emails. Contact support.',
+  email_workflow_held: 'Nithly has stopped this workflow’s emails. Contact support.',
   email_paused: 'Nithly has paused confirmation emails for everyone. They wait for a few hours.',
 };
 export const issueText = (code: string) => issues[code] ?? 'This part needs to be set up again.';
@@ -185,11 +195,11 @@ export const sendingText: Record<EmailSending['state'], { label: string; note: s
   },
   held: {
     label: 'Stopped',
-    note: 'Nithly support stopped them for this workspace, often because emails bounced or were reported as spam. Contact support.',
+    note: 'Nithly has stopped them for this workspace while it checks something. Contact support.',
   },
   paused: {
     label: 'Paused for everyone',
-    note: 'Emails wait for up to 12 hours after a response, in case sending starts again.',
+    note: 'Emails wait for a few hours after a response, in case sending starts again.',
   },
 };
 export const replyBadge: Record<ReplyAddress['status'], Status> = {

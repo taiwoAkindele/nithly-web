@@ -10,7 +10,13 @@ import { formatDateTime } from '@/components/dates';
 import { StatusBadge } from '@/components/status-badge';
 import { can } from '@/lib/permissions';
 import type { FormAutomationView } from './automation-route';
-import { actionsText, automationPath, statusBadge, workflowPath } from './automation-words';
+import {
+  actionsText,
+  automationPath,
+  runsText,
+  statusBadge,
+  workflowPath,
+} from './automation-words';
 import { Problems } from './automation';
 import { CreateWorkflowDialog } from './workflow-dialogs';
 
@@ -46,9 +52,6 @@ export const FormAutomation = ({
           </Button>
         )}
       </div>
-      <p className="text-sm text-muted-foreground">
-        What Nithly does each time this form accepts a response, wherever it was sent from.
-      </p>
       {workflows.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           Nothing yet. A workflow can send each person a confirmation email, or tag their contact.
@@ -71,12 +74,12 @@ export const FormAutomation = ({
                   {actionsText(workflow.actions)}
                   {' · '}
                   {workflow.lastRunAt
-                    ? `Last run ${formatDateTime(workflow.lastRunAt)}`
+                    ? `${runsText(workflow.runs)} ${workflow.runs === 1 ? 'run' : 'runs'}, last ${formatDateTime(workflow.lastRunAt)}`
                     : 'Not run yet'}
                   {workflow.recentProblems > 0 && (
                     <>
                       {' · '}
-                      <Problems orgId={orgId} workflow={workflow} /> in the last 7 days
+                      <Problems orgId={orgId} workflow={workflow} />
                     </>
                   )}
                 </p>
@@ -85,7 +88,7 @@ export const FormAutomation = ({
           </ul>
           <p className="text-sm">
             <Link to={`${automationPath(orgId)}?tab=history&formId=${form.id}`}>
-              See what they did
+              Execution history
             </Link>
           </p>
         </>

@@ -29,6 +29,18 @@ const seed = readSeed();
 
 const check = async (page: Page, where: string) => {
   await page.waitForLoadState('networkidle');
+  // A dialog that is still fading in has colours nobody reads it in.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document
+            .getAnimations()
+            .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+            .length,
+      ),
+    )
+    .toBe(0);
   await expectNoSidewaysScroll(page, where);
   await expectAccessible(page, where);
   await expectNoCspViolations(page, where);

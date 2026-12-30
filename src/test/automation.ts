@@ -36,6 +36,7 @@ export const workflowRow = (overrides: Partial<WorkflowRow> = {}): WorkflowRow =
   actions: ['email.confirmation', 'contact.add_tags'],
   version: 2,
   unpublishedChanges: false,
+  runs: 1_204,
   lastRunAt: at,
   recentProblems: 0,
   createdAt: at,
@@ -66,6 +67,7 @@ export const neverOn: Partial<WorkflowDetail> = {
   version: null,
   published: null,
   activeSince: null,
+  runs: 0,
   lastRunAt: null,
 };
 export const workflowOptions = (overrides: Partial<WorkflowOptions> = {}): WorkflowOptions => ({
