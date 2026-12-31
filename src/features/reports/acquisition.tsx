@@ -89,12 +89,12 @@ export const ConversionSources = ({
         {attribution.total > 0 &&
           `${plural(attributed, 'conversion has', 'conversions have')} a source.`}
         {noSource > 0 &&
-          ` ${plural(noSource, 'has', 'have')} none: no analytics consent or campaign link.`}
+          ` ${plural(noSource, 'shows', 'show')} “No source”: not sent in a visit that accepted analytics.`}
         {notRecorded > 0 &&
           ` ${plural(notRecorded, 'was', 'were')} counted before sources were kept.`}
       </p>
       {children}
-      {attributed === 0 ? (
+      {attributed + noSource === 0 ? (
         <p className="mt-3 text-sm text-muted-foreground">
           No conversions with a source in this period.
         </p>
@@ -104,11 +104,14 @@ export const ConversionSources = ({
             label="Channel"
             valueLabel="Conversions"
             empty="No channels."
-            rows={attribution.channels.map(({ channel, count }) => ({
-              key: channel,
-              name: channelText[channel],
-              count,
-            }))}
+            rows={[
+              ...attribution.channels.map(({ channel, count }) => ({
+                key: channel as string,
+                name: channelText[channel],
+                count,
+              })),
+              ...(noSource > 0 ? [{ key: 'none', name: 'No source', count: noSource }] : []),
+            ]}
           />
           <Listed
             label="Campaign"
@@ -178,86 +181,90 @@ export const Acquisition = ({
   const rate = traffic.conversion && conversionRate(traffic.conversion);
   const visitsCover = coverageText(traffic.availability?.visits);
   const rateCovers = coverageText(traffic.availability?.rate);
+  // No visit was ever recorded, so there is no traffic to report on: not even that there was none.
+  const visits = traffic.availability?.visits;
+  const neverCounted = visits?.state === 'unavailable' && visits.from === null;
 
   return (
     <>
-      <Section id="report-traffic" title="Traffic">
-        {traffic.sessions === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">
-            {traffic.availability?.visits.from &&
-            traffic.availability.visits.state === 'unavailable'
-              ? `Visits weren’t counted in this period. ${visitsCover ?? ''}.`
-              : 'No visits counted in this period.'}{' '}
-            Visits are counted once the tracking code is on your website and visitors accept
-            analytics.{' '}
-            {websitesPath && (
-              <Link to={websitesPath} className="font-medium underline underline-offset-4">
-                Find the tracking code
-              </Link>
-            )}
-          </p>
-        ) : (
-          <>
-            <p className="mt-3 text-sm">
-              <span className="font-semibold tabular-nums">
-                {plural(traffic.visitors, 'visitor', 'visitors')}
-              </span>
-              {' · '}
-              <span className="tabular-nums">{plural(traffic.sessions, 'visit', 'visits')}</span>
-              {' · '}
-              <span className="tabular-nums">
-                {plural(traffic.pageViews, 'page view', 'page views')}
-              </span>
+      {!neverCounted && (
+        <Section id="report-traffic" title="Traffic">
+          {traffic.sessions === 0 ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              {visits?.state === 'unavailable'
+                ? `Visits weren’t counted in this period. ${visitsCover ?? ''}.`
+                : 'No visits counted in this period.'}{' '}
+              Visits are counted once the tracking code is on your website and visitors accept
+              analytics.{' '}
+              {websitesPath && (
+                <Link to={websitesPath} className="font-medium underline underline-offset-4">
+                  Find the tracking code
+                </Link>
+              )}
             </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Only visitors who accepted analytics on your website are counted.
-              {visitsCover && ` ${visitsCover}.`}
-            </p>
-            <div className="grid gap-x-10 lg:grid-cols-2">
-              <Listed
-                label="Landing page"
-                valueLabel="Visits"
-                empty="No landing pages."
-                rows={traffic.landingPages.map(({ path, count }) => ({
-                  key: path,
-                  name: path,
-                  count,
-                }))}
-              />
-              <Listed
-                label="Channel"
-                valueLabel="Visits"
-                empty="No channels."
-                rows={traffic.channels.map(({ channel, count }) => ({
-                  key: channel,
-                  name: channelText[channel],
-                  count,
-                }))}
-              />
-              <Listed
-                label="Source"
-                valueLabel="Visits"
-                empty="No sources: visits came direct."
-                rows={traffic.sources.map(({ source, count }) => ({
-                  key: source,
-                  name: source,
-                  count,
-                }))}
-              />
-              <Listed
-                label="Device"
-                valueLabel="Visits"
-                empty="No devices."
-                rows={traffic.devices.map(({ device, count }) => ({
-                  key: device,
-                  name: deviceText[device],
-                  count,
-                }))}
-              />
-            </div>
-          </>
-        )}
-      </Section>
+          ) : (
+            <>
+              <p className="mt-3 text-sm">
+                <span className="font-semibold tabular-nums">
+                  {plural(traffic.visitors, 'visitor', 'visitors')}
+                </span>
+                {' · '}
+                <span className="tabular-nums">{plural(traffic.sessions, 'visit', 'visits')}</span>
+                {' · '}
+                <span className="tabular-nums">
+                  {plural(traffic.pageViews, 'page view', 'page views')}
+                </span>
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Only visitors who accepted analytics on your website are counted.
+                {visitsCover && ` ${visitsCover}.`}
+              </p>
+              <div className="grid gap-x-10 lg:grid-cols-2">
+                <Listed
+                  label="Landing page"
+                  valueLabel="Visits"
+                  empty="No landing pages."
+                  rows={traffic.landingPages.map(({ path, count }) => ({
+                    key: path,
+                    name: path,
+                    count,
+                  }))}
+                />
+                <Listed
+                  label="Channel"
+                  valueLabel="Visits"
+                  empty="No channels."
+                  rows={traffic.channels.map(({ channel, count }) => ({
+                    key: channel,
+                    name: channelText[channel],
+                    count,
+                  }))}
+                />
+                <Listed
+                  label="Source"
+                  valueLabel="Visits"
+                  empty="No sources: visits came direct."
+                  rows={traffic.sources.map(({ source, count }) => ({
+                    key: source,
+                    name: source,
+                    count,
+                  }))}
+                />
+                <Listed
+                  label="Device"
+                  valueLabel="Visits"
+                  empty="No devices."
+                  rows={traffic.devices.map(({ device, count }) => ({
+                    key: device,
+                    name: deviceText[device],
+                    count,
+                  }))}
+                />
+              </div>
+            </>
+          )}
+        </Section>
+      )}
       <ConversionSources
         attribution={attribution}
         model={model}

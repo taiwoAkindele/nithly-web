@@ -1,18 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { formDetail } from '../../src/api/contracts/contracts';
+import { formDetail, websiteAnalytics } from '../../src/api/contracts/contracts';
+import { startPublisher } from '../publisher';
 import { accept, apiOrigin, formsOrigin, memberState, ownerState, readSeed } from '../stack';
 
 /**
  * Campaigns in a real browser: a campaign, a tracking link to a published form, someone who
- * answers through it, and what the campaign then shows about them, its goal and its costs. Tests
- * run in order.
+ * answers in a visit with its tags, and what the campaign then shows about them, its goal and its
+ * costs. Tests run in order.
  */
 test.describe.configure({ mode: 'serial' });
 test.use({ storageState: ownerState });
 
-const { orgId, websiteId } = readSeed();
+const { orgId, websiteId, hostname } = readSeed();
 const run = randomUUID().slice(0, 8);
 const campaignsPath = `/organizations/${orgId}/campaigns`;
 // Every run starts from an empty database, so a plain name is unique. (A random one would look
@@ -37,6 +38,7 @@ const openCampaign = async (page: Page, tab = '') => {
   }
 };
 let link = '';
+let formPage = '';
 
 test('a campaign, its goal and a tracking link with a QR code', async ({ page, baseURL }) => {
   if (!baseURL) throw new Error('The test dashboard origin is required.');
@@ -52,6 +54,7 @@ test('a campaign, its goal and a tracking link with a QR code', async ({ page, b
     data: { draftRevision: form.draftRevision },
   });
   expect(published.ok()).toBe(true);
+  formPage = formDetail.parse(await published.json()).links?.page ?? '';
 
   await page.goto(campaignsPath);
   await page.getByRole('button', { name: 'Create campaign' }).first().click();
@@ -92,17 +95,44 @@ test('a campaign, its goal and a tracking link with a QR code', async ({ page, b
   }
 });
 
-test('a response through the link is credited, and its person listed', async ({
+test('a response sent in the campaign’s visit is credited, and its person listed', async ({
   page,
   browser,
+  baseURL,
 }) => {
-  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  test.setTimeout(60_000);
+  if (!baseURL) throw new Error('The test dashboard origin is required.');
+  const answer = await page.request.get(
+    `${apiOrigin}/api/v1/organizations/${orgId}/websites/${websiteId}/analytics`,
+    { headers: { ...accept, Origin: new URL(baseURL).origin } },
+  );
+  const { environments } = websiteAnalytics.parse(await answer.json());
+  const { trackingId } = environments.find(({ environment }) => environment === 'production') ?? {};
+  if (!trackingId) throw new Error('Expected the production environment.');
+  // Someone who comes to the website with the link's tags, accepts analytics and opens the form.
+  const publisher = await startPublisher(hostname, { trackingId, embed: '', formLink: formPage });
+  const context = await browser.newContext({
+    storageState: { cookies: [], origins: [] },
+    proxy: publisher.proxy,
+    userAgent: 'Mozilla/5.0 (Synthetic Test Browser) Chrome/143.0.0.0',
+  });
+  await context.addInitScript(() =>
+    Object.defineProperty(navigator, 'webdriver', { get: () => false }),
+  );
   const visitor = await context.newPage();
-  await visitor.goto(link);
+  // The script sends with a beacon, whose answer browsers don't report: only the request shows.
+  const sent = visitor.waitForRequest((sending) => sending.url().endsWith('/events'));
+  await visitor.goto(`http://${hostname}/${new URL(link).search}`);
+  await visitor.waitForFunction(() => '__nithlyAnalytics' in window);
+  await visitor.click('#accept');
+  await sent;
+  await visitor.waitForTimeout(500);
+  await visitor.getByRole('link', { name: 'Our form' }).click();
   await visitor.getByLabel('Email address').fill(person);
   await visitor.getByRole('button', { name: 'Submit' }).click();
   await expect(visitor.getByRole('status')).toContainText('received your response');
   await context.close();
+  publisher.stop();
 
   await openCampaign(page);
   // Contacts follow a response in the background.

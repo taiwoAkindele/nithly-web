@@ -81,7 +81,9 @@ describe('traffic and attribution', () => {
 
     const origins = screen.getByRole('region', { name: 'Where conversions came from' });
     expect(origins).toHaveTextContent('3 conversions have a source.');
-    expect(origins).toHaveTextContent('2 have none: no analytics consent or campaign link.');
+    expect(origins).toHaveTextContent(
+      '2 show “No source”: not sent in a visit that accepted analytics.',
+    );
     expect(origins).toHaveTextContent('1 was counted before sources were kept.');
     // Different visits that converted, over visits measured: 2 of 20, never 3 responses.
     expect(origins).toHaveTextContent('10% of tracked visits converted.');
@@ -159,6 +161,23 @@ describe('traffic and attribution', () => {
     expect(screen.queryByText(/No visits counted in this period/)).not.toBeInTheDocument();
   });
 
+  it('leaves traffic out where no visit was ever recorded', () => {
+    const unavailable = { state: 'unavailable', from: null } as const;
+    show({
+      traffic: traffic({
+        conversion: { measured: 0, converted: 0 },
+        availability: { visits: unavailable, rate: unavailable },
+        visitors: 0,
+        sessions: 0,
+        pageViews: 0,
+        landingPages: [],
+        channels: [],
+      }),
+    });
+    expect(screen.queryByRole('region', { name: 'Traffic' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Where conversions came from' })).toBeVisible();
+  });
+
   it('explains empty traffic and conversions without a source', () => {
     show({
       traffic: traffic({
@@ -175,6 +194,7 @@ describe('traffic and attribution', () => {
         campaigns: [],
         landingPages: [],
         trackedConversions: 0,
+        unattributed: { noSource: 0, notRecorded: 0 },
       }),
     });
     expect(screen.getByText(/No visits counted in this period/)).toBeVisible();
@@ -184,5 +204,22 @@ describe('traffic and attribution', () => {
     );
     expect(screen.getByText('No conversions with a source in this period.')).toBeVisible();
     expect(screen.queryByText(/of tracked visits converted/)).not.toBeInTheDocument();
+  });
+
+  it('shows responses that can’t be credited as No source, never as direct', () => {
+    show({
+      attribution: attribution({
+        total: 5,
+        channels: [],
+        sources: [],
+        campaigns: [],
+        landingPages: [],
+        trackedConversions: 0,
+        unattributed: { noSource: 5, notRecorded: 0 },
+      }),
+    });
+    const table = screen.getByRole('table', { name: 'Conversions by channel' });
+    expect(within(table).getByRole('row', { name: /No source/ })).toHaveTextContent('5');
+    expect(table).not.toHaveTextContent(/direct/i);
   });
 });

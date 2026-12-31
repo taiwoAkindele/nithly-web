@@ -66,7 +66,7 @@ Statements are marked **Built**, **Planned** or **Decision needed**.
 
 ## 4. Data
 
-One MongoDB database per deployment, under any name. The name is configuration and decides nothing else. Beside it, a very small safety ledger on another cluster holds only what is needed to notice a restored backup and put it right; addresses in it are keyed digests, kept 90 days.
+One MongoDB database per deployment, under any name. The name is configuration and decides nothing else. Beside it, a very small safety ledger on another cluster holds only what is needed to notice a restored backup and put it right; it names deleted records by ID and people by keyed digests, kept 90 days. It is required wherever the database isn't on the same machine.
 
 There are 60 collections, each owned by one repository and declared in a collection manifest, with its tenancy, personal data and erasure behaviour. A migration history and lock are added to them. The full list, fields and indexes are in `nithly-server/docs/architecture.md`.
 
@@ -110,7 +110,7 @@ Timestamps are stored in UTC. Lists use indexed, workspace-scoped queries with b
 12. **Campaign results:** a request reads the campaign's names → counts visits, conversions and timelines carrying them, through the same counting code as Reports. New or existing is marked once, in the transaction that joins a response to its contact.
 13. **A workflow:** `submission.changed` → a job reads which workflows were on when the response arrived, and by which version → one run per workflow, in one transaction → one job per action. A change to the response, or pausing, stops what hasn't begun in the same way.
 14. **A confirmation email:** one transaction checks everything again, counts it against every limit and records the attempt → the email goes to the provider with that record's ID as its idempotency key → the answer is recorded. No answer is recorded as unknown, never as failed. The provider's signed reports then move it on, in any order.
-15. **A restored backup:** every 10 seconds servers raise a number in the database, then in the safety ledger → a database behind its ledger, or another than it knows, puts every server in recovery mode: 503, no jobs, no email → an operator's command takes away again, from the ledger, what the backup brought back → everything starts again; email from businesses is resumed on its own.
+15. **A restored backup:** every 10 seconds servers raise a number in the database, then in the safety ledger → a database behind its ledger, or another than it knows, puts every server in recovery mode: 503, no jobs, no email → an operator's command takes away again, from the ledger, what the backup brought back: access, deleted records, opt-outs → everything starts again; email from businesses is resumed on its own.
 
 ## 6. Cross-cutting design
 
@@ -173,7 +173,7 @@ Each repository's CI runs lint, format, typecheck, tests and the build. The serv
 ## 10. Open architecture decisions
 
 1. Production hosting, regions and data transfers (with the legal register).
-2. Backup retention and the restore procedure for deleted responses.
+2. Decided (2026-12-31): backups 35 days at most, the ledger 90, deletions repeated from it.
 3. A separate job worker process, if load or isolation needs it.
 4. The analytics data model and its retention, before the analytics plan.
 5. Moving queries from services into named repository methods, and splitting the largest services (refactoring, no behaviour change).

@@ -255,7 +255,7 @@ export const CreateLinkDialog = ({
           hint={
             options.forms.length === 0
               ? 'No form is published yet.'
-              : 'Nithly counts responses from this link, not visits to the form’s page.'
+              : 'Responses arrive as usual, but aren’t credited to the campaign. To credit them, link to a page on your website that has your form.'
           }
           error={problems['destination']}
           onChange={(formId) => change({ formId })}

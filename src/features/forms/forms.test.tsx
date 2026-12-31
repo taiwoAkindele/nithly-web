@@ -194,6 +194,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The server's answer while its safety record of a deletion can't be saved. */
+const pendingDeletion = () =>
+  Response.json(
+    {
+      code: 'deletion_pending',
+      message:
+        'The deletion is recorded but isn’t finished yet, because its safety record couldn’t be saved. Nithly keeps trying and will finish it. Try again to check.',
+      requestId,
+    },
+    { status: 503 },
+  );
+
 describe('forms directory', () => {
   it('lists forms with their status, from the side menu', async () => {
     const fetch = api(owner, (path) => {
@@ -996,6 +1008,24 @@ describe('form responses', () => {
     expect(deletes).toHaveLength(1);
   });
 
+  it('says when a deletion is recorded but not finished, and claims nothing more', async () => {
+    const responsePath = `${apiResponses}/${responseId}`;
+    const fetch = responsesApi(owner, (path, init) =>
+      path === responsePath && init?.method === 'DELETE' ? pendingDeletion() : undefined,
+    );
+    const { user, router } = open(`${editorPath}?tab=responses&response=${responseId}`, fetch);
+    const panel = within(await screen.findByRole('dialog', { name: 'tolu@example.test' }));
+    await user.click(panel.getByRole('button', { name: 'More actions for this response' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete response' }));
+    const confirm = within(
+      await screen.findByRole('alertdialog', { name: 'Delete this response?' }),
+    );
+    await user.click(confirm.getByRole('button', { name: 'Delete response' }));
+    expect(await confirm.findByText(/recorded but isn’t finished yet/)).toBeVisible();
+    expect(screen.queryByText('Response deleted.')).not.toBeInTheDocument();
+    expect(router.state.location.search).toContain('response=');
+  });
+
   it('says why a download didn’t start, and saves nothing', async () => {
     const exportPath = `${apiResponses}/exports`;
     const fetch = responsesApi(owner, (path, init) => {
@@ -1264,6 +1294,25 @@ describe('personal data requests', () => {
       await screen.findByText('Nothing in this workspace matches this address.'),
     ).toBeVisible();
     expect(sent(fetch, `${apiPersonal}/delete`)).toEqual([{ email: person, confirm: person }]);
+  });
+
+  it('says when erasing a person is recorded but not finished', async () => {
+    const fetch = api(owner, (path, init) => {
+      if (path === `${apiPersonal}/search` && init?.method === 'POST') return found([record()]);
+      if (path === `${apiPersonal}/delete` && init?.method === 'POST') return pendingDeletion();
+      return undefined;
+    });
+    const { user } = open(settingsPath, fetch);
+    await user.type(await screen.findByRole('textbox', { name: 'Email address' }), person);
+    await user.click(screen.getByRole('button', { name: 'Find records' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete all records' }));
+    const confirm = within(
+      await screen.findByRole('alertdialog', { name: 'Delete every record for this address?' }),
+    );
+    await user.type(confirm.getByRole('textbox', { name: 'Type the address to confirm' }), person);
+    await user.click(confirm.getByRole('button', { name: 'Delete all records' }));
+    expect(await confirm.findByText(/recorded but isn’t finished yet/)).toBeVisible();
+    expect(screen.queryByText(/^Erased/)).not.toBeInTheDocument();
   });
 
   it('withdraws marketing consent, and warns when there are too many records', async () => {

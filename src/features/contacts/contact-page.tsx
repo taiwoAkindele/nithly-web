@@ -162,7 +162,7 @@ const SourceValue = ({ source }: { source: ContactSource | null }) =>
       <p className="text-xs text-muted-foreground">{formatDateTime(source.at)}</p>
     </>
   ) : (
-    <span className="text-muted-foreground">Not known</span>
+    <span className="text-muted-foreground">No source</span>
   );
 
 const MarketingSection = ({

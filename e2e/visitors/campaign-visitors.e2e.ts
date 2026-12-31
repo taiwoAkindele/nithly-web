@@ -110,7 +110,7 @@ test.beforeAll(async ({ baseURL }, { project }) => {
     await ask('post', '/campaigns', {
       name: campaign.name,
       goals: [
-        { metric: 'conversions', target: 4 },
+        { metric: 'conversions', target: 3 },
         { metric: 'visits', target: 10 },
       ],
       operationId: randomUUID(),
@@ -286,7 +286,8 @@ test('refusing, withdrawing and arriving at the form itself: every form works, n
   await answerEmbed(other, 'withdrawn');
   await withdrawn.close();
 
-  // The campaign's link to the form's own page: credited, though no visit is counted there.
+  // The campaign's link straight to the form's own page: nobody agreed to anything there, so the
+  // response is received and has no source.
   const direct = await visitor(browser);
   const hosted = await direct.newPage();
   await hosted.goto(formLink);
@@ -295,8 +296,8 @@ test('refusing, withdrawing and arriving at the form itself: every form works, n
   // And the API without a visit: accepted, with no source.
   expect(await answerApi('nosource', null)).toBe(201);
 
-  await expectResults({ visits: 2, conversions: 4, measured: 2, converted: 1, newContacts: 2 });
-  for (const who of ['refused', 'withdrawn', 'nosource']) {
+  await expectResults({ visits: 2, conversions: 3, measured: 2, converted: 1, newContacts: 1 });
+  for (const who of ['refused', 'withdrawn', 'direct', 'nosource']) {
     expect(await responsesFrom(who), who).toHaveLength(1);
   }
 });
@@ -305,13 +306,13 @@ test('spam reviews move the rate, the goal, reports and contacts together, and b
   const ids = await responsesFrom('ngozi');
   expect(ids).toHaveLength(4);
   await review(ids, 'spam');
-  await expectResults({ visits: 2, conversions: 1, measured: 2, converted: 0 });
+  await expectResults({ visits: 2, conversions: 0, measured: 2, converted: 0 });
   const goalValue = async () =>
     (await results()).goals.find(({ metric }) => metric === 'conversions')?.value;
-  expect(await goalValue()).toBe(1);
+  expect(await goalValue()).toBe(0);
   await review(ids, 'not-spam');
-  await expectResults({ visits: 2, conversions: 4, measured: 2, converted: 1, newContacts: 2 });
-  expect(await goalValue()).toBe(4);
+  await expectResults({ visits: 2, conversions: 3, measured: 2, converted: 1, newContacts: 1 });
+  expect(await goalValue()).toBe(3);
 
   // Reports for this campaign, and its people, agree.
   expect(await ask('get', `/reports/traffic?days=1&campaignId=${campaign.id}`)).toMatchObject({
@@ -323,9 +324,7 @@ test('spam reviews move the rate, the goal, reports and contacts together, and b
       campaign: { id: campaign.id, contact: 'new' },
     }),
   );
-  expect(items.map((contact) => contact.email).sort()).toEqual(
-    [email('direct'), email('ngozi')].sort(),
-  );
+  expect(items.map((contact) => contact.email)).toEqual([email('ngozi')]);
 });
 
 /**
@@ -359,7 +358,7 @@ test('the campaign’s page, its export and the person’s history say the same'
   const region = page.getByRole('region', { name: 'Results' });
   await expect(region).toContainText('20%');
   await expect(region).toContainText('1 of 5 tracked visits');
-  await expect(page.getByRole('region', { name: 'Goals' })).toContainText('4 of 4 · Reached, 100%');
+  await expect(page.getByRole('region', { name: 'Goals' })).toContainText('3 of 3 · Reached, 100%');
 
   const { ticket } = (await ask('post', '/campaign-exports', { state: 'all' })) as {
     ticket: string;

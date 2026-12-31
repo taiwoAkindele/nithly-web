@@ -52,7 +52,7 @@ Amounts use the workspace's currency, which is chosen once, the first time someo
 
 ## Consent
 
-Campaigns follows what the business has set for each website ([product-analytics.md](product-analytics.md)) and adds nothing to it. Consent stays with the business and its own banner.
+Campaigns follows what the business has set for each website ([product-analytics.md](product-analytics.md)) and adds nothing to it. A response is credited to a campaign only when it was sent in a visit whose visitor accepted analytics. So a link that leads straight to a form's own page brings responses, and none of them are credited: nobody has agreed to anything there. Consent stays with the business and its own banner.
 
 ## Who can do what
 

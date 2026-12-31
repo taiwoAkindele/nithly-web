@@ -49,30 +49,16 @@ const Guide = ({ title, children }: { title: string; children: ReactNode }) => (
   </details>
 );
 
-/** Why analytics, or part of it, isn't working here: what's wrong, what still works, and the setting. */
-const problemText: Record<AnalyticsProblem, { title: string; text: string; setting?: string }> = {
-  switched_off: {
-    title: 'Analytics is switched off',
-    text: 'This Nithly deployment has analytics switched off, so the tracking code isn’t served and no visits are counted. Forms and conversions keep working.',
-    setting: 'ANALYTICS=off',
-  },
-  no_public_host: {
-    title: 'Analytics can’t run on this deployment',
-    text: 'There’s no public forms host to serve the tracking code and receive its events, so no visits are counted. Forms sent through the API and their conversions keep working.',
-    setting: 'PUBLIC_ORIGIN is not set',
-  },
-  arrival_context_off: {
-    title: 'Campaign links aren’t recorded without consent',
-    text: 'Arrival context is switched off for this Nithly deployment: responses from visitors who didn’t accept analytics have no source, even when they came from a campaign link.',
-    setting: 'ANALYTICS_ARRIVAL_CONTEXT=off',
-  },
+/** Nithly itself doesn't offer analytics here. A business can't change that, so nothing is shown. */
+const notOffered: ReadonlySet<AnalyticsProblem> = new Set(['switched_off', 'no_public_host']);
+export const offersAnalytics = ({ problems }: Pick<WebsiteAnalytics, 'problems'>) =>
+  !problems.some((problem) => notOffered.has(problem));
+
+/** Why visits aren't counted here, where the business can do something about it. */
+const problemText: Partial<Record<AnalyticsProblem, { title: string; text: string }>> = {
   website_analytics_off: {
     title: 'Visits aren’t counted on this website',
     text: 'An owner switched this website’s analytics off. Its tracking code sends nothing that’s kept. Forms and conversions keep working.',
-  },
-  website_arrival_context_off: {
-    title: 'Campaign links aren’t recorded without consent on this website',
-    text: 'An owner switched this off: responses from visitors who didn’t accept analytics have no source. Visits that accepted analytics are still linked.',
   },
   no_verified_domain: {
     title: 'Visits aren’t counted until the domain is verified',
@@ -86,16 +72,13 @@ const problemText: Record<AnalyticsProblem, { title: string; text: string; setti
 
 const Problems = ({ problems }: { problems: readonly AnalyticsProblem[] }) =>
   problems.map((problem) => {
-    const { title, text, setting } = problemText[problem];
+    const shown = problemText[problem];
     return (
-      <Alert key={problem} variant="warning" title={title}>
-        <p>{text}</p>
-        {setting && (
-          <p className="mt-1 text-xs text-muted-foreground">
-            Setting: <code>{setting}</code>
-          </p>
-        )}
-      </Alert>
+      shown && (
+        <Alert key={problem} variant="warning" title={shown.title}>
+          <p>{shown.text}</p>
+        </Alert>
+      )
     );
   });
 
@@ -191,8 +174,8 @@ const Recent = ({ environment }: { environment: Environment }) =>
  * A website's analytics: its tracking code, whether events arrive, today's use, the last events
  * (no identifiers), and how to connect a consent tool and the business's own forms.
  */
-/** The website's own switches, for owners: count visits, and record campaign links without consent. */
-const Switches = ({
+/** The website's own switch, for owners: whether its visits are counted. */
+const VisitSwitch = ({
   settings,
   canChange,
 }: {
@@ -202,55 +185,26 @@ const Switches = ({
   const saving = useFetcher<FormResult>();
   const pending = saving.state !== 'idle';
   useFeedback(saving);
-  const rows = [
-    {
-      key: 'enabled' as const,
-      label: 'Count visits on this website',
-      hint: 'The tracking code works only while this is on.',
-    },
-    {
-      key: 'arrivalContext' as const,
-      label: 'Record campaign links without analytics consent',
-      hint: 'Campaign tags and the referring site, with no identifier, kept with each response.',
-    },
-  ];
+  const label = 'Count visits on this website';
   return (
-    <ul className="divide-y divide-divider rounded-md border border-divider">
-      {rows.map(({ key, label, hint }) => (
-        <li
-          key={key}
-          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
-        >
-          <div className="min-w-0">
-            <p className="font-medium">{label}</p>
-            <p className="text-muted-foreground">
-              {settings[key] ? 'On' : 'Off'} · {hint}
-            </p>
-          </div>
-          {canChange && (
-            <saving.Form method="post">
-              <input type="hidden" name="intent" value="analytics" />
-              <input
-                type="hidden"
-                name="enabled"
-                value={String(key === 'enabled' ? !settings.enabled : settings.enabled)}
-              />
-              <input
-                type="hidden"
-                name="arrivalContext"
-                value={String(
-                  key === 'arrivalContext' ? !settings.arrivalContext : settings.arrivalContext,
-                )}
-              />
-              <Button type="submit" size="sm" variant="secondary" disabled={pending}>
-                {settings[key] ? 'Turn off' : 'Turn on'}
-                <span className="sr-only">: {label}</span>
-              </Button>
-            </saving.Form>
-          )}
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-divider px-4 py-3 text-sm">
+      <div className="min-w-0">
+        <p className="font-medium">{label}</p>
+        <p className="text-muted-foreground">
+          {settings.enabled ? 'On' : 'Off'} · The tracking code works only while this is on.
+        </p>
+      </div>
+      {canChange && (
+        <saving.Form method="post">
+          <input type="hidden" name="intent" value="analytics" />
+          <input type="hidden" name="enabled" value={String(!settings.enabled)} />
+          <Button type="submit" size="sm" variant="secondary" disabled={pending}>
+            {settings.enabled ? 'Turn off' : 'Turn on'}
+            <span className="sr-only">: {label}</span>
+          </Button>
+        </saving.Form>
+      )}
+    </div>
   );
 };
 
@@ -269,7 +223,7 @@ export const AnalyticsSection = ({
       </h2>
       <div className="mt-3 space-y-4 border-y border-divider py-4">
         <Problems problems={analytics.problems} />
-        <Switches settings={analytics.settings} canChange={canChange} />
+        <VisitSwitch settings={analytics.settings} canChange={canChange} />
         {!analytics.enabled || !analytics.scriptUrl || !production ? (
           analytics.problems.length === 0 && (
             <p className="text-sm text-muted-foreground">
@@ -363,12 +317,10 @@ export const AnalyticsSection = ({
                 Attribution is optional: a missing or wrong reference never stops a response. Use
                 the tracking code from the same website as your API key.
               </p>
-              {analytics.arrivalContext && (
-                <p>
-                  Campaign links (UTM tags) and the referring site are also recorded with each
-                  response, without any identifier, even when the visitor didn’t accept analytics.
-                </p>
-              )}
+              <p>
+                Responses from visitors who didn’t accept analytics have no source, even when they
+                came from a campaign link.
+              </p>
             </Guide>
             <Guide title="What this collects">
               <ul className="list-disc space-y-1 pl-5">

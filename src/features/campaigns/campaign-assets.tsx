@@ -117,8 +117,13 @@ const AddAssetDialog = ({
   );
 };
 
-const unitText = ({ unit, availability }: CampaignAsset, count: number) => {
-  if (!isKnown(availability)) return notCounted;
+const unitText = (
+  { unit, availability }: CampaignAsset,
+  count: number,
+  part: 'all' | 'campaign',
+) => {
+  // All of a form's conversions are always known. Which of them a campaign brought may not be.
+  if (!isKnown(availability) && !(unit === 'conversions' && part === 'all')) return notCounted;
   const word = unit === 'visits' ? 'visit' : 'conversion';
   return `${count.toLocaleString()} ${count === 1 ? word : `${word}s`}`;
 };
@@ -204,10 +209,10 @@ export const CampaignAssetsTab = ({
                       </span>
                     </th>
                     <TableCell className="px-3 text-right tabular-nums sm:px-4">
-                      {unitText(asset, asset.all)}
+                      {unitText(asset, asset.all, 'all')}
                     </TableCell>
                     <TableCell className="px-3 text-right tabular-nums sm:px-4">
-                      {unitText(asset, asset.fromCampaign)}
+                      {unitText(asset, asset.fromCampaign, 'campaign')}
                     </TableCell>
                     {canManage && (
                       <TableCell className="px-2 text-right">

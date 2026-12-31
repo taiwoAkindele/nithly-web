@@ -198,6 +198,8 @@ export const CampaignOverview = ({
 }) => {
   const { results, conversion, costs, contactsReady, availability, previous } = performance;
   const visitsKnown = isKnown(availability?.visits);
+  /** Whether a response could be credited to the campaign at all. If not, none isn't nought. */
+  const credited = isKnown(availability?.conversions);
   const rate = isKnown(availability?.rate) ? conversionRate(conversion) : null;
   const rateCovers = coverageText(availability?.rate);
   const visitsCover = coverageText(availability?.visits);
@@ -317,14 +319,24 @@ export const CampaignOverview = ({
           />
           <Figure
             label="New contacts"
-            value={results.newContacts.toLocaleString()}
+            value={<Known value={results.newContacts} availability={availability?.newContacts} />}
             change={moved('newContacts')}
-            note={people('new', results.newContacts)}
+            note={
+              credited
+                ? people('new', results.newContacts)
+                : coverageText(availability?.newContacts)
+            }
           />
           <Figure
             label="Existing contacts"
-            value={results.existingContacts.toLocaleString()}
-            note={people('existing', results.existingContacts) ?? 'People you already knew'}
+            value={
+              <Known value={results.existingContacts} availability={availability?.newContacts} />
+            }
+            note={
+              credited
+                ? (people('existing', results.existingContacts) ?? 'People you already knew')
+                : coverageText(availability?.newContacts)
+            }
           />
           <Figure
             label="Conversion rate"
@@ -389,13 +401,19 @@ export const CampaignOverview = ({
       )}
       {empty ? (
         <p className="rounded-md border border-divider bg-surface p-6 text-center text-sm">
-          Nothing recorded {view.period === 'all' ? 'yet' : 'in this period'}.{' '}
-          {campaign.names.length === 0 ? (
-            <Link to={linksPath} className="font-medium underline underline-offset-4">
-              Create a tracking link
-            </Link>
+          {campaign.names.length > 0 && !credited ? (
+            'Nithly can’t tell which responses this campaign brought in this period. That isn’t the same as none: every response is in its form, and reports show it with “No source”.'
           ) : (
-            'Results appear here once people use the campaign’s links.'
+            <>
+              Nothing recorded {view.period === 'all' ? 'yet' : 'in this period'}.{' '}
+              {campaign.names.length === 0 ? (
+                <Link to={linksPath} className="font-medium underline underline-offset-4">
+                  Create a tracking link
+                </Link>
+              ) : (
+                'Results appear here once people use the campaign’s links.'
+              )}
+            </>
           )}
         </p>
       ) : (
@@ -501,10 +519,10 @@ export const CampaignOverview = ({
         <ul className="mt-3 list-disc space-y-1 pl-5 text-muted-foreground">
           <li>QR code scans, only the visits and responses they lead to.</li>
           <li>WhatsApp chats, phone calls and visits to your shop.</li>
-          <li>Visits to a form’s own page. Its responses are counted.</li>
           <li>
-            The campaign, when someone who hasn’t accepted analytics opens another page before the
-            form.
+            Where a response came from, unless it was sent in a visit to your website that accepted
+            analytics. Responses from people who open a form’s own page straight from a link are
+            received with “No source”, and aren’t counted for the campaign.
           </li>
           <li>Visits older than your analytics retention period.</li>
         </ul>

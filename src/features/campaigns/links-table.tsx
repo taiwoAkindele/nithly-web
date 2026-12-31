@@ -91,13 +91,17 @@ const columnsFor = (orgId: string, oneCampaign: boolean): DataTableColumn<Tracki
     id: 'conversions',
     header: 'Conversions',
     className: 'text-right tabular-nums',
-    cell: ({ results }) => results.conversions.toLocaleString(),
+    cell: ({ results, availability }) => (
+      <Known value={results.conversions} availability={availability?.conversions} />
+    ),
   },
   {
     id: 'newContacts',
     header: 'New contacts',
     className: 'text-right tabular-nums',
-    cell: ({ results }) => results.newContacts.toLocaleString(),
+    cell: ({ results, availability }) => (
+      <Known value={results.newContacts} availability={availability?.newContacts} />
+    ),
   },
   {
     id: 'rate',

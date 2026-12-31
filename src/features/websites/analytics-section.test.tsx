@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
 import type { WebsiteAnalytics } from '@/api/contracts/contracts';
-import { AnalyticsSection, trackingSnippet } from './analytics-section';
+import { AnalyticsSection, offersAnalytics, trackingSnippet } from './analytics-section';
 
 const production = '0b0e5a8c-4f43-4c55-9d3e-6a1f2d3c4b5a';
 const development = '9a2c5f13-7d6e-4b8a-a1c2-3d4e5f6a7b8c';
@@ -21,7 +21,7 @@ const usage = (accepted: number, rejected = {}) => ({
 const action = vi.fn(async ({ request }: { request: Request }) => {
   const fields = await request.formData();
   return {
-    notice: `saved ${String(fields.get('enabled'))} ${String(fields.get('arrivalContext'))}`,
+    notice: `saved ${String(fields.get('enabled'))}`,
   };
 });
 const render = (element: ReactElement) =>
@@ -34,8 +34,8 @@ const render = (element: ReactElement) =>
   );
 const analytics = (overrides: Partial<WebsiteAnalytics> = {}): WebsiteAnalytics => ({
   enabled: true,
-  arrivalContext: true,
-  settings: { enabled: true, arrivalContext: true },
+  arrivalContext: false,
+  settings: { enabled: true, arrivalContext: false },
   problems: [],
   scriptUrl,
   environments: [
@@ -130,58 +130,42 @@ describe('the website’s Analytics panel', () => {
     ).toBeVisible();
   });
 
-  it('says exactly why analytics is off or can’t run, with the setting', () => {
-    const { unmount } = render(
-      <AnalyticsSection
-        analytics={analytics({ enabled: false, scriptUrl: null, problems: ['switched_off'] })}
-      />,
-    );
-    expect(screen.getByText('Analytics is switched off')).toBeVisible();
-    expect(screen.getByText('ANALYTICS=off')).toBeVisible();
-    expect(screen.queryByLabelText('Tracking code')).not.toBeInTheDocument();
-    unmount();
-
-    render(
-      <AnalyticsSection
-        analytics={analytics({ enabled: false, scriptUrl: null, problems: ['no_public_host'] })}
-      />,
-    );
-    expect(screen.getByText('Analytics can’t run on this deployment')).toBeVisible();
-    expect(screen.getByText('PUBLIC_ORIGIN is not set')).toBeVisible();
+  it('isn’t offered where Nithly doesn’t run analytics: a business can’t change that', () => {
+    expect(offersAnalytics(analytics())).toBe(true);
+    expect(offersAnalytics(analytics({ problems: ['website_analytics_off'] }))).toBe(true);
+    expect(offersAnalytics(analytics({ problems: ['switched_off'] }))).toBe(false);
+    expect(offersAnalytics(analytics({ problems: ['no_public_host'] }))).toBe(false);
   });
 
   it('keeps the tracking code while saying what limits it', () => {
     render(
       <AnalyticsSection
         analytics={analytics({
-          arrivalContext: false,
+          // The first is from an earlier server, and says nothing a business needs.
           problems: ['arrival_context_off', 'no_verified_domain'],
         })}
       />,
     );
-    expect(screen.getByText('Campaign links aren’t recorded without consent')).toBeVisible();
-    expect(screen.getByText('ANALYTICS_ARRIVAL_CONTEXT=off')).toBeVisible();
+    expect(screen.getAllByText(/aren’t (recorded|counted) (until|without)/)).toHaveLength(1);
     expect(screen.getByText('Visits aren’t counted until the domain is verified')).toBeVisible();
     expect(screen.getByLabelText('Tracking code')).toBeInTheDocument();
   });
 
-  it('lets owners switch the website’s analytics and arrival context; others only see them', async () => {
+  it('lets owners switch the website’s analytics; others only see them', async () => {
     const user = userEvent.setup();
     const { unmount } = render(<AnalyticsSection analytics={analytics()} canChange />);
-    expect(screen.getByText('Count visits on this website')).toBeVisible();
+    expect(screen.queryByText(/without analytics consent/)).not.toBeInTheDocument();
     await user.click(
-      screen.getByRole('button', {
-        name: 'Turn off: Record campaign links without analytics consent',
-      }),
+      screen.getByRole('button', { name: 'Turn off: Count visits on this website' }),
     );
-    expect(await screen.findByText('saved true false')).toBeVisible();
+    expect(await screen.findByText('saved false')).toBeVisible();
     unmount();
 
     render(
       <AnalyticsSection
         analytics={analytics({
           enabled: false,
-          settings: { enabled: false, arrivalContext: true },
+          settings: { enabled: false, arrivalContext: false },
           problems: ['website_analytics_off'],
         })}
       />,

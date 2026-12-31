@@ -44,7 +44,7 @@ import {
 } from './website-shared';
 import { DomainPanel } from './domain-panel';
 import { ApiKeysSection } from './api-keys-section';
-import { AnalyticsSection } from './analytics-section';
+import { AnalyticsSection, offersAnalytics } from './analytics-section';
 
 /* ------------------------------------------------------------------ detail */
 
@@ -128,7 +128,8 @@ export const manageWebsite = async ({
       case 'analytics': {
         const input = websiteAnalyticsSettings.safeParse({
           enabled: fields.get('enabled') === 'true',
-          arrivalContext: fields.get('arrivalContext') === 'true',
+          // Retired. The server still asks for it, and does nothing with it.
+          arrivalContext: false,
         });
         if (!input.success) {
           return { error: { message: 'That change is unavailable.', requestId: undefined } };
@@ -308,7 +309,7 @@ export const WebsitePage = () => {
             result={keys}
           />
         )}
-        {analytics && (
+        {analytics && offersAnalytics(analytics) && (
           <AnalyticsSection
             analytics={analytics}
             canChange={can(organization, 'websites.update') && active}

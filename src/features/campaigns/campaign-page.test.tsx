@@ -207,6 +207,26 @@ describe('a campaign’s overview', () => {
     expect(screen.getByText(/That isn’t the same as no visits/)).toBeVisible();
   });
 
+  it('tells responses that can’t be credited from none at all', async () => {
+    const never = { state: 'unavailable', from: null } as const;
+    showing({
+      results: {
+        ...{ visits: 0, conversions: 0, newContacts: 0 },
+        ...{ existingContacts: 0, contactsUnknown: 0 },
+      },
+      conversion: { measured: 0, converted: 0 },
+      availability: covers({ visits: never, rate: never, conversions: never, newContacts: never }),
+    });
+    const region = await screen.findByRole('region', { name: 'Results' });
+    for (const label of ['Visits', 'Conversions', 'New contacts', 'Existing contacts']) {
+      expect(figure(region, label)).toHaveTextContent('Not counted');
+      expect(figure(region, label)).not.toHaveTextContent(/\b0\b/);
+    }
+    expect(screen.getByText(/can’t tell which responses this campaign brought/)).toHaveTextContent(
+      'reports show it with “No source”',
+    );
+  });
+
   it('says where a rate starts, and works with a server that doesn’t say what it covers', async () => {
     const { availability: _availability, previous: _previous, ...older } = performance();
     void [_availability, _previous];

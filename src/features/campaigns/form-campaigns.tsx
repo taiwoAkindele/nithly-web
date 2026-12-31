@@ -33,7 +33,7 @@ const AddToCampaignDialog = ({
   return (
     <FormDialog
       title="Add to a campaign"
-      description="The campaign then shows how this form is doing. To credit responses to it, share the form with the campaign’s tracking links."
+      description="The campaign then shows how this form is doing. To credit responses to it, share the campaign’s tracking links to a page of your website that shows the form. A link straight to the form’s own page can’t be credited: those responses show “No source”."
       submit="Add to campaign"
       busyText="Adding…"
       fetcher={adding}
@@ -81,7 +81,7 @@ export const FormCampaigns = ({
       <p className="text-sm text-muted-foreground">
         {used.length === 0
           ? 'This form isn’t part of a campaign.'
-          : 'Share the form with a campaign’s tracking links to see what each place brings.'}
+          : 'To see what each place brings, share a campaign’s tracking links to a page of your website that shows this form. Responses on the form’s own page show “No source”.'}
       </p>
       {used.length > 0 && (
         <ul className="divide-y divide-divider border-y border-divider text-sm">

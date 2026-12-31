@@ -76,7 +76,9 @@ const cells: Record<Column, (row: CampaignRow) => React.ReactNode> = {
   conversions: ({ results, availability }) => (
     <Known value={results.conversions} availability={availability?.conversions} />
   ),
-  newContacts: ({ results }) => results.newContacts.toLocaleString(),
+  newContacts: ({ results, availability }) => (
+    <Known value={results.newContacts} availability={availability?.newContacts} />
+  ),
   visits: ({ results, availability }) => (
     <Known value={results.visits} availability={availability?.visits} />
   ),
@@ -321,7 +323,8 @@ const CampaignsList = ({
       />
       <p className="mt-3 text-sm text-muted-foreground">
         Results are everything recorded, by the visit each response was sent in. The conversion rate
-        is the share of tracked visits that sent one; a dash means visits weren’t counted.
+        is the share of tracked visits that sent one; a dash means that Nithly can’t tell, not that
+        there were none.
         {result?.items.some(
           ({ availability }) => availability?.newContacts.state === 'processing',
         ) &&
