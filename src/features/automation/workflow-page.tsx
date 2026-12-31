@@ -46,6 +46,7 @@ import { automationPath, statusBadge } from './automation-words';
 import { RunsTable } from './runs-table';
 import { RenameWorkflowDialog, WorkflowStateDialog, type StateChange } from './workflow-dialogs';
 import { WorkflowSetup, type WorkflowDraft } from './workflow-editor';
+import { WorkflowVersions } from './workflow-versions';
 
 type Loaded = Awaited<ReturnType<typeof loadWorkflow>>;
 
@@ -83,7 +84,7 @@ const Summary = ({
         <ul className="list-disc space-y-1 pl-5">
           {actions.includes('email.confirmation') && (
             <li className="wrap-anywhere">
-              send the person a confirmation email{sender && ` from ${sender}`}
+              send a confirmation email{sender && ` from ${sender}`}, if the person asks for one
             </li>
           )}
           {actions.includes('contact.add_tags') && <li>add tags to their contact</li>}
@@ -177,6 +178,7 @@ const WorkflowView = ({
   sending,
   tab,
   history,
+  versions,
 }: Loaded) => {
   const orgId = organization.id;
   const { pathname } = useLocation();
@@ -388,13 +390,16 @@ const WorkflowView = ({
         <RunsTable organization={organization} view={history} address={address} />
       )}
       {tab === 'settings' && (
-        <Details
-          orgId={orgId}
-          workflow={workflow}
-          editable={editable}
-          canReadForms={can(organization, 'forms.read')}
-          onRename={() => setDialog('rename')}
-        />
+        <div className="max-w-3xl min-w-0 space-y-10">
+          <Details
+            orgId={orgId}
+            workflow={workflow}
+            editable={editable}
+            canReadForms={can(organization, 'forms.read')}
+            onRename={() => setDialog('rename')}
+          />
+          <WorkflowVersions view={versions} tags={options.tags} replyAddresses={replyAddresses} />
+        </div>
       )}
 
       {dialog === 'rename' && (

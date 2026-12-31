@@ -67,7 +67,7 @@ An authorised business user verifies a website, publishes a form, receives a val
 | Conversion reporting | Built | Counts of server-confirmed conversions by period, website, form and entry point, and where they came from (first touch or converting visit) for hosted, embedded and API forms |
 | Contacts | Built | One contact per email, from forms, by hand or a CSV; search, filters, saved views, bulk changes, owners, tags, notes, timeline, sources, marketing preference, import and export |
 | Campaigns | Built | Campaigns with states, goals and budgets; tracking links with QR codes; results by channel, link and form; the contacts each brought; older links brought in by name |
-| Automation | Built (confirmation emails for selected workspaces first) | Workflows that tag the contact and email a confirmation when a form is sent; versions, history, delivery status, tests, reply addresses |
+| Automation | Built (confirmation emails for every workspace, once Nithly starts sending) | Workflows that tag the contact and email a confirmation when a form is sent; versions, history, delivery status, tests, reply addresses |
 | Integrations | Built | Scoped website API keys, server submissions and setup guidance |
 
 ## 5. Requirements and acceptance criteria (built)
@@ -151,10 +151,13 @@ An authorised business user verifies a website, publishes a form, receives a val
 - Pausing and archiving stop what hasn't begun for good. Nothing from a paused period runs later.
 - One response is confirmed at most once, whatever is repeated, however servers stop, and after a restored backup. When Nithly can't know whether an email went, it says so and doesn't send again.
 - Every email names the business, says why it came and can be stopped. A stop covers that business only and changes no marketing consent.
-- Limits per person, form, API key, workspace and for everyone; sending stops by itself on a few complaints or bounces: first the workflow, then the workspace, then everyone. Support can allow, limit, hold or stop at once, without a deployment, and every such decision is audited.
-- After a restored backup, confirmation emails stay stopped until support has checked each workspace.
+- Limits per person, form, API key, workspace and for everyone; sending stops by itself on a few complaints or bounces: first the workflow, then the workspace, then everyone. Support can limit, hold or stop at once, without a deployment, and every such decision is audited.
+- A confirmation goes only to a person who asked for it, with an unticked box on the form or through the integration. Without it the response counts as usual and no email is sent. It isn't marketing consent.
+- After a restored backup nothing runs, forms and the API included, until an operator has put back what was taken away since. Where that can't be known, access is cut back and email stays off until people have checked.
 - Tagging contacts works on its own: it needs no email to be set up or allowed.
-- Confirmation emails start with selected workspaces. Opening them to all is one setting, not a release.
+- Confirmation emails are for every workspace, without approval one by one. They can be written, published and turned on before Nithly sends any; the page then says so. Sending starts once, by one audited command.
+- The business chooses the sender's name, always shown "via Nithly". Names that pass for somebody else are refused.
+- Every published version can be read.
 - The history shows what happened and what to do about it, and holds no address, answer or message. It shows no opening or completion rates.
 - **Acceptance:** server tests for which responses count, versions, pausing, concurrency, retries, limits, abuse, reports, stops, erasure, restore and permissions; drills with killed servers and a real backup; dashboard tests; the browser journey; accessibility at three sizes in light and dark. Details: [product-automation.md](product-automation.md).
 
@@ -197,11 +200,12 @@ Real data collection stays off until all of these are done; product development 
 4. Each business has completed its onboarding contracts (service agreement, DPA, SLA) outside Nithly.
 5. **Analytics legal decisions A1–A4** (`Nithly-analytics-decision-pack.md`): tracking consent rules, analytics in the processing agreement, the notice businesses give visitors, and arrival context without consent. Analytics and arrival context are **on by default** (owner decision, 2026-12-26), so these are decided before go-live; each can be switched off (`ANALYTICS`, `ANALYTICS_ARRIVAL_CONTEXT`) if the decisions require it.
 6. **Confirmation emails**, before the first real one (`nithly-server/docs/runbooks/customer-email.md`):
-   - Resend's written confirmation that its acceptable use policy allows them;
+   - the opt-in box seen on a published form and in each API customer's own form (Resend requires opt-in, and approves no use cases);
+   - the safety ledger, on a cluster of its own;
    - the sending subdomain with SPF, DKIM and DMARC, its own key, and the reports endpoint, tried in staging;
    - the restore drill on the real database service;
-   - an alert on `/api/v1/health/email` and somebody who gets it;
-   - limits that suit the plan. On the free plan, 60 a day for all businesses together.
+   - alerts on `/api/v1/health/email`, `/account-email` and `/recovery`, and somebody who gets them;
+   - limits that suit the plan. On the free plan, up to 45 a day for all businesses together, after sign-in (40 with security email) and team notifications (15).
 
 ## 10. Decisions needed
 

@@ -1,6 +1,6 @@
 # System Architecture Document (SAD): Nithly marketing platform
 
-Version 0.5 · 30 December 2026 · **Draft for owner approval**. 0.2 adds the foundation remediation: configuration, migrations, scopes, contexts, events, erasure, contract ownership and the hosting contract. 0.3: the dashboard calls the API on its own origin (`VITE_API_ORIGIN`, `API_ORIGIN`) instead of through the dashboard host. 0.4: automation and email from businesses. 0.5: email limits changed while running, restored backups, health of sign-in email.
+Version 0.6 · 31 December 2026 · **Draft for owner approval**. 0.2 adds the foundation remediation: configuration, migrations, scopes, contexts, events, erasure, contract ownership and the hosting contract. 0.3: the dashboard calls the API on its own origin (`VITE_API_ORIGIN`, `API_ORIGIN`) instead of through the dashboard host. 0.4: automation and email from businesses. 0.5: email limits changed while running, restored backups, health of sign-in email. 0.6: the safety ledger and recovery mode, one count of all email, confirmations for every workspace.
 
 Companions: [PRD](PRD.md) (what and why), [SEC](SEC.md) (protection requirements; governs conflicts). Detailed, code-level references live with the server: `nithly-server/docs/architecture.md`, `authorization.md`, `privacy-operations.md`, `configuration.md`, `deployment.md`, `api/` and `runbooks/`. The engineering rules for both repositories are in `nithly-server/docs/engineering-standards.md`. The legacy `docs/SAD.md` describes the earlier password manager.
 
@@ -66,7 +66,7 @@ Statements are marked **Built**, **Planned** or **Decision needed**.
 
 ## 4. Data
 
-One MongoDB database per deployment, under any name. The name is configuration and decides nothing else.
+One MongoDB database per deployment, under any name. The name is configuration and decides nothing else. Beside it, a very small safety ledger on another cluster holds only what is needed to notice a restored backup and put it right; addresses in it are keyed digests, kept 90 days.
 
 There are 60 collections, each owned by one repository and declared in a collection manifest, with its tenancy, personal data and erasure behaviour. A migration history and lock are added to them. The full list, fields and indexes are in `nithly-server/docs/architecture.md`.
 
@@ -110,6 +110,7 @@ Timestamps are stored in UTC. Lists use indexed, workspace-scoped queries with b
 12. **Campaign results:** a request reads the campaign's names → counts visits, conversions and timelines carrying them, through the same counting code as Reports. New or existing is marked once, in the transaction that joins a response to its contact.
 13. **A workflow:** `submission.changed` → a job reads which workflows were on when the response arrived, and by which version → one run per workflow, in one transaction → one job per action. A change to the response, or pausing, stops what hasn't begun in the same way.
 14. **A confirmation email:** one transaction checks everything again, counts it against every limit and records the attempt → the email goes to the provider with that record's ID as its idempotency key → the answer is recorded. No answer is recorded as unknown, never as failed. The provider's signed reports then move it on, in any order.
+15. **A restored backup:** every 10 seconds servers raise a number in the database, then in the safety ledger → a database behind its ledger, or another than it knows, puts every server in recovery mode: 503, no jobs, no email → an operator's command takes away again, from the ledger, what the backup brought back → everything starts again; email from businesses is resumed on its own.
 
 ## 6. Cross-cutting design
 

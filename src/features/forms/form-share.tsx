@@ -253,6 +253,12 @@ const ServerSubmissionGuide = ({
           </div>
         )}
         <p className="text-sm text-muted-foreground">
+          If a workflow confirms this form’s responses by email, offer that with an unticked
+          checkbox of your own, such as “Receive an email confirming your submission”. Send{' '}
+          <code>confirmationEmail: true</code> only for people who tick it. Without it, the response
+          is accepted and no email is sent.
+        </p>
+        <p className="text-sm text-muted-foreground">
           Save the JSON body in <code>submission.json</code>. Use the same submission ID for every
           retry of that response.
         </p>

@@ -101,6 +101,7 @@ const reasons: Record<string, string> = {
   version_unreadable: 'Nithly couldn’t read this version of the workflow. Publish it again.',
   attempts_exhausted: 'It didn’t work after several tries.',
   // About the email.
+  confirmation_not_requested: 'The person didn’t ask for a confirmation email.',
   recipient_changed:
     'The email address was corrected after sending began, so it wasn’t sent again.',
   recipient_stopped: 'This person asked not to get these emails from you.',
@@ -108,7 +109,7 @@ const reasons: Record<string, string> = {
   recipient_recent: 'This person already got this confirmation in the last 24 hours.',
   recipient_limit: 'This person already got several confirmations in the last 24 hours.',
   workspace_limit: 'Your workspace reached its daily limit for these emails.',
-  email_capacity: 'Too many emails were being sent for it to go in time.',
+  email_capacity: 'There was no room to send more emails in time.',
   email_pace: 'Too many emails were being sent for it to go in time.',
   email_burst: 'Too many responses came at once for it to go in time.',
   email_service: 'The email service didn’t take it in time.',
@@ -118,8 +119,8 @@ const reasons: Record<string, string> = {
     'Nithly recovered its records after this was due, so it may or may not have been sent.',
   too_late: 'It couldn’t be sent soon enough after the response.',
   api_key_revoked: 'The API key that sent the response was revoked.',
-  email_off: 'Confirmation emails aren’t available on Nithly yet.',
-  email_not_enabled: 'Confirmation emails aren’t switched on for this workspace yet.',
+  email_off: 'Confirmation emails weren’t being sent yet when this response arrived.',
+  email_not_enabled: 'Confirmation emails are turned off for this workspace.',
   email_held: 'Nithly has stopped this workspace’s confirmation emails.',
   email_workflow_held: 'Nithly stopped this workflow’s emails, and it was too late afterwards.',
   email_paused: 'Nithly paused confirmation emails for everyone, and it was too late afterwards.',
@@ -128,7 +129,7 @@ const reasons: Record<string, string> = {
 /** The same while it can still happen. */
 const waitingReasons: Record<string, string> = {
   contact_pending: 'Waiting for the contact to be created.',
-  email_capacity: 'Many emails are being sent. This one is waiting its turn.',
+  email_capacity: 'There is no room to send more emails now. Nithly tries again for a few hours.',
   email_pace: 'Many emails are being sent. This one is waiting its turn.',
   email_burst: 'Many responses came at once. This email is waiting its turn.',
   email_service: 'The email service isn’t answering. Nithly keeps trying for a few hours.',
@@ -170,14 +171,16 @@ const issues: Record<string, string> = {
   tag_deleted: 'One of its tags was deleted. The others are still added.',
   subject_missing: 'Write a subject.',
   message_missing: 'Write a message.',
+  sender_misleading:
+    'Use your business’s own name as the sender name: not Nithly’s, another company’s, a web or email address, or only a word like “Support”.',
   link_in_text: 'Leave web addresses out of the subject and message. Use the link instead.',
   link_label_missing: 'Give the link its text.',
   link_not_yours:
     'The link must be a page of one of your verified websites, starting with https://.',
   reply_address_unavailable: 'Choose a confirmed reply address, or none.',
-  email_off: 'Confirmation emails aren’t available on Nithly yet.',
-  email_not_enabled:
-    'Confirmation emails aren’t switched on for this workspace yet. Contact Nithly support to ask for them.',
+  email_off:
+    'Confirmation emails aren’t being sent yet. You can turn this on now: they start with responses that arrive once sending begins.',
+  email_not_enabled: 'Confirmation emails are turned off for this workspace. Contact support.',
   email_held: 'Nithly has stopped this workspace’s confirmation emails. Contact support.',
   email_workflow_held: 'Nithly has stopped this workflow’s emails. Contact support.',
   email_paused: 'Nithly has paused confirmation emails for everyone. They wait for a few hours.',
@@ -188,10 +191,13 @@ export const issueText = (code: string) => issues[code] ?? 'This part needs to b
 
 export const sendingText: Record<EmailSending['state'], { label: string; note: string }> = {
   ready: { label: 'On', note: 'Workflows can email people who respond to your forms.' },
-  off: { label: 'Not available yet', note: 'Confirmation emails aren’t available on Nithly yet.' },
+  off: {
+    label: 'Not sending yet',
+    note: 'You can write workflows and turn them on now. Emails start with responses that arrive once sending begins.',
+  },
   not_enabled: {
-    label: 'Not switched on',
-    note: 'Nithly is opening confirmation emails to a few workspaces first. Contact support to ask for them.',
+    label: 'Turned off',
+    note: 'They are turned off for this workspace. Everything else in your workflows goes on. Contact support.',
   },
   held: {
     label: 'Stopped',

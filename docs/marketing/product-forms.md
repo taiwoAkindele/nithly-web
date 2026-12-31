@@ -17,7 +17,7 @@ A form collects enquiries on a business's website, without the analytics script 
 
 A form has six tabs: **Editor**, **Share**, **Responses**, **Automation**, **Analytics** and **Settings**. People see the ones their access covers.
 
-- **Automation:** the form's confirmation email and tags ([product-automation.md](product-automation.md)).
+- **Automation:** the form's confirmation email and tags ([product-automation.md](product-automation.md)). While a confirmation is on and being sent, the published form has an optional box to ask for it.
 - **Analytics:** the form's own conversions, by period, entry point and source. Visits can't be tied to one form, so it shows no completion rate.
 
 ## Workspace settings

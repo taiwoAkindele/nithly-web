@@ -13,6 +13,7 @@ import {
   runsPage,
   sending,
   tagsAction,
+  versionsPage,
   workflow,
   workflowId,
   workflowOptions,
@@ -166,6 +167,67 @@ describe('setting a workflow up', () => {
     expect(sent(fetch, `/workflows/${workflowId}/publish`)).toEqual([
       { revision: 2, activate: true },
     ]);
+  });
+
+  it('takes a sender name, and shows what each published version said', async () => {
+    const fetch = keeping(workflow({ ...neverOn, revision: 1 }));
+    const { user } = open(path, fetch);
+    await user.type(await screen.findByLabelText('Sender name'), 'Ada from Riverbend');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('Ready to turn on');
+    expect(sent(fetch, `/workflows/${workflowId}`, 'PATCH')).toEqual([
+      expect.objectContaining({
+        actions: [{ ...emailAction, fromName: 'Ada from Riverbend' }, tagsAction],
+      }),
+    ]);
+    cleanup();
+
+    const settings = open(`${path}?tab=settings`, automationServer());
+    const versions = within(await screen.findByRole('region', { name: 'Published versions' }));
+    expect(versions.getByText('Current')).toBeVisible();
+    await settings.user.click(versions.getByRole('button', { name: 'View version 1' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Version 1' }));
+    expect(dialog.getByText('Ada from Riverbend')).toBeVisible();
+    expect(dialog.getByText('First words')).toBeVisible();
+    expect(dialog.getByText('Wholesale, 1 tag deleted since')).toBeVisible();
+  });
+
+  it('pages through versions, and opens the settings of a server that has none to give', async () => {
+    const many = automationServer((at, _init, url) =>
+      at.endsWith('/versions')
+        ? versionsPage(Number(url.searchParams.get('page')) === 1 ? 1 : 2, 12)
+        : undefined,
+    );
+    const { user, router } = open(`${path}?tab=settings`, many);
+    await user.click(await screen.findByRole('link', { name: 'Older versions' }));
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=settings&versions=2'));
+    expect(await screen.findByRole('link', { name: 'Newer versions' })).toBeVisible();
+    cleanup();
+    open(
+      `${path}?tab=settings`,
+      automationServer((at) =>
+        at.endsWith('/versions')
+          ? Response.json({ code: 'not_found', message: 'Not found.', requestId }, { status: 404 })
+          : undefined,
+      ),
+    );
+    expect(await screen.findByText('Versions can’t be shown right now')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Rename' })).toBeVisible();
+  });
+
+  it('can be turned on while Nithly sends no emails yet, and says so', async () => {
+    open(
+      path,
+      keeping(
+        workflow({
+          ...neverOn,
+          issues: [{ code: 'email_off', blocking: false, actionId: emailAction.id }],
+        }),
+      ),
+    );
+    expect(await screen.findByText('Worth knowing')).toBeVisible();
+    expect(screen.getByText(/aren’t being sent yet. You can turn this on now/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Turn on' })).toBeEnabled();
   });
 
   it('says what is in the way, and keeps an active workflow to its form', async () => {
@@ -409,7 +471,7 @@ describe('email settings', () => {
     ]);
   });
 
-  it('says that a workspace isn’t part of the pilot, and lets others only look', async () => {
+  it('says that sending is turned off for a workspace, and lets others only look', async () => {
     open(
       '/settings/email',
       automationServer(
@@ -420,7 +482,7 @@ describe('email settings', () => {
         member('automation.read', 'automation.manage'),
       ),
     );
-    expect(await screen.findByText('Not switched on')).toBeVisible();
+    expect(await screen.findByText('Turned off')).toBeVisible();
     expect(screen.queryByText(/of 100/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument();
   });

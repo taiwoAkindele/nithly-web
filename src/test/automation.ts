@@ -18,6 +18,7 @@ export const replyId = 'e52c5f13-7d6e-4b8a-a1c2-3d4e5f6a7b8c';
 export const emailAction = {
   id: emailActionId,
   type: 'email.confirmation' as const,
+  fromName: null,
   subject: 'We have your order',
   message: 'Thank you. We will call you today.',
   link: null,
@@ -113,6 +114,35 @@ export const run = (overrides: Partial<WorkflowRun> = {}): WorkflowRun => ({
   ],
   ...overrides,
 });
+/** What was published of the workflow, newest first. */
+export const versionsPage = (page = 1, total = 2) =>
+  Response.json({
+    items:
+      page === 1
+        ? [
+            {
+              version: total,
+              publishedAt: at,
+              publishedBy: ada,
+              current: true,
+              actions: [emailAction, tagsAction],
+            },
+            {
+              version: 1,
+              publishedAt: at,
+              publishedBy: null,
+              current: false,
+              actions: [
+                { ...emailAction, fromName: 'Ada from Riverbend', subject: 'First words' },
+                { ...tagsAction, tagIds: [wholesale, runId] },
+              ],
+            },
+          ]
+        : [],
+    total,
+    page,
+    pageSize: 10,
+  });
 export const runsPage = (items: WorkflowRun[], total = items.length) =>
   Response.json({ items, total, page: 1, pageSize: 20, capped: false });
 export const sending = (overrides: Partial<EmailSending> = {}): EmailSending => ({
@@ -145,6 +175,8 @@ export const automationServer = (handle: Handler = () => undefined, workspace = 
         return Response.json(workflowOptions());
       case `~/workflows/${workflowId}`:
         return Response.json(workflow());
+      case `~/workflows/${workflowId}/versions`:
+        return versionsPage(Number(url.searchParams.get('page')));
       case '~/workflow-runs/search':
         return runsPage([run()]);
       case `~/workflow-runs/${runId}`:

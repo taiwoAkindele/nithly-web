@@ -14,6 +14,7 @@ import {
   workflowRef,
   workflowRun,
   workflowRunPage,
+  workflowVersionPage,
   type answerReplyAddress,
   type createWorkflow,
   type EmailContent,
@@ -44,6 +45,12 @@ export const automationApi = {
     request(at(orgId, '/options'), workflowOptions, signal),
   workflow: (orgId: string, workflowId: string, signal: AbortSignal) =>
     request(at(orgId, `/${workflowId}`), workflowDetail, signal),
+  versions: (
+    orgId: string,
+    workflowId: string,
+    query: { page: number; pageSize: number },
+    signal: AbortSignal,
+  ) => request(at(orgId, `/${workflowId}/versions${params(query)}`), workflowVersionPage, signal),
   create: (orgId: string, body: z.input<typeof createWorkflow>, signal: AbortSignal) =>
     request(at(orgId), workflowRef, signal, body),
   update: (

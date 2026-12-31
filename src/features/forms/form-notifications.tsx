@@ -32,6 +32,14 @@ const reasonText = (delivery: NotificationDelivery) => {
       return 'Notification email is off on this server.';
     case 'attempts_exhausted':
       return 'Stopped after several tries.';
+    case 'no_capacity':
+      return delivery.status === 'pending'
+        ? 'There is no room to send more emails now. Nithly tries again later.'
+        : 'There was no room to send more emails for a day.';
+    case 'email_service':
+      return delivery.status === 'pending'
+        ? 'The email service isn’t taking emails now. Nithly tries again later.'
+        : 'The email service took no emails for a day.';
     case 'timeout':
     case 'network':
       return 'The email service didn’t answer in time.';

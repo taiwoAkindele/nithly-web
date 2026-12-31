@@ -139,7 +139,7 @@ export const EmailSettingsPage = () => {
             <SettingsRow label="Sent from">
               <span className="wrap-anywhere">{sending.sender}</span>
               <p className="mt-1 text-muted-foreground">
-                Your workspace’s name is shown as the sender.
+                Shown with your workspace’s name, or the sender name a workflow sets.
               </p>
             </SettingsRow>
           )}

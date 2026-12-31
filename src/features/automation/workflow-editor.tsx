@@ -39,7 +39,8 @@ type Email = Extract<WorkflowAction, { type: 'email.confirmation' }>;
 type Tags = Extract<WorkflowAction, { type: 'contact.add_tags' }>;
 export type WorkflowDraft = WorkflowDetail['draft'];
 
-const contentOf = ({ subject, message, link, replyToId }: Email): EmailContent => ({
+const contentOf = ({ fromName, subject, message, link, replyToId }: Email): EmailContent => ({
+  fromName,
   subject,
   message,
   link,
@@ -158,9 +159,24 @@ const EmailAction = ({
   return (
     <>
       <p className="text-sm text-muted-foreground">
-        Sent once to the email address in the response. Not for promotions: they wrote to you, but
-        didn’t agree to marketing.
+        Sent once to the email address in the response, if the person ticks “Receive an email
+        confirming your submission” on the form. Not for promotions: they didn’t agree to marketing.
       </p>
+      <Field
+        label="Sender name"
+        hint="Leave it empty to use your workspace’s name. “via Nithly” is always added after it."
+      >
+        {(control) => (
+          <Input
+            {...control}
+            autoComplete="off"
+            maxLength={automationLimits.fromName}
+            disabled={!editable}
+            value={action.fromName ?? ''}
+            onChange={(event) => onChange({ ...action, fromName: event.target.value || null })}
+          />
+        )}
+      </Field>
       <Field label="Subject">
         {(control) => (
           <Input

@@ -62,6 +62,7 @@ export const newAction = (type: WorkflowAction['type']): WorkflowAction =>
     : {
         id: crypto.randomUUID(),
         type,
+        fromName: null,
         subject: 'We have your message',
         message: 'Thank you for getting in touch. We have your message and will reply soon.',
         link: null,

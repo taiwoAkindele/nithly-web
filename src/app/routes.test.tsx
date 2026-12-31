@@ -881,7 +881,7 @@ describe('marketing foundation', () => {
       plan: 'pro',
     };
     const fetch = withAccount(async (path, options) => {
-      expect(new Headers(options?.headers).get('Accept')).toBe('application/json;v=3');
+      expect(new Headers(options?.headers).get('Accept')).toBe('application/json;v=4');
       const { origin, pathname } = new URL(String(path));
       switch (`${origin}${pathname}`) {
         case `${apiOrigin}/api/v1/organizations`:

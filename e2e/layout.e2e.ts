@@ -208,6 +208,13 @@ test('automation, a workflow’s tabs, and its dialogs', async ({ page }) => {
     await page.goto(`${path}?tab=${tab}`);
     await check(page, `workflow ${tab}`);
   }
+  await page
+    .getByRole('button', { name: /^View version/ })
+    .first()
+    .click();
+  await expect(page.getByRole('dialog', { name: /^Version/ })).toBeVisible();
+  await check(page, 'a published version');
+  await page.keyboard.press('Escape');
   await page.goto(path);
   await page.getByRole('button', { name: 'Preview' }).click();
   await expect(page.getByRole('dialog', { name: 'Email preview' })).toContainText('Subject');

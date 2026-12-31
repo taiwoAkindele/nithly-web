@@ -26,6 +26,7 @@ const formName = `Order form ${run}`;
 const subject = `We have your order ${run}`;
 const person = `ngozi.auto.${run}@e2e.example.test`;
 const other = `emeka.auto.${run}@e2e.example.test`;
+const quiet = `bisi.auto.${run}@e2e.example.test`;
 let formPath = '';
 let formLink = '';
 let workflowPath = '';
@@ -46,7 +47,9 @@ const mailTo = async (page: Page, address: string) => {
     ),
   );
 };
-const respond = async (page: Page, address: string) => {
+const askForEmail = 'Receive an email confirming your submission';
+/** `asks`: ticks the form's own choice. Null: the form must not offer it. */
+const respond = async (page: Page, address: string, asks: boolean | null = true) => {
   const context = await page
     .context()
     .browser()
@@ -57,6 +60,14 @@ const respond = async (page: Page, address: string) => {
   const visitor = await context.newPage();
   await visitor.goto(formLink);
   await visitor.getByLabel('Email address').fill(address);
+  const choice = visitor.getByRole('checkbox', { name: askForEmail });
+  if (asks === null) {
+    await expect(choice).toHaveCount(0);
+  } else {
+    // Nobody is asked for: it starts unticked.
+    await expect(choice).not.toBeChecked();
+    if (asks) await choice.check();
+  }
   await visitor.getByRole('button', { name: 'Submit' }).click();
   await expect(visitor.getByRole('status')).toContainText('received your response');
   await context.close();
@@ -97,6 +108,7 @@ test('a workflow is written, tried out and turned on', async ({ page, baseURL })
   await expect(page.getByText('Before you can turn it on')).toBeVisible();
   await expect(page.getByText('Add tags: Choose at least one tag.')).toBeVisible();
 
+  await page.getByLabel('Sender name').fill('Ada from Riverbend');
   await page.getByLabel('Subject').fill(subject);
   await page.getByLabel('Message').fill('Thank you. We will call you today.');
   await page.getByLabel('Add a link to your website').check();
@@ -114,9 +126,9 @@ test('a workflow is written, tried out and turned on', async ({ page, baseURL })
   await expect(page.getByText('Ready to turn on')).toBeVisible();
 
   await page.getByRole('button', { name: 'Preview' }).click();
-  await expect(page.getByRole('dialog', { name: 'Email preview' })).toContainText(
-    `https://${hostname}/hours`,
-  );
+  const preview = page.getByRole('dialog', { name: 'Email preview' });
+  await expect(preview).toContainText(`https://${hostname}/hours`);
+  await expect(preview).toContainText('Ada from Riverbend via Nithly');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Send me a test' }).click();
   await expect(page.getByText(`Test sent to ${owner.email}.`).first()).toBeVisible();
@@ -141,7 +153,8 @@ test('someone who answers gets one email and a tag, and the workspace sees both'
   });
   const [mail, ...more] = await mailTo(page, person);
   expect(more).toHaveLength(0);
-  expect(mail?.From.Name).toContain('Riverbend Studio');
+  expect(mail?.From.Name).toBe('Ada from Riverbend via Nithly');
+  expect(mail?.Text).toContain('Riverbend Studio');
   expect(mail?.Text).toContain('Thank you. We will call you today.');
   stopLink = /http:\/\/forms\.localhost:3100\/\S+/.exec(mail?.Text ?? '')?.[0] ?? '';
   expect(stopLink).not.toBe('');
@@ -196,13 +209,49 @@ test('they can stop this business’s emails, and are not emailed again', async 
   expect(await mailTo(page, person)).toHaveLength(1);
 });
 
+test('someone who doesn’t ask for an email gets none, and their response is kept', async ({
+  page,
+}) => {
+  await respond(page, quiet, false);
+  await page.goto(`${workflowPath}?tab=history`);
+  const history = page.getByRole('table', { name: 'Execution history' });
+  await eventually(page, async () => {
+    await expect(history.getByText('Partly done')).toHaveCount(2, { timeout: 1_500 });
+  });
+  await history
+    .getByRole('row', { name: /Partly done/ })
+    .first()
+    .getByRole('link')
+    .click();
+  await expect(page.getByText('The person didn’t ask for a confirmation email.')).toBeVisible();
+  expect(await mailTo(page, quiet)).toHaveLength(0);
+});
+
+test('changes are published as a new version, and the first can still be read', async ({
+  page,
+}) => {
+  await page.goto(workflowPath);
+  await page.getByLabel('Message').fill('Thank you. We will call you tomorrow.');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await page.getByRole('button', { name: 'Publish changes' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Publish changes' }).click();
+  await expect(page.getByText('Version 2 published')).toBeVisible();
+  await page.getByRole('link', { name: 'Settings', exact: true }).last().click();
+  const versions = page.getByRole('region', { name: 'Published versions' });
+  await expect(versions.getByRole('listitem')).toHaveCount(2);
+  await versions.getByRole('button', { name: 'View version 1' }).click();
+  await expect(page.getByRole('dialog', { name: 'Version 1' })).toContainText(
+    'We will call you today.',
+  );
+});
+
 test('a paused workflow does nothing with new responses', async ({ page }) => {
   await page.goto(workflowPath);
   await page.getByRole('button', { name: /^More actions/ }).click();
   await page.getByRole('menuitem', { name: 'Pause' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Pause workflow' }).click();
   await expect(page.getByText('Workflow paused.').first()).toBeVisible();
-  await respond(page, other);
+  await respond(page, other, null);
   // Its contact is made by the same events a workflow follows, so by then a run would show.
   await page.goto(`/organizations/${orgId}/contacts`);
   await eventually(page, async () => {
@@ -212,14 +261,14 @@ test('a paused workflow does nothing with new responses', async ({ page }) => {
   });
   await page.goto(`${workflowPath}?tab=history`);
   await expect(page.getByRole('table', { name: 'Execution history' }).getByRole('row')).toHaveCount(
-    3,
+    4,
   );
   expect(await mailTo(page, other)).toHaveLength(0);
 });
 
 test('the form’s Analytics tab counts its own conversions', async ({ page }) => {
   await page.goto(`${formPath}?tab=analytics`);
-  await expect(page.getByText('3 conversions')).toBeVisible();
+  await expect(page.getByText('4 conversions')).toBeVisible();
 });
 
 test.describe('as a member', () => {

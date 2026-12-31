@@ -261,6 +261,22 @@ const loadHistory = async (
 };
 export type HistoryView = Awaited<ReturnType<typeof loadHistory>>;
 
+const versionsShown = 10;
+/** One page of what was published. Null: it can't be read now, or this server is an older one. */
+const loadVersions = (
+  orgId: string,
+  workflowId: string,
+  search: URLSearchParams,
+  signal: AbortSignal,
+) => {
+  const page = workflowPageQuery.shape.page.catch(1).parse(search.get('versions') ?? 1);
+  return optional(
+    automationApi.versions(orgId, workflowId, { page, pageSize: versionsShown }, signal),
+    signal,
+  );
+};
+export type VersionsView = Awaited<ReturnType<typeof loadVersions>>;
+
 /* ------------------------------------------------------------------ pages */
 
 export const loadAutomation = async ({ params, request }: LoaderFunctionArgs) => {
@@ -306,7 +322,7 @@ export const loadWorkflow = async ({ params, request }: LoaderFunctionArgs) => {
   const { signal } = request;
   const search = new URL(request.url).searchParams;
   const tab = workflowTabs.find(({ key }) => key === search.get('tab'))?.key ?? 'setup';
-  const [organization, workflow, options, replyAddresses, sending, history] =
+  const [organization, workflow, options, replyAddresses, sending, history, versions] =
     await requireAuthentication(
       Promise.all([
         workspacesApi.organization(orgId, signal),
@@ -315,9 +331,10 @@ export const loadWorkflow = async ({ params, request }: LoaderFunctionArgs) => {
         automationApi.replyAddresses(orgId, signal),
         automationApi.sending(orgId, signal),
         tab === 'history' ? loadHistory(orgId, search, signal, workflowId) : null,
+        tab === 'settings' ? loadVersions(orgId, workflowId, search, signal) : null,
       ]),
     );
-  return { organization, workflow, options, replyAddresses, sending, tab, history };
+  return { organization, workflow, options, replyAddresses, sending, tab, history, versions };
 };
 
 export const loadEmailSettings = async ({ params, request }: LoaderFunctionArgs) => {

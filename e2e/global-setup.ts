@@ -14,18 +14,12 @@ const globalSetup = () => {
     });
   compose('up', '--detach', '--build', '--wait', ...stackServices);
   const seed = compose('exec', '-T', 'api-e2e', 'node', 'scripts/e2e-seed.mjs');
-  // Customer email is set up as support does it, with the support command.
-  const { orgId } = JSON.parse(seed.trim().split('\n').at(-1) ?? '{}') as { orgId: string };
-  const support = (...options: string[]) =>
-    compose(
-      ...['exec', '-T', 'api-e2e', 'node', 'dist/scripts/email-sending.js', ...options],
-      ...['--operator', 'e2e', '--reference', 'E2E-1'],
-      ...['--apply', '--confirm', 'nithly_marketing_test'],
-    );
-  // Seeding empties the database under a running server, which is what a restored backup looks
-  // like: the server would send nothing until someone says that it wasn't one.
-  support('--action', 'not-restored');
-  support('--workspace', orgId, '--action', 'allow');
+  // Customer email is started once, for every workspace, as support does it.
+  compose(
+    ...['exec', '-T', 'api-e2e', 'node', 'dist/scripts/email-sending.js', '--action', 'start'],
+    ...['--operator', 'e2e', '--reference', 'E2E-1'],
+    ...['--apply', '--confirm', 'nithly_marketing_test'],
+  );
   mkdirSync(fileURLToPath(new URL('.', statePath('seed.json'))), { recursive: true });
   writeFileSync(statePath('seed.json'), seed.trim().split('\n').at(-1) ?? '{}');
 };
