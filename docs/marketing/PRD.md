@@ -63,8 +63,8 @@ An authorised business user verifies a website, publishes a form, receives a val
 | Responses and personal data | Built | List, search, detail, spam review, CSV export, correct, restrict, withdraw consent, delete, a person's copy |
 | Privacy and collection activation | Built | Workspace privacy policy link, response, contact and analytics retention, self-service activation, support reviews and suspensions, automatic retention |
 | Team notifications | Built | One email per recipient per response, without answers |
-| Analytics | Built (on by default; configurable) | Consent-gated tracking script, visits, page views, sources, UTM tags, devices; usage limits; Analytics panel per website |
-| Conversion reporting | Built | Counts of server-confirmed conversions by period, website, form and entry point, and where they came from (first touch or converting visit) for hosted, embedded and API forms |
+| Analytics | Built (off until switched on for the deployment; off for customers until Releases B and C are validated) | Consent-gated tracking script, visits, page views, sources, UTM tags, devices; usage limits; Analytics panel per website |
+| Conversion reporting | Built | Counts of server-confirmed conversions by period, website, form and entry point, and where they came from (first touch or converting visit) for embedded and API forms; a form's own page shows "No source" |
 | Contacts | Built | One contact per email, from forms, by hand or a CSV; search, filters, saved views, bulk changes, owners, tags, notes, timeline, sources, marketing preference, import and export |
 | Campaigns | Built | Campaigns with states, goals and budgets; tracking links with QR codes; results by channel, link and form; the contacts each brought; older links brought in by name |
 | Automation | Built (confirmation emails for every workspace, once Nithly starts sending) | Workflows that tag the contact and email a confirmation when a form is sent; versions, history, delivery status, tests, reply addresses |
@@ -198,7 +198,7 @@ Real data collection stays off until all of these are done; product development 
 2. The manual browser checklist, and fixes for what it finds.
 3. A production deployment with the approved database, secrets, HTTPS host names, proxy settings and email.
 4. Each business has completed its onboarding contracts (service agreement, DPA, SLA) outside Nithly.
-5. **Analytics legal decisions A1–A4** (`Nithly-analytics-decision-pack.md`): tracking consent rules, analytics in the processing agreement, and the notice businesses give visitors. Analytics is **on by default** (owner decision, 2026-12-26), so these are decided before go-live; it can be switched off (`ANALYTICS`). Arrival context without consent (A4) is no longer recorded (owner decision, 2026-12-31).
+5. **Analytics legal decisions A1–A4** (`Nithly-analytics-decision-pack.md`): tracking consent rules, analytics in the processing agreement, and the notice businesses give visitors. Analytics is **off for customers** until Releases B and C are validated (owner decision, 2027-01-01, replacing "on by default" of 2026-12-26), and these are decided before it is switched on (`VISIT_ANALYTICS`). Arrival context without consent (A4) is no longer recorded (owner decision, 2026-12-31).
 6. **Confirmation emails**, before the first real one (`nithly-server/docs/runbooks/customer-email.md`):
    - the opt-in box seen on a published form and in each API customer's own form (Resend requires opt-in, and approves no use cases);
    - the safety ledger, on a cluster of its own;

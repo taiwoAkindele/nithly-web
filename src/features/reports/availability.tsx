@@ -1,5 +1,5 @@
 // How much of a period a number covers, in words. A number that isn't known is never nought.
-import type { Availability } from '@/api/contracts/contracts';
+import type { Availability, VisitGaps } from '@/api/contracts/contracts';
 import { periodText } from './report-period';
 
 /** Something that isn't counted: never shown as nought. */
@@ -27,12 +27,41 @@ export const coverageText = ({ state, from }: Availability = whole) => {
     case 'complete':
       return null;
     case 'partial':
-      return from && `Counted from ${day(from)}`;
+      return from ? `Counted from ${day(from)}` : 'Not counted the whole time';
     case 'processing':
       return 'Still being updated';
     case 'unavailable':
       return from ? `Not counted before ${day(from)}` : 'Not counted';
   }
+};
+
+/** How many gaps are told one by one: the latest. */
+const gapsTold = 3;
+
+/** When visits weren't counted, and when counting them changed. Whole sentences, or nothing. */
+export const visitNotes = ({
+  gaps = [],
+  sharedVisitsFrom,
+}: {
+  gaps?: VisitGaps | undefined;
+  sharedVisitsFrom?: string | null | undefined;
+}) => {
+  const told = gaps.slice(-gapsTold).map(({ from, to }) => periodText(from, to));
+  const earlier = gaps.length - told.length;
+  return [
+    ...(told.length > 0
+      ? [
+          `Visits weren’t counted for all or part of ${told.join('; ')}${
+            earlier > 0 ? `, and ${earlier} more ${earlier === 1 ? 'time' : 'times'} before` : ''
+          }. That isn’t the same as no visits.`,
+        ]
+      : []),
+    ...(sharedVisitsFrom
+      ? [
+          `Before ${day(sharedVisitsFrom)}, each browser tab counted as a visit of its own, so earlier numbers can’t be compared with later ones.`,
+        ]
+      : []),
+  ].join(' ');
 };
 
 /** A count, or that there isn't one. */

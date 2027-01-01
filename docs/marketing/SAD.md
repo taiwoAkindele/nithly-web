@@ -164,7 +164,7 @@ Each repository's CI runs lint, format, typecheck, tests and the build. The serv
 
 ## 9. Planned architecture
 
-- **Analytics (Built, on by default):** a dependency-free tracking script on the public host; a plain-text batch ingest on the public host, checked against the tracking ID's verified domains; sessions and page views in their own collections with TTL expiry; attribution resolved before intake and kept as a snapshot without identifiers. See `nithly-server/docs/api/analytics.md`.
+- **Analytics (Built, off until `VISIT_ANALYTICS=on`):** a dependency-free tracking script on the public host; a plain-text batch ingest on the public host, checked against the tracking ID's verified domains; sessions and page views in their own collections with TTL expiry; attribution resolved before intake from a one-time reference made as the form was sent, checked again in the intake transaction, and kept as a snapshot without identifiers; a record of when the deployment was counting, so that reports tell days without visits from days that weren't counted. See `nithly-server/docs/api/analytics.md`.
 - **Conversion reporting:** reads conversions and their acquisition snapshot; capped date ranges; indexed queries first, rollups only if measured load requires them.
 - **Contacts (Built):** see `nithly-server/docs/api/contacts.md`. Custom properties would add entries to the same property list.
 - **Campaigns (Built):** see `nithly-server/docs/api/campaigns.md`. New kinds of asset, such as an email, add a type to the same list.

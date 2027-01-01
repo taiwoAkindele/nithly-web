@@ -269,11 +269,11 @@ export const AnalyticsSection = ({
               </p>
               <Code>{queueLine}</Code>
               <p>
-                Withdrawing stops collection and clears the visitor’s references from their browser.
-                It doesn’t delete their past visits, which expire after the retention period. To let
-                visitors delete them, call <code>nithly(&apos;forget&apos;)</code> from a “Delete my
-                analytics data” choice; it works even after they withdrew. Browsers that send Global
-                Privacy Control are never tracked.
+                Withdrawing stops collection in every tab and clears the visitor’s references from
+                their browser. It doesn’t delete their past visits, which expire after the retention
+                period. To let visitors delete them, call <code>nithly(&apos;forget&apos;)</code>{' '}
+                from a “Delete my analytics data” choice; it works even after they withdrew.
+                Browsers that send Global Privacy Control are never tracked.
               </p>
               <p className="font-medium">WordPress, Shopify, Wix and other site builders</p>
               <p>
@@ -300,22 +300,27 @@ export const AnalyticsSection = ({
             </Guide>
             <Guide title="See where your form responses came from">
               <p>
-                Responses to this website’s hosted and embedded Nithly forms are linked to the visit
-                automatically, once the visitor accepted analytics.
+                Responses to Nithly forms embedded in this website are linked to the visit
+                automatically, if the visitor accepts analytics and hasn’t withdrawn when they send.
+                Forms opened on their own page have no source, because that page can’t tell whether
+                the visitor still agrees: to follow a campaign, link to a page of your website with
+                the form on it.
               </p>
               <p>
-                For your own forms sent through the API, read the visit reference on the page when
-                the form is sent, and send it with the response from your server. Never wait for it,
-                and never put your API key in the page.
+                For your own forms sent through the API, ask for the visit reference on the page
+                every time the form is sent, and send it with the response from your server. It
+                works once, for two minutes, so don’t ask when the page loads and don’t store it.
+                Never hold a form back for it, and never put your API key in the page.
               </p>
               <Code>
                 {
-                  '// On your page, when the form is sent:\nconst session = typeof window.nithly === \'function\' ? window.nithly(\'session\') : null;\n\n// On your server, with the response (only when there is one):\n{ "answers": { ... }, "attribution": { "session": "<the reference>" } }'
+                  '// On your page, when the form is sent:\nconst session = await new Promise((done) => {\n  setTimeout(() => done(null), 400); // never wait longer\n  if (typeof window.nithly === \'function\') window.nithly(\'session\', done);\n});\n\n// On your server, with the response (only when there is one):\n{ "answers": { ... }, "attribution": { "session": "<the reference>" } }'
                 }
               </Code>
               <p>
-                Attribution is optional: a missing or wrong reference never stops a response. Use
-                the tracking code from the same website as your API key.
+                Attribution is optional: a missing, late or repeated reference never stops a
+                response, which then has no source. Use the tracking code from the same website as
+                your API key.
               </p>
               <p>
                 Responses from visitors who didn’t accept analytics have no source, even when they

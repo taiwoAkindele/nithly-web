@@ -78,6 +78,8 @@ export const readable = {
   trafficReport: trafficReport.extend({
     campaigns,
     ...measured(trafficReport.shape),
+    sharedVisitsFrom: trafficReport.shape.sharedVisitsFrom.optional(),
+    gaps: trafficReport.shape.gaps.optional(),
   }),
   campaignPage: campaignPage.extend({
     items: z.array(listedCampaign.extend(measured(listedCampaign.shape))),
@@ -91,6 +93,13 @@ export const readable = {
   campaignPerformance: campaignPerformance.extend({
     availability: campaignPerformance.shape.availability.optional(),
     previous: campaignPerformance.shape.previous.optional(),
+    gaps: campaignPerformance.shape.gaps.optional(),
+    sharedVisitsFrom: campaignPerformance.shape.sharedVisitsFrom.optional(),
+    series: z.array(
+      campaignPerformance.shape.series.element.extend({
+        counted: campaignPerformance.shape.series.element.shape.counted.optional(),
+      }),
+    ),
     goals: z.array(
       campaignGoalProgress.extend({
         availability: campaignGoalProgress.shape.availability.optional(),

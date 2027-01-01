@@ -16,6 +16,7 @@ import {
   isKnown,
   Known,
   notCounted,
+  visitNotes,
 } from '@/features/reports/availability';
 import { conversionRate, Section, TrendChart } from '@/features/reports/report-parts';
 import { bucketText, periodText } from '@/features/reports/report-period';
@@ -203,6 +204,7 @@ export const CampaignOverview = ({
   const rate = isKnown(availability?.rate) ? conversionRate(conversion) : null;
   const rateCovers = coverageText(availability?.rate);
   const visitsCover = coverageText(availability?.visits);
+  const notes = visitNotes(performance);
   const moved = (key: 'visits' | 'conversions' | 'newContacts') => {
     const before = previous?.[key];
     return before === null || before === undefined ? null : changeText(results[key], before);
@@ -304,6 +306,7 @@ export const CampaignOverview = ({
               previous.soFar ? ', up to the same point' : ''
             }.`}
         </p>
+        {notes && <p className="mt-1 text-sm text-muted-foreground">{notes}</p>}
         <dl className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
           <Figure
             label="Visits"
@@ -437,6 +440,7 @@ export const CampaignOverview = ({
                       series={performance.series.map((point) => ({
                         start: point.start,
                         count: point[measure],
+                        counted: measure === 'conversions' || point.counted,
                       }))}
                     />
                   )}
@@ -469,13 +473,13 @@ export const CampaignOverview = ({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {performance.series.map(({ start, visits, conversions }) => (
+                    {performance.series.map(({ start, visits, conversions, counted = true }) => (
                       <TableRow key={start}>
                         <th scope="row" className="h-11 px-3 text-left font-medium sm:px-4">
                           {bucketText(start, performance.interval)}
                         </th>
                         <TableCell className="px-3 text-right tabular-nums sm:px-4">
-                          {visits === 0 && isBefore(start, availability?.visits)
+                          {visits === 0 && (!counted || isBefore(start, availability?.visits))
                             ? notCounted
                             : visits.toLocaleString()}
                         </TableCell>

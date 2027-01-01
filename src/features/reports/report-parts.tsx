@@ -117,7 +117,8 @@ export const TrendChart = ({
   series,
   interval,
 }: {
-  series: readonly { start: string; count: number }[];
+  /** `counted: false`: nobody was counting then, so none means nothing. */
+  series: readonly { start: string; count: number; counted?: boolean | undefined }[];
   interval: 'day' | 'month';
 }) => {
   const largest = Math.max(1, ...series.map(({ count }) => count));
@@ -127,8 +128,14 @@ export const TrendChart = ({
     <div aria-hidden className="mt-3 rounded-md border border-divider bg-surface p-4">
       <p className="mb-2 text-xs text-muted-foreground tabular-nums">{largest.toLocaleString()}</p>
       <div className="flex h-40 items-end gap-0.5 border-b border-divider">
-        {series.map(({ start, count }) => (
-          <div key={start} className="group relative flex h-full flex-1 items-end">
+        {series.map(({ start, count, counted = true }) => (
+          <div
+            key={start}
+            className={cn(
+              'group relative flex h-full flex-1 items-end',
+              !counted && count === 0 && 'bg-muted',
+            )}
+          >
             <div
               className={cn(
                 'w-full rounded-t-sm bg-primary group-hover:opacity-80',
@@ -137,7 +144,8 @@ export const TrendChart = ({
               style={{ height: `max(2px, ${(count / largest) * 100}%)` }}
             />
             <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-xs text-background shadow-lg group-hover:block">
-              {bucketText(start, interval)}: {count.toLocaleString()}
+              {bucketText(start, interval)}:{' '}
+              {counted || count > 0 ? count.toLocaleString() : 'Not counted'}
             </span>
           </div>
         ))}

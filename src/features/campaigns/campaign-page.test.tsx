@@ -207,6 +207,30 @@ describe('a campaign’s overview', () => {
     expect(screen.getByText(/That isn’t the same as no visits/)).toBeVisible();
   });
 
+  it('marks the days nobody was counting, and says when the method changed', async () => {
+    const partly = { state: 'partial', from: null } as const;
+    showing({
+      availability: covers({ visits: partly, conversions: partly }),
+      gaps: [{ from: '2026-12-02', to: '2026-12-02' }],
+      sharedVisitsFrom: '2026-12-01',
+      series: [
+        { start: '2026-12-01', visits: 0, conversions: 50, counted: true },
+        { start: '2026-12-02', visits: 0, conversions: 36, counted: false },
+      ],
+    });
+    const region = await screen.findByRole('region', { name: 'Results' });
+    expect(figure(region, 'Visits')).toHaveTextContent('Not counted the whole time');
+    expect(region).toHaveTextContent(
+      `Visits weren’t counted for all or part of ${day('2026-12-02')}. That isn’t the same as no visits.`,
+    );
+    expect(region).toHaveTextContent(`Before ${day('2026-12-01')}, each browser tab counted`);
+    const [, counted, uncounted] = within(
+      screen.getByRole('table', { name: 'Results by day', hidden: true }),
+    ).getAllByRole('row', { hidden: true });
+    expect(counted).toHaveTextContent(/ 1.*050$|1.*0.*50$/);
+    expect(uncounted).toHaveTextContent('Not counted');
+  });
+
   it('tells responses that can’t be credited from none at all', async () => {
     const never = { state: 'unavailable', from: null } as const;
     showing({

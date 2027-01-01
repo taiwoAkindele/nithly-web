@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -82,7 +82,7 @@ describe('traffic and attribution', () => {
     const origins = screen.getByRole('region', { name: 'Where conversions came from' });
     expect(origins).toHaveTextContent('3 conversions have a source.');
     expect(origins).toHaveTextContent(
-      '2 show “No source”: not sent in a visit that accepted analytics.',
+      '2 show “No source”: Nithly can’t tell where they came from. That isn’t the same as coming direct.',
     );
     expect(origins).toHaveTextContent('1 was counted before sources were kept.');
     // Different visits that converted, over visits measured: 2 of 20, never 3 responses.
@@ -128,6 +128,68 @@ describe('traffic and attribution', () => {
     void [_conversion, _availability];
     show({ traffic: older });
     expect(screen.getAllByText(/of tracked visits converted/)).toHaveLength(1);
+  });
+
+  it('says from when the tabs of a browser share a visit, where a period has both', () => {
+    show({ traffic: traffic({ sharedVisitsFrom: '2026-12-24' }) });
+    const note = `Before ${day('2026-12-24')}, each browser tab counted as a visit of its own, so earlier numbers can’t be compared with later ones.`;
+    expect(screen.getByText(note, { exact: false })).toBeVisible();
+    show({ traffic: traffic({ sharedVisitsFrom: null }) });
+    expect(screen.getAllByText(/each browser tab counted/)).toHaveLength(1);
+  });
+
+  it('says when visits weren’t counted, and never calls that no visits', () => {
+    const gap = { from: '2026-12-21', to: '2026-12-23' };
+    const gapText =
+      `Visits weren’t counted for all or part of ${periodText(gap.from, gap.to)}.`.replace(
+        /\s/gu,
+        ' ',
+      );
+    show({
+      traffic: traffic({
+        gaps: [gap],
+        availability: {
+          visits: { state: 'partial', from: null },
+          rate: { state: 'complete', from: null },
+        },
+      }),
+    });
+    const section = screen.getByRole('region', { name: 'Traffic' });
+    expect(section).toHaveTextContent('Not counted the whole time.');
+    expect(section).toHaveTextContent(gapText);
+    cleanup();
+
+    // The whole period: there is no number to show, and the reason is.
+    show({
+      traffic: traffic({
+        sessions: 0,
+        gaps: [gap],
+        conversion: { measured: 0, converted: 0 },
+        availability: {
+          visits: { state: 'unavailable', from: null },
+          rate: { state: 'unavailable', from: null },
+        },
+      }),
+    });
+    const none = screen.getByRole('region', { name: 'Traffic' });
+    expect(none).toHaveTextContent('Visits weren’t counted in this period.');
+    expect(none).toHaveTextContent(gapText);
+    expect(none).not.toHaveTextContent('No visits counted');
+    expect(screen.queryByText(/of tracked visits converted/)).toBeNull();
+    cleanup();
+
+    // Many of them: the latest, and how many came before.
+    const many = ['01', '05', '10', '15', '20'].map((of) => ({
+      from: `2026-12-${of}`,
+      to: `2026-12-${of}`,
+    }));
+    show({ traffic: traffic({ gaps: many }) });
+    expect(screen.getByText(/and 2 more times before/)).toHaveTextContent(day('2026-12-10'));
+  });
+
+  it('doesn’t call visits without a known source direct', () => {
+    show({ traffic: traffic({ sources: [] }) });
+    expect(screen.getByText('No website or link said where these visits came from.')).toBeVisible();
   });
 
   it('switches the attribution model', async () => {

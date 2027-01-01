@@ -38,7 +38,7 @@ const openCampaign = async (page: Page, tab = '') => {
   }
 };
 let link = '';
-let formPage = '';
+let embed = '';
 
 test('a campaign, its goal and a tracking link with a QR code', async ({ page, baseURL }) => {
   if (!baseURL) throw new Error('The test dashboard origin is required.');
@@ -54,7 +54,9 @@ test('a campaign, its goal and a tracking link with a QR code', async ({ page, b
     data: { draftRevision: form.draftRevision },
   });
   expect(published.ok()).toBe(true);
-  formPage = formDetail.parse(await published.json()).links?.page ?? '';
+  const { links } = formDetail.parse(await published.json());
+  if (!links) throw new Error('Expected a published form.');
+  embed = `<iframe data-nithly-form src="${links.page}?embed=1" title="${formName}" style="width:100%;height:640px;border:0"></iframe><script src="${links.embedScript}" async></script>`;
 
   await page.goto(campaignsPath);
   await page.getByRole('button', { name: 'Create campaign' }).first().click();
@@ -109,8 +111,9 @@ test('a response sent in the campaign’s visit is credited, and its person list
   const { environments } = websiteAnalytics.parse(await answer.json());
   const { trackingId } = environments.find(({ environment }) => environment === 'production') ?? {};
   if (!trackingId) throw new Error('Expected the production environment.');
-  // Someone who comes to the website with the link's tags, accepts analytics and opens the form.
-  const publisher = await startPublisher(hostname, { trackingId, embed: '', formLink: formPage });
+  // Someone who comes to the website with the link's tags, accepts analytics and answers the form
+  // there. (On its own page, a form can't tell whether they still agree, and has no source.)
+  const publisher = await startPublisher(hostname, { trackingId, embed, formLink: '/' });
   const context = await browser.newContext({
     storageState: { cookies: [], origins: [] },
     proxy: publisher.proxy,
@@ -127,10 +130,11 @@ test('a response sent in the campaign’s visit is credited, and its person list
   await visitor.click('#accept');
   await sent;
   await visitor.waitForTimeout(500);
-  await visitor.getByRole('link', { name: 'Our form' }).click();
-  await visitor.getByLabel('Email address').fill(person);
-  await visitor.getByRole('button', { name: 'Submit' }).click();
-  await expect(visitor.getByRole('status')).toContainText('received your response');
+  await visitor.getByRole('link', { name: 'Contact' }).click();
+  const form = visitor.frameLocator('iframe[data-nithly-form]');
+  await form.getByLabel('Email address').fill(person);
+  await form.getByRole('button', { name: 'Submit' }).click();
+  await expect(form.getByRole('status')).toContainText('received your response');
   await context.close();
   publisher.stop();
 

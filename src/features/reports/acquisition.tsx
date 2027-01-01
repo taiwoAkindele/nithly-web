@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/select';
 import type { AttributionReport, TrafficReport } from '@/api/compatible';
 import { channelText } from '@/lib/channels';
-import { coverageText } from './availability';
+import { coverageText, visitNotes } from './availability';
 import { conversionRate, CountTable, Section } from './report-parts';
 
 export type AttributionModel = AttributionReport['model'];
@@ -89,7 +89,7 @@ export const ConversionSources = ({
         {attribution.total > 0 &&
           `${plural(attributed, 'conversion has', 'conversions have')} a source.`}
         {noSource > 0 &&
-          ` ${plural(noSource, 'shows', 'show')} “No source”: not sent in a visit that accepted analytics.`}
+          ` ${plural(noSource, 'shows', 'show')} “No source”: Nithly can’t tell where they came from. That isn’t the same as coming direct.`}
         {notRecorded > 0 &&
           ` ${plural(notRecorded, 'was', 'were')} counted before sources were kept.`}
       </p>
@@ -181,9 +181,10 @@ export const Acquisition = ({
   const rate = traffic.conversion && conversionRate(traffic.conversion);
   const visitsCover = coverageText(traffic.availability?.visits);
   const rateCovers = coverageText(traffic.availability?.rate);
-  // No visit was ever recorded, so there is no traffic to report on: not even that there was none.
   const visits = traffic.availability?.visits;
-  const neverCounted = visits?.state === 'unavailable' && visits.from === null;
+  const notes = visitNotes(traffic);
+  // No visit was ever recorded, so there is no traffic to report on: not even that there was none.
+  const neverCounted = visits?.state === 'unavailable' && visits.from === null && !notes;
 
   return (
     <>
@@ -192,8 +193,9 @@ export const Acquisition = ({
           {traffic.sessions === 0 ? (
             <p className="mt-3 text-sm text-muted-foreground">
               {visits?.state === 'unavailable'
-                ? `Visits weren’t counted in this period. ${visitsCover ?? ''}.`
+                ? `Visits weren’t counted in this period.${visits.from && visitsCover ? ` ${visitsCover}.` : ''}`
                 : 'No visits counted in this period.'}{' '}
+              {notes && `${notes} `}
               Visits are counted once the tracking code is on your website and visitors accept
               analytics.{' '}
               {websitesPath && (
@@ -218,6 +220,7 @@ export const Acquisition = ({
               <p className="mt-1 text-sm text-muted-foreground">
                 Only visitors who accepted analytics on your website are counted.
                 {visitsCover && ` ${visitsCover}.`}
+                {notes && ` ${notes}`}
               </p>
               <div className="grid gap-x-10 lg:grid-cols-2">
                 <Listed
@@ -243,7 +246,7 @@ export const Acquisition = ({
                 <Listed
                   label="Source"
                   valueLabel="Visits"
-                  empty="No sources: visits came direct."
+                  empty="No website or link said where these visits came from."
                   rows={traffic.sources.map(({ source, count }) => ({
                     key: source,
                     name: source,

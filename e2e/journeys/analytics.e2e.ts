@@ -34,7 +34,10 @@ const analyticsRequests = (page: Page) => {
   });
   return sent;
 };
-const storedVisitor = (page: Page) => page.evaluate(() => window.localStorage.getItem('nithly:v1'));
+const storedVisitor = (page: Page) =>
+  page.evaluate(
+    () => Object.keys(window.localStorage).find((name) => name.startsWith('nithly:v2:')) ?? null,
+  );
 const storedDeletionKeys = (page: Page) =>
   page.evaluate(() => window.localStorage.getItem('nithly:v1:d'));
 
@@ -144,10 +147,6 @@ test('the tracking script waits for consent, honours withdrawal, and attributes 
   await page.evaluate(() => window.history.pushState({}, '', '/pricing'));
   await page.waitForRequest((sending) => sending.url().endsWith('/events'), { timeout: 10_000 });
   expect(await storedVisitor(page)).not.toBeNull();
-  const session = await page.evaluate(() =>
-    (window as unknown as { nithly: (command: string) => string | null }).nithly('session'),
-  );
-  expect(session).toMatch(/^[A-Za-z0-9_-]{22}$/u);
   await expect
     .poll(async () => {
       const read = websiteAnalytics.parse(
@@ -187,6 +186,10 @@ test('the tracking script waits for consent, honours withdrawal, and attributes 
       })
     ).json(),
   );
+  const session = await page.evaluate(() =>
+    (window as unknown as { nithly: (command: string) => string | null }).nithly('session'),
+  );
+  expect(session).toMatch(/^[A-Za-z0-9_-]{22}$/u);
   const endpoint = new URL(guide.endpoint);
   const accepted = await request.post(new URL(endpoint.pathname, apiOrigin).href, {
     headers: {
@@ -221,12 +224,13 @@ test('the tracking script waits for consent, honours withdrawal, and attributes 
   await expect(analyticsPanel).not.toContainText('Visits aren’t counted on this website');
   await dashboard.close();
 
-  // Withdrawal: tracking identifiers cleared, nothing more sent, and nothing deleted. Only the
-  // restricted deletion key stays.
+  // Withdrawal: tracking identifiers cleared, the server told which visit ended, nothing more
+  // sent, and nothing deleted. Only the restricted deletion key stays.
   const forgets = () => sent.filter((sending) => sending.url().endsWith('/forget')).length;
+  const told = page.waitForResponse((answer) => answer.url().endsWith('/withdraw'));
   await page.click('#refuse');
-  expect(await storedVisitor(page)).toBeNull();
-  expect(await page.evaluate(() => window.sessionStorage.getItem('nithly:v1:s'))).toBeNull();
+  expect((await told).status()).toBe(204);
+  await expect.poll(() => storedVisitor(page)).toBeNull();
   expect(await storedDeletionKeys(page)).not.toBeNull();
   const after = sent.length;
   await page.evaluate(() => window.history.pushState({}, '', '/after'));
@@ -237,10 +241,10 @@ test('the tracking script waits for consent, honours withdrawal, and attributes 
 
   // Deleting past visits after withdrawal: one request, the visits go, the key is used up, and the
   // conversion and its attribution stay.
-  const forget = page.waitForRequest((sending) => sending.url().endsWith('/forget'));
+  const deleted = page.waitForResponse((answer) => answer.url().endsWith('/forget'));
   await page.click('#forget');
-  await forget;
-  expect(await storedDeletionKeys(page)).toBeNull();
+  expect((await deleted).status()).toBe(204);
+  await expect.poll(() => storedDeletionKeys(page)).toBeNull();
   await expect.poll(async () => (await readProduction()).recent).toHaveLength(0);
   const attribution = await page.request.get(
     `${apiOrigin}/api/v1/organizations/${seed.orgId}/reports/attribution?days=7`,

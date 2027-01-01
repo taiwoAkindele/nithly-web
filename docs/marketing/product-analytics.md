@@ -1,11 +1,11 @@
 # Analytics and attribution
 
-How a business sees its website's visits and where its conversions came from. Analytics is on by default and can be switched off (`ANALYTICS`). A source is recorded only from a visit the visitor agreed to. Decisions A1–A4 in `Nithly-analytics-decision-pack.md` are on the go-live checklist (PRD §9).
+How a business sees its website's visits and where its conversions came from. Analytics is off until the deployment switches it on (`VISIT_ANALYTICS`), and stays off for customers until Releases B and C are validated (owner decision, 2027-01-01). A source is recorded only from a visit the visitor agreed to. Decisions A1–A4 in `Nithly-analytics-decision-pack.md` are on the go-live checklist (PRD §9).
 
 ## Setting it up (website page → Analytics)
 
-- **Tracking code:** a two-line snippet for every page. There's a separate test code for `localhost`, whose visits never reach reports.
-- **Consent:** the business's own consent tool calls `nithly('consent', 'granted')` or `'denied'`. Nothing is sent or stored before `granted`. Withdrawal stops collection and clears the browser's tracking references; deleting past visits is the separate `nithly('forget')`, which also works after withdrawal. Global Privacy Control counts as a refusal. There's no Nithly banner.
+- **Tracking code:** one tag for every page.
+- **Consent:** the business's own consent tool calls `nithly('consent', 'granted')` or `'denied'`. Nothing is sent or stored before `granted`. Withdrawal stops collection in every tab, clears the browser's tracking references and ends the visit on the server; if that can't be reached, the browser tells it later. Deleting past visits is the separate `nithly('forget')`, which also works after withdrawal. Global Privacy Control counts as a refusal. There's no Nithly banner.
 - **Switch** (owners): "Count visits on this website", on by default. Nithly's deployment setting can switch it off for everyone; a website can't turn on what the deployment has switched off.
 - **Consent call:** `nithly('consent', 'granted' | 'denied')`, or `nithly('consent', { analytics: true | false })` for consent tools with categories.
 - **Status:** "Receiving events" once a production event arrived in the last 7 days, otherwise "Not seen yet".
@@ -17,6 +17,8 @@ How a business sees its website's visits and where its conversions came from. An
 
 ## Reports
 
+- **Visits:** all tabs of a browser are one visit. It ends after 30 quiet minutes or when another campaign link is opened. Before Release B each tab was its own; Reports says from which day that changed, where a period has both.
+- **Days that weren't counted** (analytics off, a website archived or without a verified domain, a rollback, a server down for more than an hour) are named and shown as not counted, never as nought. A website whose tracking code was removed can't be told from one without visitors.
 - **Traffic:** visitors, visits and page views, plus landing pages, channels, sources and devices, for visitors who accepted analytics. The page says so. Left out while no visit was ever recorded.
 - **Where conversions came from:** conversions by channel, campaign, source and landing page, under one of two models:
   - **Converting visit:** the visit in which the form was sent.
@@ -28,9 +30,9 @@ How a business sees its website's visits and where its conversions came from. An
 
 | Form | How |
 | --- | --- |
-| Hosted page | A visit from the business's site is passed in the link's fragment. |
-| Embedded form | The tracking code passes the visit into the form |
-| The business's own form (API) | The page reads `nithly('session')` into a hidden field; the business's server sends it as `attribution.session` |
+| Hosted page | Never linked: that page can't tell whether the visitor still agrees. Link campaigns to a page of the website with the form on it |
+| Embedded form | The form asks the page as it is sent, and the page answers only while the visitor agrees |
+| The business's own form (API) | The page asks `nithly('session', callback)` each time the form is sent; the business's server sends it on as `attribution.session`. It works once, for two minutes |
 
 - **Optional:** attribution never stops or slows a response beyond a quarter of a second.
 - **Snapshots only:** conversions keep channels, tags and pages, never who the visitor was.
