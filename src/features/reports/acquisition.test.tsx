@@ -187,9 +187,39 @@ describe('traffic and attribution', () => {
     expect(screen.getByText(/and 2 more times before/)).toHaveTextContent(day('2026-12-10'));
   });
 
+  it('says when visits may be missing, apart from when they are, and changes no number', () => {
+    const unsure = { from: '2026-12-22', to: '2026-12-22' };
+    show({ traffic: traffic({ possibleGaps: [unsure] }) });
+    const section = screen.getByRole('region', { name: 'Traffic' });
+    expect(section).toHaveTextContent(
+      `Some visits may be missing on ${day('2026-12-22')}: too many messages came from a few addresses`,
+    );
+    expect(section).not.toHaveTextContent(/weren’t counted|Not counted/);
+    expect(section).toHaveTextContent('20 visits');
+    cleanup();
+
+    show({
+      traffic: traffic({
+        gaps: [{ from: '2026-12-21', to: '2026-12-21' }],
+        possibleGaps: [unsure],
+      }),
+    });
+    const both = screen.getByRole('region', { name: 'Traffic' });
+    expect(both).toHaveTextContent(`all or part of ${day('2026-12-21')}. That isn’t the same`);
+    expect(both).toHaveTextContent(`may be missing on ${day('2026-12-22')}`);
+  });
+
   it('doesn’t call visits without a known source direct', () => {
     show({ traffic: traffic({ sources: [] }) });
     expect(screen.getByText('No website or link said where these visits came from.')).toBeVisible();
+  });
+
+  it('says that conversions may have no source because visits weren’t counted', () => {
+    show({
+      attribution: attribution({ gaps: [{ from: '2026-12-03', to: '2026-12-04' }] }),
+    });
+    const sources = screen.getByRole('region', { name: 'Where conversions came from' });
+    expect(sources).toHaveTextContent(/weren’t counted for all or part of .*may have no source/);
   });
 
   it('switches the attribution model', async () => {

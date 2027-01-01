@@ -74,6 +74,16 @@ test('workspace pages', async ({ page }) => {
   }
 });
 
+test('hiding parts of page addresses, with a preview', async ({ page }) => {
+  await page.goto(`/organizations/${seed.orgId}/websites/${seed.websiteId}`);
+  const analytics = page.getByRole('region', { name: 'Analytics' });
+  await analytics.getByText('Hide parts of page addresses').click();
+  await analytics.getByLabel('Hide what comes after').fill('/staff');
+  await analytics.getByRole('button', { name: 'Preview' }).click();
+  await expect(analytics.getByRole('status')).toContainText('/staff');
+  await check(page, 'hiding parts of page addresses');
+});
+
 test('the skip link moves focus to the content without a ring; controls keep theirs', async ({
   page,
 }) => {

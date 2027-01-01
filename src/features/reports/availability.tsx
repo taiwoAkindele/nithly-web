@@ -38,22 +38,36 @@ export const coverageText = ({ state, from }: Availability = whole) => {
 /** How many gaps are told one by one: the latest. */
 const gapsTold = 3;
 
-/** When visits weren't counted, and when counting them changed. Whole sentences, or nothing. */
+/** When visits weren't counted: the latest times, and how many more. Null without any. */
+export const gapText = (gaps: VisitGaps = []) => {
+  const told = gaps.slice(-gapsTold).map(({ from, to }) => periodText(from, to));
+  const earlier = gaps.length - told.length;
+  return told.length === 0
+    ? null
+    : `${told.join('; ')}${
+        earlier > 0 ? `, and ${earlier} more ${earlier === 1 ? 'time' : 'times'} before` : ''
+      }`;
+};
+
+/** When visits weren't counted or may not have been, and when counting them changed. Whole sentences, or nothing. */
 export const visitNotes = ({
   gaps = [],
+  possibleGaps = [],
   sharedVisitsFrom,
 }: {
   gaps?: VisitGaps | undefined;
+  possibleGaps?: VisitGaps | undefined;
   sharedVisitsFrom?: string | null | undefined;
 }) => {
-  const told = gaps.slice(-gapsTold).map(({ from, to }) => periodText(from, to));
-  const earlier = gaps.length - told.length;
+  const told = gapText(gaps);
+  const possible = gapText(possibleGaps);
   return [
-    ...(told.length > 0
+    ...(told
+      ? [`Visits weren’t counted for all or part of ${told}. That isn’t the same as no visits.`]
+      : []),
+    ...(possible
       ? [
-          `Visits weren’t counted for all or part of ${told.join('; ')}${
-            earlier > 0 ? `, and ${earlier} more ${earlier === 1 ? 'time' : 'times'} before` : ''
-          }. That isn’t the same as no visits.`,
+          `Some visits may be missing on ${possible}: too many messages came from a few addresses, which is usually a robot. These numbers don’t allow for it.`,
         ]
       : []),
     ...(sharedVisitsFrom

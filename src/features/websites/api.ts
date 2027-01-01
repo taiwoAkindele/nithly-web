@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { readable } from '@/api/compatible';
 import { directoryParams, request } from '@/api/transport';
 import {
   apiKeyList,
@@ -7,8 +8,9 @@ import {
   type createApiKey,
   verificationCheck,
   website,
-  websiteAnalytics,
+  hiddenPathsChange,
   websitePage,
+  type ChangeHiddenPaths,
   type createWebsite,
   type releaseDomain,
   type renameWebsite,
@@ -20,7 +22,24 @@ import {
 /** The websites endpoints. */
 export const websitesApi = {
   analytics: (id: string, websiteId: string, signal: AbortSignal) =>
-    request(`/organizations/${id}/websites/${websiteId}/analytics`, websiteAnalytics, signal),
+    request(
+      `/organizations/${id}/websites/${websiteId}/analytics`,
+      readable.websiteAnalytics,
+      signal,
+    ),
+  changeHiddenPaths: (
+    id: string,
+    websiteId: string,
+    body: ChangeHiddenPaths,
+    signal: AbortSignal,
+  ) =>
+    request(
+      `/organizations/${id}/websites/${websiteId}/analytics/hidden-paths`,
+      hiddenPathsChange,
+      signal,
+      body,
+      'PUT',
+    ),
   saveAnalytics: (
     id: string,
     websiteId: string,
@@ -29,7 +48,7 @@ export const websitesApi = {
   ) =>
     request(
       `/organizations/${id}/websites/${websiteId}/analytics`,
-      websiteAnalytics,
+      readable.websiteAnalytics,
       signal,
       body,
       'PUT',

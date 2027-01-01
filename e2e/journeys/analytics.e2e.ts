@@ -222,6 +222,38 @@ test('the tracking script waits for consent, honours withdrawal, and attributes 
     .getByRole('button', { name: /^Turn on\s?: Count visits on this website$/u })
     .click();
   await expect(analyticsPanel).not.toContainText('Visits aren’t counted on this website');
+  // Use of the day's limit, in events, and when the count starts again.
+  await expect(analyticsPanel).toContainText(
+    /of [\d,]+ events today\. The count starts again at /u,
+  );
+
+  // Names in addresses: hidden once the owner has previewed and added the beginning.
+  await page.evaluate(() => window.history.pushState({}, '', '/staff/ada-obi'));
+  const recorded = async () => (await readProduction()).recent.map(({ path }) => path);
+  await expect.poll(recorded, { timeout: 15_000 }).toContain('/staff/ada-obi');
+  await expect(analyticsPanel.getByLabel('Hide what comes after')).toBeHidden();
+  await analyticsPanel.getByText('Hide parts of page addresses').click();
+  await analyticsPanel.getByLabel('Hide what comes after').fill('/staff/*');
+  await analyticsPanel.getByRole('button', { name: 'Preview' }).click();
+  await expect(analyticsPanel.getByRole('status')).toContainText('/staff/ada-obi');
+  await analyticsPanel.getByRole('button', { name: 'Hide from now on' }).click();
+  const hidden = analyticsPanel.getByRole('list', { name: 'Hidden after' });
+  await expect(hidden).toContainText('/staff');
+  await expect(analyticsPanel.getByLabel('Hide what comes after')).toHaveValue('');
+  await page.evaluate(() => window.history.pushState({}, '', '/staff/bola-ade?from=mail#top'));
+  await expect.poll(recorded, { timeout: 15_000 }).toContain('/staff/:id');
+  expect(JSON.stringify(await recorded())).not.toContain('bola');
+  // So does a name the website gives a page itself.
+  await page.evaluate("nithly('page', '/booked?code=synthetic#step')");
+  await expect.poll(recorded, { timeout: 15_000 }).toContain('/booked');
+  // The script leaves out what follows a question mark or hash before anything is sent.
+  const bodies = sent.map((sending) => sending.postData() ?? '').join('\n');
+  expect(bodies).toContain('/staff/bola-ade');
+  expect(bodies).not.toContain('from=mail');
+  expect(bodies).toContain('/booked');
+  expect(bodies).not.toMatch(/synthetic|#step/u);
+  await hidden.getByRole('button', { name: /^Remove/u }).click();
+  await expect(hidden).toBeHidden();
   await dashboard.close();
 
   // Withdrawal: tracking identifiers cleared, the server told which visit ended, nothing more

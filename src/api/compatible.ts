@@ -21,6 +21,7 @@ import {
   role,
   trackingLinkPage,
   trafficReport,
+  websiteAnalytics,
   type Permission,
 } from './contracts/contracts';
 
@@ -54,6 +55,7 @@ const measured = <Conversion extends z.ZodType, Cover extends z.ZodType>({
   conversion: Conversion;
   availability: Cover;
 }) => ({ conversion: conversion.optional(), availability: availability.optional() });
+const websiteEnvironment = websiteAnalytics.shape.environments.element;
 const listedCampaign = campaignPage.shape.items.element;
 const listedLink = trackingLinkPage.shape.items.element;
 
@@ -80,6 +82,7 @@ export const readable = {
     ...measured(trafficReport.shape),
     sharedVisitsFrom: trafficReport.shape.sharedVisitsFrom.optional(),
     gaps: trafficReport.shape.gaps.optional(),
+    possibleGaps: trafficReport.shape.possibleGaps.optional(),
   }),
   campaignPage: campaignPage.extend({
     items: z.array(listedCampaign.extend(measured(listedCampaign.shape))),
@@ -94,6 +97,7 @@ export const readable = {
     availability: campaignPerformance.shape.availability.optional(),
     previous: campaignPerformance.shape.previous.optional(),
     gaps: campaignPerformance.shape.gaps.optional(),
+    possibleGaps: campaignPerformance.shape.possibleGaps.optional(),
     sharedVisitsFrom: campaignPerformance.shape.sharedVisitsFrom.optional(),
     series: z.array(
       campaignPerformance.shape.series.element.extend({
@@ -106,7 +110,22 @@ export const readable = {
       }),
     ),
   }),
-  attributionReport: attributionReport.extend({ campaigns }),
+  attributionReport: attributionReport.extend({
+    campaigns,
+    gaps: attributionReport.shape.gaps.optional(),
+  }),
+  websiteAnalytics: websiteAnalytics.extend({
+    hiddenPaths: websiteAnalytics.shape.hiddenPaths.optional(),
+    environments: z.array(
+      websiteEnvironment.extend({
+        usage: websiteEnvironment.shape.usage.extend({
+          resetsAt: websiteEnvironment.shape.usage.shape.resetsAt.optional(),
+        }),
+        missedDays: websiteEnvironment.shape.missedDays.optional(),
+        doubtedDays: websiteEnvironment.shape.doubtedDays.optional(),
+      }),
+    ),
+  }),
   contactActivityPage: contactActivityPage.extend({
     items: z.array(activity.extend({ campaign: activity.shape.campaign.optional() })),
   }),
@@ -134,6 +153,7 @@ export type TrackingLinkPage = z.infer<typeof readable.trackingLinkPage>;
 export type TrackingLinkRow = TrackingLinkPage['items'][number];
 export type CampaignAsset = z.infer<typeof readable.campaignAssets>[number];
 export type CampaignPerformance = z.infer<typeof readable.campaignPerformance>;
+export type WebsiteAnalytics = z.infer<typeof readable.websiteAnalytics>;
 export type AttributionReport = z.infer<typeof readable.attributionReport>;
 export type ContactActivityPage = z.infer<typeof readable.contactActivityPage>;
 export type ContactActivity = ContactActivityPage['items'][number];

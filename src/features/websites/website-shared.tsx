@@ -15,7 +15,12 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
 import { ApiFailure, formFailure } from '@/api/transport';
-import { id, type VerificationResult, type Website } from '@/api/contracts/contracts';
+import {
+  id,
+  type HiddenPathsChange,
+  type VerificationResult,
+  type Website,
+} from '@/api/contracts/contracts';
 import { normalizeHostname } from '@/api/contracts/hostname';
 import { RequestError } from '@/app/layout';
 import type { manageWebsite } from './website-page';
@@ -42,6 +47,8 @@ export type FormResult = {
   error?: ReturnType<typeof formFailure>;
   fields?: Record<string, string>;
   check?: VerificationResult;
+  /** What hiding part of the website's addresses would do. */
+  hidden?: HiddenPathsChange;
 };
 
 /** A failure from the server, with any field messages kept beside the field they belong to. */

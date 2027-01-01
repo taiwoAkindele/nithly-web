@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/select';
 import type { AttributionReport, TrafficReport } from '@/api/compatible';
 import { channelText } from '@/lib/channels';
-import { coverageText, visitNotes } from './availability';
+import { coverageText, gapText, visitNotes } from './availability';
 import { conversionRate, CountTable, Section } from './report-parts';
 
 export type AttributionModel = AttributionReport['model'];
@@ -63,6 +63,7 @@ export const ConversionSources = ({
 }) => {
   const attributed = attribution.channels.reduce((sum, { count }) => sum + count, 0);
   const { noSource, notRecorded } = attribution.unattributed;
+  const uncounted = gapText(attribution.gaps);
   return (
     <Section
       id="report-attribution"
@@ -92,6 +93,9 @@ export const ConversionSources = ({
           ` ${plural(noSource, 'shows', 'show')} “No source”: Nithly can’t tell where they came from. That isn’t the same as coming direct.`}
         {notRecorded > 0 &&
           ` ${plural(notRecorded, 'was', 'were')} counted before sources were kept.`}
+        {attribution.total > 0 &&
+          uncounted &&
+          ` Visits weren’t counted for all or part of ${uncounted}, so conversions from then may have no source.`}
       </p>
       {children}
       {attributed + noSource === 0 ? (

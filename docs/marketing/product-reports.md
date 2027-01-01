@@ -22,7 +22,7 @@ A response one of the business's forms accepted on a verified website. It is cou
 
 "Not recorded" covers conversions counted before the entry point was kept.
 
-When visits or the rate can't be relied on for the whole period, the page says from which day they can ("Counted from 12 Dec 2026"), or that visits weren't counted. It never shows a missing number as nought.
+When visits or the rate can't be relied on for the whole period, the page says from which day they can ("Counted from 12 Dec 2026"), or that visits weren't counted. It never shows a missing number as nought. Days that are missing some visits, because a website reached its limit or a crowd came too fast, are named, and the rate isn't shown for them. Days on which visits **may** be missing, because too many messages came from a few addresses, are named too. That is usually a robot, so no number, rate or comparison changes.
 
 ## Elsewhere
 

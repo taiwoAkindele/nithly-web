@@ -26,6 +26,7 @@ import {
   releaseDomain,
   renameWebsite,
   setWebsiteDomain,
+  changeHiddenPaths,
   websiteAnalyticsSettings,
 } from '@/api/contracts/contracts';
 import { can } from '@/lib/permissions';
@@ -138,6 +139,25 @@ export const manageWebsite = async ({
           websitesApi.saveAnalytics(orgId, websiteId, input.data, signal),
         );
         return { notice: 'Analytics settings saved.' };
+      }
+      case 'hidden-path': {
+        const input = changeHiddenPaths.safeParse({
+          action: fields.get('action'),
+          path: fields.get('path'),
+        });
+        if (!input.success) {
+          return { fields: { path: 'Enter the beginning of a page’s address, such as /staff.' } };
+        }
+        const hidden = await requireAuthentication(
+          websitesApi.changeHiddenPaths(orgId, websiteId, input.data, signal),
+        );
+        if (input.data.action === 'check') return { hidden };
+        return {
+          notice:
+            input.data.action === 'add'
+              ? `What comes after ${hidden.path} is hidden from now on.`
+              : `What comes after ${hidden.path} is no longer hidden.`,
+        };
       }
       case 'revoke-api-key': {
         const keyId = id.safeParse(fields.get('keyId'));

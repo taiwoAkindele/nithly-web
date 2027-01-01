@@ -41,6 +41,7 @@ describe('a campaign’s overview', () => {
     expect(costs).toHaveTextContent('581.40');
     expect(costs).toHaveTextContent('1,250.00');
     expect(costs).toHaveTextContent('Lifetime');
+    expect(costs).not.toHaveTextContent('Not counted');
     expect(addresses(fetch)).toContain('performance?model=converting&all=true');
   });
 

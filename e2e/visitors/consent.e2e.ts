@@ -11,6 +11,7 @@ import {
   email,
   expectResults,
   openShop,
+  pageLink,
   publisher,
   remembered,
   responsesFrom,
@@ -198,9 +199,13 @@ test('a visit that can’t be registered: forms work without a source, and it is
   await answerEmbed(form, 'unregistered');
   await expectNoSource('unregistered', before);
 
-  // The connection is back. The same registration goes again, and then what waited for it.
+  // The server answers again. No browser hears of that, and the script asks less and less often: the
+  // form above may have put its next attempt 80 seconds away. Until then the next form asks, as
+  // here, but not within two seconds of the last time. The same registration goes again, and then
+  // what waited for it.
   restore();
-  await expect.poll(() => sessionOf(form)).not.toBeNull();
+  await form.waitForTimeout(2_100);
+  expect(await sessionOf(form)).not.toBeNull();
   await expectResults({ visits: before.results.visits + 1 });
   await expect.poll(pageViews, { timeout: 15_000 }).toBe(views + 2);
   await form.reload();
@@ -210,6 +215,53 @@ test('a visit that can’t be registered: forms work without a source, and it is
     visits: before.results.visits + 1,
     conversions: before.results.conversions + 1,
   });
+  await context.close();
+});
+
+test('a browser without a connection: what was seen is counted once, as soon as it is back', async ({
+  browser,
+}) => {
+  const context = await visitor(browser);
+  const before = await results();
+  const views = await pageViews();
+  const page = await context.newPage();
+  await page.goto(pageLink);
+  await page.waitForFunction(() => '__nithlyAnalytics' in window);
+  const form = await open(context, '/contact');
+  const sent = sentTo('events').length;
+
+  // Nothing is stood in for here: the browser itself is offline, and knows it.
+  await context.setOffline(true);
+  expect(await page.evaluate(() => navigator.onLine)).toBe(false);
+  await page.click('#accept');
+  await page.evaluate(() => window.history.pushState({}, '', '/seen-offline'));
+  // Two attempts fail, and a form asks for a source: the script's next own attempt is far away.
+  await page.waitForTimeout(7_500);
+  await sessionOf(page);
+  await page.waitForTimeout(2_500);
+  expect(sentTo('events')).toHaveLength(sent);
+  expect((await results()).results.visits).toBe(before.results.visits);
+
+  const back = Date.now();
+  await context.setOffline(false);
+  await expect.poll(() => sentTo('events').length, { timeout: 10_000 }).toBeGreaterThan(sent);
+  // By the browser's own word that it is back, and long before that attempt.
+  expect(Date.now() - back).toBeLessThan(10_000);
+  await expectResults({ visits: before.results.visits + 1 });
+  await expect.poll(pageViews, { timeout: 15_000 }).toBe(views + 2);
+
+  // A form sent now has its source, and the visit is still one.
+  await form.reload();
+  await form.waitForFunction(() => '__nithlyAnalytics' in window);
+  await answerEmbed(form, 'back-online');
+  await expectResults({
+    visits: before.results.visits + 1,
+    conversions: before.results.conversions + 1,
+  });
+  const registered = sentTo('events')
+    .slice(sent)
+    .filter(({ deletionKey }) => deletionKey !== undefined);
+  expect(registered).toHaveLength(1);
   await context.close();
 });
 

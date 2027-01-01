@@ -392,12 +392,14 @@ export const CampaignOverview = ({
               value={
                 costs.perConversion === null ? '—' : moneyText(costs.perConversion, costs.currency)
               }
+              note={costs.perConversion === null && coverageText(availability?.conversions)}
             />
             <Figure
               label="Cost per new contact"
               value={
                 costs.perNewContact === null ? '—' : moneyText(costs.perNewContact, costs.currency)
               }
+              note={costs.perNewContact === null && coverageText(availability?.newContacts)}
             />
           </dl>
         </Section>

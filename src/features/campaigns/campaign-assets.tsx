@@ -244,7 +244,7 @@ export const CampaignAssetsTab = ({
       )}
       <p className="text-sm text-muted-foreground">
         All activity is everything the asset received, from anywhere. A page’s count is visits that
-        began there.
+        began there. A page whose address is hidden can’t be counted on its own.
       </p>
       {adding && (
         <AddAssetDialog

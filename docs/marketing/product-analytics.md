@@ -1,6 +1,6 @@
 # Analytics and attribution
 
-How a business sees its website's visits and where its conversions came from. Analytics is off until the deployment switches it on (`VISIT_ANALYTICS`), and stays off for customers until Releases B and C are validated (owner decision, 2027-01-01). A source is recorded only from a visit the visitor agreed to. Decisions A1–A4 in `Nithly-analytics-decision-pack.md` are on the go-live checklist (PRD §9).
+How a business sees its website's visits and where its conversions came from. Analytics is off until the deployment switches it on (`VISIT_ANALYTICS`), and stays off for customers until Releases B and C are validated, and production passes its own checks (owner decision, 2027-01-01). A source is recorded only from a visit the visitor agreed to. Decisions A1–A4 in `Nithly-analytics-decision-pack.md` are on the go-live checklist (PRD §9).
 
 ## Setting it up (website page → Analytics)
 
@@ -10,7 +10,9 @@ How a business sees its website's visits and where its conversions came from. An
 - **Consent call:** `nithly('consent', 'granted' | 'denied')`, or `nithly('consent', { analytics: true | false })` for consent tools with categories.
 - **Status:** "Receiving events" once a production event arrived in the last 7 days, otherwise "Not seen yet".
 - **When something isn't working,** the panel says why and what still works: visits switched off for the website, no verified domain (production events refused), or an archived website. Where Nithly itself doesn't offer analytics, the section isn't shown at all: a business can't change that.
-- **Today's use:** against the limit, with a warning at 80% and when the limit is reached, plus how many events weren't counted and why (another site, too fast, over the limit, malformed, automated).
+- **Today's use:** events against the website's own daily limit (10,000 unless support sets another), and when it starts again (midnight UTC, shown in local time). It warns at 80% and when the limit is reached, lists the days in the last 30 that are missing visits, and how many events weren't counted and why (another site, too fast, over the limit, malformed, automated). Forms are never affected.
+- **Page addresses:** the query and fragment are never kept. Emails, phone numbers, long numbers and codes become `:id`, as does what follows words such as `customers` or `orders`. Everything after `reset`, `verify`, `confirm`, `invite` or `token` is hidden.
+- **Hide parts of page addresses** (closed until opened): for addresses that hold names, such as `/staff/ada-obi`. Someone who may change the website types `/staff`, sees which of the last 20 events and which campaign pages it affects, and adds it. There is one kind of rule and at most 20. It applies from then on; support can clean what was recorded before.
 - **Retention:** set per workspace in Settings → Privacy (page views 1–396 days, default 90; visits 30–760 days, default 396), for what is received afterwards.
 - **Recent events:** page, where the visit came from, and time. Never anything that identifies a visitor.
 - **Guides:** connecting a consent tool (custom code, WordPress, Shopify, Wix, React and Next.js), linking the business's own forms through the API, and what's collected.
@@ -19,6 +21,7 @@ How a business sees its website's visits and where its conversions came from. An
 
 - **Visits:** all tabs of a browser are one visit. It ends after 30 quiet minutes or when another campaign link is opened. Before Release B each tab was its own; Reports says from which day that changed, where a period has both.
 - **Days that weren't counted** (analytics off, a website archived or without a verified domain, a rollback, a server down for more than an hour) are named and shown as not counted, never as nought. A website whose tracking code was removed can't be told from one without visitors.
+- **Days that are missing some visits** (the limit was reached, or a crowd came too fast) are named. Visits are then shown as incomplete, and the conversion rate, costs that depend on everything being counted and the comparison with the period before are left out. Conversions themselves are always complete. Days on which some **may** be missing, because a few addresses sent too much, are only mentioned.
 - **Traffic:** visitors, visits and page views, plus landing pages, channels, sources and devices, for visitors who accepted analytics. The page says so. Left out while no visit was ever recorded.
 - **Where conversions came from:** conversions by channel, campaign, source and landing page, under one of two models:
   - **Converting visit:** the visit in which the form was sent.

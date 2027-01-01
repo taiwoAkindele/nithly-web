@@ -50,6 +50,8 @@ Counts of new contacts can be higher than the list of people: a count stays, wit
 
 Amounts use the workspace's currency, which is chosen once, the first time someone records an amount, or in **Settings → General**. Nithly assumes none. A campaign keeps the currency of its first amount.
 
+Costs that depend on every result being counted are left out, with the reason, for a period that is missing visits. A page added to a campaign is kept under the website's rules for hiding parts of addresses, so `/staff/ada-obi` becomes `/staff/:id` once `/staff` is hidden. A page added before the rule stays as it was and counts no new visits; the preview of a rule names these pages first. A page whose address is hidden says "Not counted": `/staff/:id` stands for every page under `/staff`, so its visits can't be told from the others'. The campaign's own results come from its links and don't change.
+
 ## Consent
 
 Campaigns follows what the business has set for each website ([product-analytics.md](product-analytics.md)) and adds nothing to it. A response is credited to a campaign only when it was sent in a visit whose visitor accepted analytics. So a link that leads straight to a form's own page brings responses, and none of them are credited: nobody has agreed to anything there. Consent stays with the business and its own banner.

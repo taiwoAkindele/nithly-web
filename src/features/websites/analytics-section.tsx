@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useFetcher } from 'react-router';
-import type { AnalyticsProblem, WebsiteAnalytics } from '@/api/contracts/contracts';
+import type { WebsiteAnalytics } from '@/api/compatible';
+import type { AnalyticsProblem } from '@/api/contracts/contracts';
 import { CopyField } from '@/components/copy-field';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -14,6 +15,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { channelText } from '@/lib/channels';
+import { periodText } from '@/features/reports/report-period';
+import { HiddenPaths } from './hidden-paths';
 import { formatDate, useFeedback, type FormResult } from './website-shared';
 
 type Environment = WebsiteAnalytics['environments'][number];
@@ -42,7 +45,7 @@ const Code = ({ children }: { children: string }) => (
   </pre>
 );
 
-const Guide = ({ title, children }: { title: string; children: ReactNode }) => (
+export const Guide = ({ title, children }: { title: string; children: ReactNode }) => (
   <details>
     <summary className="cursor-pointer text-sm font-medium">{title}</summary>
     <div className="mt-2 space-y-2 text-sm">{children}</div>
@@ -91,8 +94,26 @@ const rejectionText: Record<keyof Environment['usage']['rejected'], string> = {
   disabled: 'while this website’s analytics was switched off',
 };
 
-const Usage = ({ usage }: { usage: Environment['usage'] }) => {
+/** The most events one message holds: one that doesn't fit any more is refused whole. */
+const messageEvents = 20;
+/** How many of the days with visits missing are named: the latest. */
+const daysNamed = 5;
+const latest = (days: readonly string[]) =>
+  (days.length > daysNamed ? 'most recently ' : '') +
+  days
+    .slice(-daysNamed)
+    .map((day) => periodText(day, day))
+    .join(', ');
+
+const Usage = ({
+  usage,
+  missedDays = [],
+  doubtedDays = [],
+}: Pick<Environment, 'usage' | 'missedDays' | 'doubtedDays'>) => {
   const share = usage.limit > 0 ? usage.accepted / usage.limit : 0;
+  const reached =
+    share >= 1 || (usage.rejected.quota > 0 && usage.accepted + messageEvents > usage.limit);
+  const resets = usage.resetsAt ? dateTime.format(new Date(usage.resetsAt)) : 'tomorrow (UTC)';
   const refused = Object.entries(usage.rejected).filter(([, count]) => count > 0) as [
     keyof Environment['usage']['rejected'],
     number,
@@ -101,13 +122,14 @@ const Usage = ({ usage }: { usage: Environment['usage'] }) => {
     <div className="space-y-2 text-sm">
       <p>
         <span className="font-semibold tabular-nums">{usage.accepted.toLocaleString()}</span> of{' '}
-        <span className="tabular-nums">{usage.limit.toLocaleString()}</span> events today (UTC).
+        <span className="tabular-nums">{usage.limit.toLocaleString()}</span> events today. The count
+        starts again {usage.resetsAt ? 'at' : ''} {resets}.
       </p>
-      {share >= 1 ? (
+      {reached ? (
         <Alert variant="warning" title="Today’s analytics limit is reached">
           <p>
-            Visits aren’t counted again until tomorrow (UTC). Forms keep working and every response
-            is still received.
+            Visits aren’t counted again until {resets}. Forms keep working and every response is
+            still received.
           </p>
         </Alert>
       ) : (
@@ -117,11 +139,25 @@ const Usage = ({ usage }: { usage: Environment['usage'] }) => {
           </Alert>
         )
       )}
+      {missedDays.length > 0 && (
+        <p>
+          Some visits weren’t counted on {missedDays.length} of the last 30 days:{' '}
+          {latest(missedDays)}. Reports say so where it matters.
+        </p>
+      )}
+      {doubtedDays.length > 0 && (
+        <p className="text-muted-foreground">
+          Some visits may be missing on {latest(doubtedDays)}: too many messages came from a few
+          addresses, which is usually a robot. Reports say so, and their numbers don’t change.
+        </p>
+      )}
       {refused.length > 0 && (
         <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
           {refused.map(([reason, count]) => (
             <li key={reason}>
-              {count.toLocaleString()} {count === 1 ? 'event' : 'events'} not counted:{' '}
+              {count.toLocaleString()}{' '}
+              {/* Only the daily limit counts events. A message can hold several. */}
+              {(reason === 'quota' ? 'event' : 'message') + (count === 1 ? '' : 's')} not counted:{' '}
               {rejectionText[reason]}
             </li>
           ))}
@@ -251,7 +287,7 @@ export const AnalyticsSection = ({
               Paste it into the head of every page. Nothing is collected until your consent tool
               tells it the visitor agreed.
             </p>
-            <Usage usage={production.usage} />
+            <Usage {...production} />
             <Recent environment={production} />
             <Guide title="Connect your consent tool">
               <p>
@@ -327,11 +363,16 @@ export const AnalyticsSection = ({
                 came from a campaign link.
               </p>
             </Guide>
+            {analytics.hiddenPaths && (
+              <Guide title="Hide parts of page addresses">
+                <HiddenPaths paths={analytics.hiddenPaths} canChange={canChange} />
+              </Guide>
+            )}
             <Guide title="What this collects">
               <ul className="list-disc space-y-1 pl-5">
                 <li>
-                  Pages visited, as paths only, with anything like an email address or number
-                  removed
+                  Pages visited, by address, without anything after a question mark. Emails, numbers
+                  and codes are hidden, and so is what follows words such as “reset” or “customers”
                 </li>
                 <li>
                   Where the visit came from: campaign tags (UTM) and the referring site’s domain

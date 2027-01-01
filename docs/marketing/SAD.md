@@ -55,7 +55,7 @@ Statements are marked **Built**, **Planned** or **Decision needed**.
 | Platform services | `platform/access` (the one permission check, tenant scopes), `audit`, `crypto`, `erasure` (response erasure participants), `jobs` (queue, runner, durable events), `logging`, `mail`, `public-host`, `tooling` (maintenance command runner) |
 | Migrations | `database/migrations.ts` (runner, lock, history), `migrations/` (ordered migrations) |
 | Features | `modules/auth`, `account`, `organizations`, `websites`, `api-keys`, `form-catalog`, `forms`, `submissions`, `hosted-forms`, `notifications`, `responses`, `personal-data`, `privacy`, `retention`, `reports`, `analytics`, `contacts`, `suppressions`, `campaign-catalog`, `campaigns`, `automation`, `messaging` |
-| Operator tools | `scripts/` (migration status and apply, collection reviews and suspensions, analytics limits, email from businesses, the activation migration, domain recovery, delivery clean-up, synthetic fixtures for deployed checks) |
+| Operator tools | `scripts/` (migration status and apply, collection reviews and suspensions, analytics limits, cleaning recorded page addresses, email from businesses, the activation migration, domain recovery, delivery clean-up, synthetic fixtures for deployed checks) |
 
 **Rules** (Built; each enforced by lint or a test):
 
