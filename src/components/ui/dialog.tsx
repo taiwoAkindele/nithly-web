@@ -9,7 +9,7 @@ const DialogClose = DialogPrimitive.Close;
 
 /** Shared panel classes: a bottom sheet on phones, a centred dialog from sm up. */
 const panelClasses =
-  'fixed inset-x-2 bottom-2 z-50 grid max-h-[calc(100dvh-1rem)] gap-5 overflow-y-auto rounded-md border border-divider bg-raised p-5 text-foreground shadow-2xl outline-none sm:inset-x-auto sm:bottom-auto sm:top-1/2 sm:left-1/2 sm:w-full sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:p-6 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-4 sm:data-[state=open]:slide-in-from-bottom-0 sm:data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0';
+  'fixed inset-x-2 bottom-2 z-50 grid max-h-[calc(100dvh-1rem)] gap-5 overflow-y-auto rounded-xl border border-divider bg-raised p-5 text-foreground shadow-2xl outline-none sm:inset-x-auto sm:bottom-auto sm:top-1/2 sm:left-1/2 sm:w-full sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:p-6 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-4 sm:data-[state=open]:slide-in-from-bottom-0 sm:data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0';
 
 const overlayClasses =
   'fixed inset-0 z-50 bg-overlay data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0';

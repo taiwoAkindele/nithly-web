@@ -11,7 +11,7 @@ export const SeatSummary = ({
   className?: string;
 }) => (
   <section aria-label="Workspace seats" className={className}>
-    <dl className="grid grid-cols-3 divide-x divide-divider rounded-md border border-divider bg-surface">
+    <dl className="grid grid-cols-3 divide-x divide-divider rounded-xl border border-divider bg-surface">
       {[
         { label: 'Occupied', value: seats.occupied, icon: UsersRound },
         { label: 'Reserved', value: seats.reserved, icon: MailPlus },

@@ -62,7 +62,7 @@ const ReplyAddresses = ({
           None yet, so people can’t reply to your confirmation emails.
         </p>
       ) : (
-        <ul className="divide-y divide-divider rounded-md border border-divider bg-surface text-sm">
+        <ul className="divide-y divide-divider rounded-xl border border-divider bg-surface text-sm">
           {addresses.map((address) => {
             const note = replyNote(address);
             return (

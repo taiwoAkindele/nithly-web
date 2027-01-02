@@ -87,7 +87,7 @@ const Suggestion = ({
 }) => {
   const label = propertyLabel(property).toLowerCase();
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-divider bg-raised p-3">
+    <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-divider bg-raised p-3">
       <p className="min-w-0 flex-1 basis-48 wrap-anywhere">
         A response gave a different {label}: <strong className="font-medium">{value.value}</strong>
       </p>

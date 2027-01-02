@@ -104,7 +104,7 @@ export const FormSettings = ({
           changes.
         </p>
       ) : (
-        <ul className="divide-y divide-divider rounded-md border border-divider bg-surface text-sm">
+        <ul className="divide-y divide-divider rounded-xl border border-divider bg-surface text-sm">
           {form.versions.map((version) => (
             <li
               key={version.id}

@@ -90,7 +90,7 @@ export const OrganizationsPage = () => {
       {organizations.length > 0 ? (
         <ul
           aria-label="Your workspaces"
-          className="divide-y divide-divider rounded-md border border-divider bg-surface"
+          className="divide-y divide-divider rounded-xl border border-divider bg-surface"
         >
           {organizations.map(({ id, name, role }) => (
             <li key={id}>
@@ -138,7 +138,7 @@ export const OnboardingPage = () => {
   const error = registration.data;
 
   return (
-    <section className="mx-auto max-w-md rounded-md border bg-surface px-5 py-6 sm:px-8 sm:py-8">
+    <section className="mx-auto max-w-md rounded-xl border bg-surface px-5 py-6 sm:px-8 sm:py-8">
       <PageHeader
         title="Create your first workspace"
         description="A workspace holds one business’s team and, as Nithly grows, its websites and leads. You can invite your team once it exists."
@@ -283,7 +283,7 @@ export const WorkspaceHome = () => {
         {step && (
           <section
             aria-labelledby="website-next"
-            className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-divider bg-surface p-5"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-divider bg-surface p-5"
           >
             <div className="min-w-0">
               <h2 id="website-next" className="text-lg font-semibold wrap-anywhere">
@@ -313,7 +313,7 @@ export const WorkspaceHome = () => {
         {canInvite && onlyOwner && (
           <section
             aria-labelledby="workspace-next"
-            className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-divider bg-surface p-5"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-divider bg-surface p-5"
           >
             <div className="min-w-0">
               <h2 id="workspace-next" className="text-lg font-semibold">

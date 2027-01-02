@@ -6,7 +6,8 @@ import { createRoot } from 'react-dom/client';
 import { App } from '@/App';
 import { applyTheme, readStoredTheme } from '@/lib/theme';
 
-// Apply the saved theme before the first render (dark is the CSS default).
+// public/assets/theme.v1.js has done this before the first paint; here it covers a page whose
+// script was blocked or failed to load.
 applyTheme(readStoredTheme());
 
 const root = document.getElementById('root');

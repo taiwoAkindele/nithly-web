@@ -204,7 +204,7 @@ const RecentImports = ({ orgId, recent }: { orgId: string; recent: ContactImport
       <h2 id="recent-imports" className="text-lg font-semibold">
         Recent imports
       </h2>
-      <div className="rounded-md border border-divider bg-surface">
+      <div className="rounded-xl border border-divider bg-surface">
         <Table>
           <TableHeader>
             <TableRow>

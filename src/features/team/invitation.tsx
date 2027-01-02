@@ -53,7 +53,7 @@ export const InvitationPage = () => {
   const join = useFetcher<typeof acceptInvitation>();
 
   return (
-    <section className="mx-auto max-w-md rounded-md border bg-surface px-5 py-6 sm:px-8 sm:py-8">
+    <section className="mx-auto max-w-md rounded-xl border bg-surface px-5 py-6 sm:px-8 sm:py-8">
       {invitation ? (
         <>
           <PageHeader title={`Join ${invitation.organizationName}`} />

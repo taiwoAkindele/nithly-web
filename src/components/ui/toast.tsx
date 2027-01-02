@@ -97,7 +97,7 @@ const ToastProvider = ({ children, scope }: { children: React.ReactNode; scope?:
               type={variant === 'danger' ? 'foreground' : 'background'}
               onOpenChange={(open) => (open ? undefined : close(t.id))}
               onAnimationEnd={() => (!t.open ? remove(t.id) : undefined)}
-              className="flex items-start gap-3 rounded-md border border-divider bg-raised p-4 text-foreground shadow-2xl data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-4 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[swipe=end]:animate-out"
+              className="flex items-start gap-3 rounded-xl border border-divider bg-raised p-4 text-foreground shadow-2xl data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-4 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[swipe=end]:animate-out"
             >
               <Icon className={cn('mt-0.5 size-5 shrink-0', iconColor[variant])} aria-hidden />
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">

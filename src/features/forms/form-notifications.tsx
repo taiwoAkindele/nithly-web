@@ -138,7 +138,7 @@ export const FormNotificationsSection = ({
         >
           <fieldset {...(error && { 'aria-describedby': errorId })}>
             <legend className="sr-only">People to notify</legend>
-            <ul className="divide-y divide-divider rounded-md border border-divider bg-surface">
+            <ul className="divide-y divide-divider rounded-xl border border-divider bg-surface">
               {notifications.people.map((person) => (
                 <Person
                   key={person.id}
@@ -183,7 +183,7 @@ export const FormNotificationsSection = ({
       {notifications.recent.length === 0 ? (
         <p className="text-sm text-muted-foreground">No emails about this form yet.</p>
       ) : (
-        <ul className="divide-y divide-divider rounded-md border border-divider bg-surface text-sm">
+        <ul className="divide-y divide-divider rounded-xl border border-divider bg-surface text-sm">
           {notifications.recent.map((delivery) => {
             const reason = reasonText(delivery);
             return (

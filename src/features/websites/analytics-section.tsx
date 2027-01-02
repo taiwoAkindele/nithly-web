@@ -171,7 +171,7 @@ const Recent = ({ environment }: { environment: Environment }) =>
   environment.recent.length === 0 ? (
     <p className="text-sm text-muted-foreground">No events received recently.</p>
   ) : (
-    <div className="rounded-md border border-divider bg-surface">
+    <div className="rounded-xl border border-divider bg-surface">
       <Table aria-label="Recent events" className="text-sm">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -223,7 +223,7 @@ const VisitSwitch = ({
   useFeedback(saving);
   const label = 'Count visits on this website';
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-divider px-4 py-3 text-sm">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-divider px-4 py-3 text-sm">
       <div className="min-w-0">
         <p className="font-medium">{label}</p>
         <p className="text-muted-foreground">

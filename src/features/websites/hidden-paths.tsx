@@ -30,7 +30,7 @@ const Preview = ({
   useFeedback(adding, { onDone });
   const already = hiddenPaths.some((own) => own.toLowerCase() === path.toLowerCase());
   return (
-    <div role="status" className="space-y-3 rounded-md border border-divider px-4 py-3">
+    <div role="status" className="space-y-3 rounded-xl border border-divider px-4 py-3">
       <p>
         <span className="font-medium wrap-anywhere">{path}</span>{' '}
         {already
@@ -121,7 +121,7 @@ export const HiddenPaths = ({
       {paths.length > 0 && (
         <ul
           aria-label="Hidden after"
-          className="divide-y divide-divider rounded-md border border-divider"
+          className="divide-y divide-divider rounded-xl border border-divider"
         >
           {paths.map((own) => (
             <HiddenPath key={own} path={own} canChange={canChange} />

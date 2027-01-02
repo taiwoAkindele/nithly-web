@@ -18,7 +18,7 @@ const tabClass = ({ isActive }: { isActive: boolean }) =>
 const pageClass = ({ isActive }: { isActive: boolean }) =>
   cn(
     'flex min-h-10 shrink-0 items-center rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-hover hover:text-foreground',
-    isActive && 'bg-primary/12 font-semibold text-foreground',
+    isActive && 'bg-selected font-semibold text-foreground',
   );
 
 /**

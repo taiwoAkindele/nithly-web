@@ -29,7 +29,7 @@ import { NewPasswordFields } from '@/features/identity/new-password-fields';
 type Preview = Awaited<ReturnType<typeof teamApi.previewInvitationResponse>>;
 type PreviewState = { invitation: Preview } | { error: ReturnType<typeof formFailure> };
 
-const cardClass = 'mx-auto max-w-md rounded-md border bg-surface px-5 py-6 sm:px-8 sm:py-8';
+const cardClass = 'mx-auto max-w-md rounded-xl border bg-surface px-5 py-6 sm:px-8 sm:py-8';
 const unavailableMessage = 'This invitation has expired or is no longer available.';
 
 export const respondToInvitation = async ({ params, request }: ActionFunctionArgs) => {

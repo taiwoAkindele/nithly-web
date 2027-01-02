@@ -202,7 +202,7 @@ export const DomainPanel = ({
       <h2 id="website-domain" className="text-lg font-semibold">
         Domain
       </h2>
-      <div className="space-y-5 rounded-md border border-divider bg-surface p-4 sm:p-5">
+      <div className="space-y-5 rounded-xl border border-divider bg-surface p-4 sm:p-5">
         {!domain ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted-foreground">

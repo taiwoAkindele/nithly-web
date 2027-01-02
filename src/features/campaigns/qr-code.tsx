@@ -71,7 +71,7 @@ const QrCode = ({ name, url }: { name: string; url: string }) => {
         aria-label={`QR code for ${name}`}
         viewBox={`0 0 ${size} ${size}`}
         shapeRendering="crispEdges"
-        className="mx-auto w-full max-w-64 rounded-md border border-divider"
+        className="mx-auto w-full max-w-64 rounded-xl border border-divider"
       >
         <rect width={size} height={size} fill={paper} />
         <path d={path} fill={ink} />

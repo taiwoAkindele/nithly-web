@@ -77,4 +77,4 @@ export const CheckField = ({
   );
 };
 
-export const panel = 'space-y-4 rounded-md border border-divider bg-surface p-4 sm:p-5';
+export const panel = 'space-y-4 rounded-xl border border-divider bg-surface p-4 sm:p-5';

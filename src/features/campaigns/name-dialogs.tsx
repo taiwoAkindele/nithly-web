@@ -111,7 +111,7 @@ export const AddNameDialog = ({
       {unclaimed && unclaimed.items.length > 0 && (
         <fieldset className="space-y-2">
           <legend className="mb-2 text-sm font-medium">Seen, but in no campaign</legend>
-          <ul className="max-h-60 divide-y divide-divider overflow-y-auto rounded-md border border-divider">
+          <ul className="max-h-60 divide-y divide-divider overflow-y-auto rounded-xl border border-divider">
             {unclaimed.items.map((seen) => (
               <li
                 key={seen.name}

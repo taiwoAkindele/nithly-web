@@ -413,7 +413,7 @@ const FormEditor = ({
             <p className="text-sm text-muted-foreground">
               Try the questions and their checks: nothing is sent or saved.
             </p>
-            <div className="rounded-md border border-divider bg-surface p-4 sm:p-5">
+            <div className="rounded-xl border border-divider bg-surface p-4 sm:p-5">
               <FormPreview draft={draft} policyUrl={draft.privacy.policyUrl} headingLevel="h3" />
             </div>
           </section>

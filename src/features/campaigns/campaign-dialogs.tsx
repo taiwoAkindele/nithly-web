@@ -351,7 +351,7 @@ export const GoalsDialog = ({
       {goals.map((goal, index) => (
         <fieldset
           key={goal.key}
-          className="space-y-4 rounded-md border border-divider p-4"
+          className="space-y-4 rounded-xl border border-divider p-4"
           disabled={pending}
         >
           <legend className="px-1 text-sm font-semibold">Goal {index + 1}</legend>

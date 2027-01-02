@@ -4,13 +4,13 @@ import { CircleAlertIcon, CircleCheckIcon, InfoIcon, TriangleAlertIcon } from 'l
 import { cn } from '@/lib/utils';
 
 const alertVariants = cva(
-  'flex gap-3 rounded-md border bg-surface p-4 text-[0.9375rem] [&>svg]:mt-0.5 [&>svg]:size-5 [&>svg]:shrink-0',
+  'flex gap-3 rounded-xl border bg-surface p-4 text-[0.9375rem] [&>svg]:mt-0.5 [&>svg]:size-5 [&>svg]:shrink-0',
   {
     variants: {
       variant: {
         info: 'border-link/50 [&>svg]:text-link',
         success: 'border-success/50 [&>svg]:text-success',
-        warning: 'border-input [&>svg]:text-foreground',
+        warning: 'border-warning/50 [&>svg]:text-warning',
         danger: 'border-destructive/60 [&>svg]:text-destructive',
       },
     },

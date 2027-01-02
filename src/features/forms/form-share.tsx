@@ -97,7 +97,7 @@ export const FormShare = ({
         <p className="text-sm text-muted-foreground">
           Share the form’s own page by email, in messages or on social media.
         </p>
-        <div className="rounded-md border border-divider bg-surface p-4 sm:p-5 space-y-3">
+        <div className="rounded-xl border border-divider bg-surface p-4 sm:p-5 space-y-3">
           <CopyField label="Form link" value={links.page} />
           <a
             href={links.page}
@@ -125,7 +125,7 @@ export const FormShare = ({
           verified domains. The script sizes the form to fit; without it the form still works at a
           fixed height.
         </p>
-        <div className="rounded-md border border-divider bg-surface p-4 sm:p-5">
+        <div className="rounded-xl border border-divider bg-surface p-4 sm:p-5">
           <CopyField label="Embed code" value={embedCode(links, form.draft.title)} />
         </div>
       </section>
@@ -176,7 +176,7 @@ const ServerSubmissionGuide = ({
           Manage API keys
         </Link>
       )}
-      <div className="space-y-4 rounded-md border border-divider bg-surface p-4 sm:p-5">
+      <div className="space-y-4 rounded-xl border border-divider bg-surface p-4 sm:p-5">
         <CopyField label="Submission endpoint" value={guide.endpoint} />
         <p className="text-sm text-muted-foreground">
           Use the keys below in <code>answers</code> for published version {guide.version}. For

@@ -124,7 +124,7 @@ export const WorkflowVersions = ({
         (result.items.length === 0 ? (
           <p className="text-sm text-muted-foreground">Not published yet.</p>
         ) : (
-          <ul className="divide-y divide-divider rounded-md border border-divider bg-surface text-sm">
+          <ul className="divide-y divide-divider rounded-xl border border-divider bg-surface text-sm">
             {result.items.map((version) => (
               <li
                 key={version.version}

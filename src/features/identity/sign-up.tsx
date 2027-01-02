@@ -20,7 +20,7 @@ import { authPath, invitationReference } from '@/features/team/invitation-path';
 import { RequestError } from '@/app/layout';
 import { NewPasswordFields } from './new-password-fields';
 
-const cardClass = 'mx-auto max-w-md rounded-md border bg-surface px-5 py-6 sm:px-8 sm:py-8';
+const cardClass = 'mx-auto max-w-md rounded-xl border bg-surface px-5 py-6 sm:px-8 sm:py-8';
 
 export const requestSignUp = async ({ request }: ActionFunctionArgs) => {
   const fields = await request.formData();

@@ -58,7 +58,7 @@ export const FormAutomation = ({
         </p>
       ) : (
         <>
-          <ul className="divide-y divide-divider rounded-md border border-divider bg-surface text-sm">
+          <ul className="divide-y divide-divider rounded-xl border border-divider bg-surface text-sm">
             {workflows.map((workflow) => (
               <li key={workflow.id} className="space-y-1 px-4 py-3">
                 <p className="flex flex-wrap items-center gap-2">

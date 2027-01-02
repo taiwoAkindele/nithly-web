@@ -17,8 +17,8 @@ import { apiOrigin, formsOrigin, ownerState, readSeed } from './stack';
  */
 test.use({ storageState: ownerState });
 test.beforeEach(async ({ page, colorScheme }) => {
-  // The dashboard's theme is each person's saved choice, dark until they choose, whatever the
-  // browser prefers: without this, the light runs would check the dark theme again.
+  // The dashboard's theme is each person's saved choice, light until they choose, whatever the
+  // browser prefers: without this, the dark runs would check the light theme again.
   await page.addInitScript(
     (theme) => window.localStorage.setItem('nithly.theme', theme),
     colorScheme === 'light' ? 'light' : 'dark',
@@ -52,6 +52,71 @@ const firstForm = async (page: Page) => {
   await expect(link).toBeVisible();
   return new URL((await link.getAttribute('href')) ?? '', 'http://localhost').pathname;
 };
+
+test.describe('signed out', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('the pages before signing in', async ({ page }) => {
+    for (const [path, where] of [
+      ['/sign-in', 'sign in'],
+      ['/sign-up', 'sign up'],
+      ['/forgot-password', 'forgot password'],
+    ] as const) {
+      await page.goto(path);
+      await check(page, where);
+    }
+    await page.goto('/sign-in');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await check(page, 'sign in with problems');
+  });
+});
+
+test('the saved theme is there before the app runs, and light without one', async ({
+  browser,
+  baseURL,
+}) => {
+  for (const saved of ['dark', 'light', null]) {
+    // The system prefers the other theme, which changes nothing.
+    const context = await browser.newContext({
+      baseURL: baseURL ?? '',
+      colorScheme: saved === 'dark' ? 'light' : 'dark',
+      storageState: {
+        cookies: [],
+        origins: [
+          {
+            origin: baseURL ?? '',
+            localStorage: saved ? [{ name: 'nithly.theme', value: saved }] : [],
+          },
+        ],
+      },
+    });
+    const page = await context.newPage();
+    await watchCsp(page);
+    // The app's own script never arrives: what shows is what the page paints first.
+    await page.route(/\/assets\/index-[^/]+\.js$/, (route) => route.abort());
+    await page.goto('/sign-in');
+    const first = await page.evaluate(() => {
+      const probe = document.createElement('i');
+      const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content;
+      probe.style.color = bar ?? '';
+      document.body.append(probe);
+      return {
+        theme: document.documentElement.dataset['theme'] ?? 'light',
+        scheme: getComputedStyle(document.documentElement).colorScheme,
+        barMatchesPage:
+          getComputedStyle(probe).color === getComputedStyle(document.body).backgroundColor,
+      };
+    });
+    const expected = saved ?? 'light';
+    expect(first, `first paint with ${saved ?? 'nothing'} saved`).toEqual({
+      theme: expected,
+      scheme: expected,
+      barMatchesPage: true,
+    });
+    await expectNoCspViolations(page, 'the first paint');
+    await context.close();
+  }
+});
 
 test('workspace pages', async ({ page }) => {
   for (const [path, where] of [

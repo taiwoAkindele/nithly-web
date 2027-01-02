@@ -346,7 +346,7 @@ const CampaignNote = ({
   const period =
     from && to ? periodText(from, to) : days ? `the last ${plural(days, 'day')}` : 'any time';
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-divider bg-surface px-4 py-3 text-sm">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-divider bg-surface px-4 py-3 text-sm">
       <p className="min-w-0 wrap-anywhere">
         {contact === 'new' && 'New contacts who'}
         {contact === 'existing' && 'Existing contacts who'}

@@ -12,7 +12,7 @@ import { RequestError } from '@/app/layout';
 import { PageHeader } from '@/layouts/page-header';
 import { replyAddressApi } from './api';
 
-const cardClass = 'mx-auto max-w-md rounded-md border bg-surface px-5 py-6 sm:px-8 sm:py-8';
+const cardClass = 'mx-auto max-w-md rounded-xl border bg-surface px-5 py-6 sm:px-8 sm:py-8';
 const unavailable = 'This link has expired or was already used.';
 
 type Answered = {

@@ -1,7 +1,6 @@
 /*
- * Global styles. Colour values come only from tokens.css (the brand pack's source
- * of truth); this file maps them to Tailwind utilities and adds the few derived
- * values tokens.css does not define.
+ * Global styles. Colour values come only from tokens.css; this file maps them to Tailwind
+ * utilities.
  */
 @import 'tailwindcss';
 @import 'tw-animate-css';
@@ -13,26 +12,18 @@
   outline: none;
 }
 
-/* `light:` utilities apply only in the light theme. */
-@custom-variant light (&:where([data-theme=light], [data-theme=light] *));
+/* `dark:` utilities apply only in the dark theme, whatever the system prefers. */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
-/* Derived tokens (not in tokens.css). Contrast-checked against their backgrounds. */
+/* Stripes over a time nobody was counting: not a zero, and told apart without colour. */
+@utility chart-gap {
+  background-image: repeating-linear-gradient(135deg, var(--chart-gap) 0 1px, transparent 1px 6px);
+}
+
 :root {
-  --hover: rgb(255 255 255 / 0.08);
-  --danger-foreground: #101828; /* on --danger #FDA29B */
-  --success-foreground: #101828; /* on --accent fills */
-  --overlay: rgb(3 7 18 / 0.72);
-  /* Fixed brand backdrops for logo previews, independent of the active theme. */
-  --brand-backdrop-dark: #0c111d;
-  --brand-backdrop-light: #f8f9fc;
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono:
     ui-monospace, 'SF Mono', 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace;
-}
-:root[data-theme='light'] {
-  --hover: rgb(16 24 40 / 0.06);
-  --danger-foreground: #ffffff; /* on --danger #B42318 */
-  --overlay: rgb(16 24 40 / 0.48);
 }
 
 @theme inline {
@@ -50,21 +41,27 @@
   --color-link: var(--link);
   --color-hover: var(--hover);
   --color-overlay: var(--overlay);
-  --color-backdrop-dark: var(--brand-backdrop-dark);
-  --color-backdrop-light: var(--brand-backdrop-light);
+  --color-selected: var(--selected);
+  --color-selected-foreground: var(--selected-foreground);
 
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-hover: var(--primary-hover);
   --color-primary-border: var(--primary-border);
 
-  /* Brand accent. Named "mint" because shadcn uses "accent" for hover states. */
-  --color-mint: var(--accent);
-  --color-mint-foreground: var(--accent-foreground);
   --color-success: var(--success);
-  --color-success-foreground: var(--success-foreground);
+  --color-success-subtle: var(--success-subtle);
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
   --color-destructive: var(--danger);
+  --color-destructive-subtle: var(--danger-subtle);
   --color-destructive-foreground: var(--danger-foreground);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-track: var(--chart-track);
 
   /* shadcn names, pointed at the brand surfaces. */
   --color-card: var(--surface);
@@ -73,18 +70,18 @@
   --color-popover-foreground: var(--foreground);
   --color-secondary: var(--raised);
   --color-secondary-foreground: var(--foreground);
-  --color-muted: var(--raised);
+  --color-muted: var(--subtle);
   --color-border: var(--divider);
 
-  /* One radius everywhere: every rounded-* utility resolves to tokens.css --radius. */
-  --radius-xs: var(--radius);
-  --radius-sm: var(--radius);
-  --radius-md: var(--radius);
-  --radius-lg: var(--radius);
-  --radius-xl: var(--radius);
-  --radius-2xl: var(--radius);
-  --radius-3xl: var(--radius);
-  --radius-4xl: var(--radius);
+  /* Two radii: up to rounded-lg for controls, from rounded-xl for what holds them. */
+  --radius-xs: var(--radius-control);
+  --radius-sm: var(--radius-control);
+  --radius-md: var(--radius-control);
+  --radius-lg: var(--radius-control);
+  --radius-xl: var(--radius-panel);
+  --radius-2xl: var(--radius-panel);
+  --radius-3xl: var(--radius-panel);
+  --radius-4xl: var(--radius-panel);
 }
 
 @layer base {

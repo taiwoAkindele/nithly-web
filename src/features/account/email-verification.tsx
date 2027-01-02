@@ -73,7 +73,7 @@ export const VerifyEmailPage = () => {
   const pending = verification.state !== 'idle';
   const result = pending ? undefined : verification.data;
   return (
-    <section className="mx-auto max-w-md rounded-md border bg-surface px-5 py-6 sm:px-8 sm:py-8">
+    <section className="mx-auto max-w-md rounded-xl border bg-surface px-5 py-6 sm:px-8 sm:py-8">
       <PageHeader title="Verify your email" />
       {proof.success ? (
         <verification.Form method="post" className="space-y-4">

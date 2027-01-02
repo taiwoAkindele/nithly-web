@@ -51,7 +51,7 @@ export const FormAnalytics = ({
         className={cn('space-y-10 motion-safe:transition-opacity', busy && 'opacity-60')}
       >
         {error && (
-          <div className="rounded-md border border-divider bg-surface p-6">
+          <div className="rounded-xl border border-divider bg-surface p-6">
             <div className="mx-auto flex max-w-68 flex-col items-center gap-2 text-center">
               <p role="alert" className="font-medium">
                 {error}
@@ -63,7 +63,7 @@ export const FormAnalytics = ({
           </div>
         )}
         {report?.total === 0 && (
-          <div className="rounded-md border border-divider bg-surface p-6">
+          <div className="rounded-xl border border-divider bg-surface p-6">
             <div className="mx-auto flex max-w-sm flex-col items-center gap-2 text-center">
               <ChartColumn aria-hidden className="size-5 text-muted-foreground" />
               <p className="font-medium">

@@ -154,7 +154,7 @@ export const CampaignAssetsTab = ({
   return (
     <div className="space-y-4">
       {assets.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-md border border-divider bg-surface p-6 text-center text-sm">
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-divider bg-surface p-6 text-center text-sm">
           <Layers aria-hidden className="size-5 text-muted-foreground" />
           <p className="font-medium">
             Add the forms and pages this campaign uses, to see how each is doing.
@@ -164,7 +164,7 @@ export const CampaignAssetsTab = ({
       ) : (
         <>
           {add}
-          <div className="rounded-md border border-divider bg-surface">
+          <div className="rounded-xl border border-divider bg-surface">
             <Table aria-label="Assets" className="text-sm">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">

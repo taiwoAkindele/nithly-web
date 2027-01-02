@@ -33,8 +33,7 @@ import {
   useRouteLoaderData,
   type LoaderFunctionArgs,
 } from 'react-router';
-import brandMark from '@/assets/brand/nithly-mark.svg';
-import { Logo } from '@/components/logo';
+import { Logo, Mark } from '@/components/logo';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -86,7 +85,7 @@ type Workspace = Awaited<ReturnType<typeof loadApplication>>['organizations'][nu
 const navigationClass = (isActive: boolean, compact: boolean) =>
   cn(
     'flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-muted-foreground hover:bg-hover hover:text-foreground',
-    isActive && 'bg-primary/12 font-semibold text-foreground [&_svg]:text-link',
+    isActive && 'bg-selected font-semibold text-foreground [&_svg]:text-selected-foreground',
     compact && 'justify-center px-0',
   );
 
@@ -435,7 +434,7 @@ export const ApplicationShell = () => {
         {tablet && (
           <aside
             id="application-sidebar"
-            className="sticky top-0 flex h-dvh min-w-0 flex-col border-r border-divider bg-surface bg-linear-to-b from-primary/6 to-transparent"
+            className="sticky top-0 flex h-dvh min-w-0 flex-col border-r border-divider bg-surface"
           >
             <Link
               to="/"
@@ -445,11 +444,7 @@ export const ApplicationShell = () => {
                 compact && 'justify-center px-0',
               )}
             >
-              {compact ? (
-                <img src={brandMark} alt="" className="size-7" />
-              ) : (
-                <Logo className="h-7" />
-              )}
+              {compact ? <Mark /> : <Logo />}
             </Link>
             <div className={cn('flex min-h-0 flex-1 flex-col px-3 pb-3', compact && 'px-1.5')}>
               <Sidebar {...sidebarProps} compact={compact} />
@@ -492,7 +487,7 @@ export const ApplicationShell = () => {
                       onClick={() => setMobileOpen(false)}
                       className="w-fit"
                     >
-                      <Logo className="h-7" />
+                      <Logo />
                     </Link>
                     <Sidebar
                       {...sidebarProps}

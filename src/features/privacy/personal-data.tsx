@@ -150,7 +150,7 @@ const responseLink = (orgId: string, record: PersonRecord) => {
 };
 
 const RecordsTable = ({ orgId, found }: { orgId: string; found: PersonalData }) => (
-  <div className="rounded-md border border-divider bg-surface">
+  <div className="rounded-xl border border-divider bg-surface">
     <Table>
       <TableHeader>
         <TableRow>

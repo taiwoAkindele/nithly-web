@@ -70,7 +70,7 @@ export const ResultsFilter = ({
 
 /** Why a tab's numbers couldn't be read, with a way to try again. */
 export const ResultsError = ({ message, onRetry }: { message: string; onRetry: () => void }) => (
-  <div className="rounded-md border border-divider bg-surface p-6">
+  <div className="rounded-xl border border-divider bg-surface p-6">
     <div className="mx-auto flex max-w-68 flex-col items-center gap-2 text-center">
       <p role="alert" className="font-medium">
         {message}

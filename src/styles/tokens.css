@@ -1,42 +1,94 @@
-/* Nithly — semantic design tokens. Dark is the default. */
+/*
+ * Nithly brand v2 — the dashboard's semantic design tokens. Light is the default; dark is chosen
+ * with data-theme="dark". The values come from the brand pack's tokens/nithly.css, which the
+ * website uses too: change them there first. Chart colours are the exception: the brand pack has
+ * none, so they are defined here.
+ */
 :root {
-  color-scheme: dark;
-  --brand: #6355e7;
-  --accent: #2dd4bf;
-  --primary: #6355e7;
-  --primary-foreground: #ffffff;
-  --accent-foreground: #101828;
-  --radius: 10px;
-  --control-min-height: 44px;
-  --background: #0c111d;
-  --surface: #101828;
-  --raised: #1d2939;
-  --foreground: #f2f4f7;
-  --muted-foreground: #98a2b3;
-  --divider: #1d2939;
-  --input-border: #7c879a;
-  --link: #8f85f2;
-  --ring: #8f85f2;
-  --success: #2dd4bf;
-  --danger: #fda29b;
-  --primary-hover: #5142d1;
-  --primary-border: #8f85f2;
-}
-:root[data-theme='light'] {
   color-scheme: light;
-  --background: #f8f9fc;
+  /* Corners: controls (buttons, fields, menu items, labels), and what holds them (cards, panels,
+     tables, dialogs, menus, messages). Used as rounded-md and rounded-xl. */
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --control-min-height: 44px;
+
+  --background: #f7f8fc;
   --surface: #ffffff;
   --raised: #ffffff;
-  --foreground: #101828;
-  --muted-foreground: #667085;
-  --divider: #e4e7ec;
-  --input-border: #667085;
-  --link: #6355e7;
-  --ring: #6355e7;
-  --success: #0f766e;
-  --danger: #b42318;
-  --primary-hover: #5142d1;
-  --primary-border: #6355e7;
+  --subtle: #f0f1f7;
+  --foreground: #171a2f;
+  --muted-foreground: #596176;
+  --divider: #d9dce6;
+  --input-border: #778196;
+  --hover: rgb(23 26 47 / 0.06);
+  --overlay: rgb(23 26 47 / 0.48);
+
+  --primary: #5243e4;
+  --primary-hover: #4234cd;
+  --primary-border: #5243e4;
+  --primary-foreground: #ffffff;
+  --link: #4234cd;
+  --ring: #5243e4;
+  /* The current page in a menu, and initials. */
+  --selected: #efedff;
+  --selected-foreground: #392db6;
+
+  --success: #146b4a;
+  --success-subtle: #e5f6ed;
+  --warning: #85510c;
+  --warning-subtle: #fff2d6;
+  --danger: #b52f43;
+  --danger-subtle: #fff0f1;
+  --danger-foreground: #ffffff; /* on --danger */
+
+  /*
+   * Charts. One series always uses --chart-1; more take the next in this order, never by rank,
+   * and carry a legend or labels too. Checked for colour blindness between neighbours and for
+   * 3:1 against --surface. Good and bad keep the status colours above.
+   */
+  --chart-1: #5243e4;
+  --chart-2: #c2610c;
+  --chart-3: #1878b4;
+  --chart-4: #a82a7c;
+  --chart-track: #dedaff; /* the unfilled part of a meter */
+  --chart-gap: #778196; /* stripes over a time nobody was counting */
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --background: #111427;
+  --surface: #171a2f;
+  --raised: #22263d;
+  --subtle: #22263d;
+  --foreground: #f6f5ff;
+  --muted-foreground: #b8bed2;
+  --divider: #434a61;
+  --input-border: #7b849c;
+  --hover: rgb(255 255 255 / 0.08);
+  --overlay: rgb(8 9 20 / 0.72);
+
+  --primary: #a69bff;
+  --primary-hover: #b9b0ff;
+  --primary-border: #a69bff;
+  --primary-foreground: #171a2f;
+  --link: #c1b9ff;
+  --ring: #a69bff;
+  --selected: #302951;
+  --selected-foreground: #d9d5ff;
+
+  --success: #8ae0af;
+  --success-subtle: #17382c;
+  --warning: #ffd189;
+  --warning-subtle: #3b2d1a;
+  --danger: #ffb0b9;
+  --danger-subtle: #42242f;
+  --danger-foreground: #171a2f;
+
+  --chart-1: #8b7df5;
+  --chart-2: #d9781f;
+  --chart-3: #3a97db;
+  --chart-4: #c8479a;
+  --chart-track: #393266;
+  --chart-gap: #6b7390;
 }
 /* Use a 2px offset so focus rings contrast with the adjacent surface. */
 :focus-visible {

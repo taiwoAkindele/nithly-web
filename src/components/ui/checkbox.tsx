@@ -8,7 +8,7 @@ const Checkbox = ({ className, ...props }: React.ComponentProps<typeof CheckboxP
   <CheckboxPrimitive.Root
     data-slot="checkbox"
     className={cn(
-      'peer inline-flex size-4.5 shrink-0 cursor-pointer items-center justify-center rounded-[calc(var(--radius)/2.5)] border border-input bg-surface text-primary-foreground transition-colors disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary',
+      'peer inline-flex size-4.5 shrink-0 cursor-pointer items-center justify-center rounded-[calc(var(--radius-control)/2)] border border-input bg-surface text-primary-foreground transition-colors disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary',
       className,
     )}
     {...props}

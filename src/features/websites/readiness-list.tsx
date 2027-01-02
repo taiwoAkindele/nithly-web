@@ -13,7 +13,7 @@ export type ReadinessItem = {
 export const ReadinessList = ({ label, items }: { label: string; items: ReadinessItem[] }) => (
   <ul
     aria-label={label}
-    className="divide-y divide-divider rounded-md border border-divider bg-surface"
+    className="divide-y divide-divider rounded-xl border border-divider bg-surface"
   >
     {items.map(({ label: name, ready, state, detail }) => (
       <li key={name} className="flex gap-3 px-4 py-3.5">

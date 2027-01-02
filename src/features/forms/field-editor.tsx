@@ -312,7 +312,7 @@ export const FieldEditor = ({
   return (
     <li
       className={cn(
-        'rounded-md border bg-surface',
+        'rounded-xl border bg-surface',
         problems.length > 0 ? 'border-destructive' : 'border-divider',
       )}
     >

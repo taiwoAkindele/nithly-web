@@ -6,7 +6,7 @@ import { overlayClasses } from '@/components/ui/dialog';
 
 /**
  * Side drawer: navigation on small screens (left), or a record's details beside its list (right).
- * Floats inset so its corners keep the uniform radius.
+ * Floats inset so all its corners show.
  */
 const Sheet = SheetPrimitive.Root;
 const SheetTrigger = SheetPrimitive.Trigger;
@@ -33,7 +33,7 @@ const SheetContent = ({
       <SheetPrimitive.Overlay className={overlayClasses} />
       <SheetPrimitive.Content
         className={cn(
-          'fixed inset-y-2 z-50 flex flex-col gap-4 overflow-y-auto rounded-md border border-divider bg-surface p-4 text-foreground shadow-2xl outline-none data-[state=open]:animate-in data-[state=closed]:animate-out',
+          'fixed inset-y-2 z-50 flex flex-col gap-4 overflow-y-auto rounded-xl border border-divider bg-surface p-4 text-foreground shadow-2xl outline-none data-[state=open]:animate-in data-[state=closed]:animate-out',
           sides[side],
           className,
         )}

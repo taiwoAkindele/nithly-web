@@ -228,7 +228,7 @@ export const DataTable = <Row,>({
           )}
         </div>
       )}
-      <div className="min-w-0 rounded-md border border-divider bg-surface">
+      <div className="min-w-0 rounded-xl border border-divider bg-surface">
         <Table
           aria-label={label}
           aria-busy={busy}
@@ -239,7 +239,7 @@ export const DataTable = <Row,>({
             'aria-label': `${label} table area`,
             tabIndex: 0,
             className:
-              'max-h-[max(15rem,40dvh)] rounded-md sm:max-h-[max(18rem,calc(100dvh-29rem))]',
+              'max-h-[max(15rem,40dvh)] rounded-xl sm:max-h-[max(18rem,calc(100dvh-29rem))]',
           }}
         >
           <TableHeader className="sticky top-0 z-20 bg-surface shadow-[0_1px_0_var(--color-divider)]">

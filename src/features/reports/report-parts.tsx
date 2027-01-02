@@ -59,7 +59,7 @@ export const CountTable = ({
   /** The table's accessible name, where two tables on a page share a column label. */
   name?: string;
 }) => (
-  <div className="mt-3 rounded-md border border-divider bg-surface">
+  <div className="mt-3 rounded-xl border border-divider bg-surface">
     <Table aria-label={name} className="text-sm">
       <TableHeader>
         <TableRow className="hover:bg-transparent">
@@ -125,7 +125,7 @@ export const TrendChart = ({
   const first = series[0];
   const last = series.at(-1);
   return (
-    <div aria-hidden className="mt-3 rounded-md border border-divider bg-surface p-4">
+    <div aria-hidden className="mt-3 rounded-xl border border-divider bg-surface p-4">
       <p className="mb-2 text-xs text-muted-foreground tabular-nums">{largest.toLocaleString()}</p>
       <div className="flex h-40 items-end gap-0.5 border-b border-divider">
         {series.map(({ start, count, counted = true }) => (
@@ -133,12 +133,12 @@ export const TrendChart = ({
             key={start}
             className={cn(
               'group relative flex h-full flex-1 items-end',
-              !counted && count === 0 && 'bg-muted',
+              !counted && count === 0 && 'chart-gap',
             )}
           >
             <div
               className={cn(
-                'w-full rounded-t-sm bg-primary group-hover:opacity-80',
+                'w-full rounded-t-[calc(var(--radius-control)/2)] bg-chart-1 group-hover:opacity-80',
                 count === 0 && 'invisible',
               )}
               style={{ height: `max(2px, ${(count / largest) * 100}%)` }}

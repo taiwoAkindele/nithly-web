@@ -26,7 +26,7 @@ const sizes = { sm: 'size-7 text-xs', md: 'size-8 text-xs', lg: 'size-14 text-lg
 
 /**
  * Initials on a tinted badge. People are round and workspaces are square, so the two
- * never read as the same thing. The light theme uses the darker brand step for contrast.
+ * never read as the same thing.
  */
 export const Initials = ({
   text,
@@ -42,7 +42,7 @@ export const Initials = ({
   <span
     aria-hidden
     className={cn(
-      'flex shrink-0 items-center justify-center bg-primary/12 font-semibold text-link light:text-primary-hover',
+      'flex shrink-0 items-center justify-center bg-selected font-semibold text-selected-foreground',
       kind === 'person' ? 'rounded-full' : 'rounded-sm',
       sizes[size],
       className,

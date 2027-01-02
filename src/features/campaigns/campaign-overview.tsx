@@ -42,7 +42,7 @@ const GoalMeter = ({
   );
   const covers = (goal.from ?? goal.to) ? datesText(goal.from, goal.to) : 'Everything recorded';
   return (
-    <li className="rounded-md border border-divider bg-surface p-4">
+    <li className="rounded-xl border border-divider bg-surface p-4">
       <p className="font-medium wrap-anywhere">{goalName(goal)}</p>
       <p className="mt-1 text-sm tabular-nums">
         <span className="text-2xl font-semibold">
@@ -53,9 +53,9 @@ const GoalMeter = ({
           {known && ` · ${goal.value >= goal.target ? 'Reached, ' : ''}${percent}`}
         </span>
       </p>
-      <div aria-hidden className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+      <div aria-hidden className="mt-2 h-2 overflow-hidden rounded-full bg-chart-track">
         <div
-          className="h-full rounded-full bg-primary"
+          className="h-full rounded-full bg-chart-1"
           style={{ width: `${Math.min(100, share * 100)}%` }}
         />
       </div>
@@ -105,7 +105,7 @@ const Figure = ({
   note?: React.ReactNode;
   change?: string | null | undefined;
 }) => (
-  <div className="rounded-md border border-divider bg-surface p-4">
+  <div className="rounded-xl border border-divider bg-surface p-4">
     <dt className="text-sm text-muted-foreground">{label}</dt>
     <dd className="mt-1 text-2xl font-semibold tabular-nums wrap-anywhere">{value}</dd>
     {change && <dd className="mt-1 text-xs font-medium tabular-nums">{change}</dd>}
@@ -133,7 +133,7 @@ const ResultsTable = ({
     </TableCell>
   );
   return (
-    <div className="mt-3 rounded-md border border-divider bg-surface">
+    <div className="mt-3 rounded-xl border border-divider bg-surface">
       <Table aria-label={name} className="text-sm">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -405,7 +405,7 @@ export const CampaignOverview = ({
         </Section>
       )}
       {empty ? (
-        <p className="rounded-md border border-divider bg-surface p-6 text-center text-sm">
+        <p className="rounded-xl border border-divider bg-surface p-6 text-center text-sm">
           {campaign.names.length > 0 && !credited ? (
             'Nithly can’t tell which responses this campaign brought in this period. That isn’t the same as none: every response is in its form, and reports show it with “No source”.'
           ) : (
@@ -454,7 +454,7 @@ export const CampaignOverview = ({
             </div>
             <details className="mt-3">
               <summary className="cursor-pointer text-sm font-medium">Show as a table</summary>
-              <div className="mt-3 max-h-96 overflow-auto rounded-md border border-divider bg-surface">
+              <div className="mt-3 max-h-96 overflow-auto rounded-xl border border-divider bg-surface">
                 <Table
                   aria-label={
                     performance.interval === 'day' ? 'Results by day' : 'Results by month'
