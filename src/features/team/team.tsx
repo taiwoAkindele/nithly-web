@@ -366,7 +366,8 @@ const RowActions = ({
   onAction: (intent: RowIntent) => void;
   disabled: boolean;
 }) => (
-  <DropdownMenu>
+  // Not modal: the page behind stays reachable, rather than hidden with its controls still in it.
+  <DropdownMenu modal={false}>
     <DropdownMenuTrigger asChild>
       <Button
         size="sm"

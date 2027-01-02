@@ -7,7 +7,7 @@ import {
 } from './a11y';
 import { expectNoCspViolations, headerPolicy, watchCsp } from './headers';
 import { connectSources, previewHeaderCsp } from '../src/api/api-origin.ts';
-import { apiOrigin, formsOrigin, ownerState, readSeed } from './stack';
+import { apiOrigin, formsOrigin, mailpit, ownerState, readSeed } from './stack';
 
 /**
  * Every core page at this project's size and colour scheme: WCAG 2.2 AA checks by axe, no
@@ -53,6 +53,53 @@ const firstForm = async (page: Page) => {
   return new URL((await link.getAttribute('href')) ?? '', 'http://localhost').pathname;
 };
 
+/** One pending invitation, made the first time it is needed and shared by every size and theme. */
+const invitee = 'layout.invitee@e2e.example.test';
+const invitationsPath = `/organizations/${seed.orgId}/team?tab=invitations`;
+const openInvitations = async (page: Page) => {
+  await page.goto(invitationsPath);
+  const table = page.getByRole('table', { name: 'Invitations' });
+  const row = table.getByRole('row').filter({ hasText: invitee });
+  await page.waitForLoadState('networkidle');
+  if ((await row.count()) === 0) {
+    await page.getByRole('button', { name: 'Invite member' }).click();
+    const inviting = page.getByRole('dialog', { name: 'Invite member' });
+    await inviting.getByLabel('Email address').fill(invitee);
+    await inviting.getByRole('button', { name: 'Send invitation' }).click();
+    await expect(inviting).toBeHidden();
+  }
+  await expect(row).toBeVisible();
+};
+/** The link in the newest invitation email, as the invited person opens it. */
+const invitationLink = async (page: Page) => {
+  const query = encodeURIComponent(`to:"${invitee}"`);
+  let link = '';
+  await expect
+    .poll(async () => {
+      const found = (await (
+        await page.request.get(`${mailpit}/api/v1/search?query=${query}`)
+      ).json()) as { messages: { ID: string }[] };
+      const newest = found.messages[0];
+      if (!newest) return '';
+      const { Text } = (await (
+        await page.request.get(`${mailpit}/api/v1/message/${newest.ID}`)
+      ).json()) as { Text: string };
+      link = /https?:\/\/\S+\/respond#token=[\w-]+/.exec(Text)?.[0] ?? '';
+      return link;
+    })
+    .not.toBe('');
+  const { pathname, hash } = new URL(link);
+  return { path: `${pathname}${hash}`, pathname: pathname.replace(/\/respond$/, '') };
+};
+/** Shows a state the shared workspace's accounts can't be in: the real answer, changed. */
+const changeAnswer = (page: Page, path: string, change: (body: unknown) => unknown) =>
+  page.route(`${apiOrigin}/api/v1${path}`, async (route) => {
+    if (route.request().method() === 'OPTIONS') return route.continue();
+    const response = await route.fetch();
+    const body: unknown = await response.json();
+    return route.fulfill({ response, status: 200, json: change(body) });
+  });
+
 test.describe('signed out', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -68,6 +115,23 @@ test.describe('signed out', () => {
     await page.goto('/sign-in');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await check(page, 'sign in with problems');
+  });
+
+  test('the pages that links in account emails open', async ({ page }) => {
+    const token = 'a'.repeat(43);
+    for (const [path, where, button] of [
+      ['/sign-up/complete', 'finish signing up', 'Create account'],
+      ['/forgot-password/complete', 'choose a new password', /password/i],
+      ['/verify-email', 'verify your email', 'Confirm email'],
+    ] as const) {
+      await page.goto(path);
+      await check(page, `${where}, with an unusable link`);
+      // A fragment alone would not load the page again.
+      await page.goto('about:blank');
+      await page.goto(`${path}#token=${token}`);
+      await expect(page.locator('button[type="submit"]')).toHaveText(button);
+      await check(page, where);
+    }
   });
 });
 
@@ -137,6 +201,127 @@ test('workspace pages', async ({ page }) => {
     await check(page, where);
     await expectHeadingFocused(page, where);
   }
+});
+
+test('the team and its dialogs', async ({ page }) => {
+  await page.goto(`/organizations/${seed.orgId}/team`);
+  await check(page, 'team members');
+  await expectHeadingFocused(page, 'team members');
+  await page.getByRole('button', { name: 'Invite member' }).click();
+  const inviting = page.getByRole('dialog', { name: 'Invite member' });
+  await expect(inviting).toBeVisible();
+  await check(page, 'invite a member');
+  await page.keyboard.press('Escape');
+  const actions = page.getByRole('button', { name: `Actions for ${seed.member.email}` });
+  await actions.click();
+  await expect(page.getByRole('menuitem', { name: 'Remove member' })).toBeVisible();
+  await check(page, 'member actions');
+  await page.getByRole('menuitem', { name: 'Change access' }).click();
+  await expect(page.getByRole('dialog', { name: 'Change access' })).toBeVisible();
+  await check(page, 'change access');
+  await page.keyboard.press('Escape');
+  await actions.click();
+  await page.getByRole('menuitem', { name: 'Remove member' }).click();
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+  await check(page, 'remove a member');
+});
+
+test('invitations, in the workspace and as the invited person opens them', async ({
+  page,
+  browser,
+  baseURL,
+  colorScheme,
+  viewport,
+}) => {
+  await openInvitations(page);
+  await check(page, 'invitations');
+  const { path, pathname } = await invitationLink(page);
+
+  // Signed in as somebody else, then as the person invited.
+  await page.goto(pathname);
+  await expect(page.getByRole('heading', { name: 'Invitation unavailable' })).toBeVisible();
+  await check(page, 'an invitation to somebody else');
+  await changeAnswer(page, pathname, () => ({
+    organizationName: 'Riverbend Studio',
+    expiresAt: '2099-01-01T00:00:00.000Z',
+  }));
+  await page.goto(pathname);
+  await expect(page.getByRole('heading', { name: 'Join Riverbend Studio' })).toBeVisible();
+  await check(page, 'an invitation');
+
+  // From the email, without an account and with one.
+  const context = await browser.newContext({
+    baseURL: baseURL ?? '',
+    colorScheme: colorScheme ?? null,
+    viewport,
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: baseURL ?? '',
+          localStorage: [
+            { name: 'nithly.theme', value: colorScheme === 'dark' ? 'dark' : 'light' },
+          ],
+        },
+      ],
+    },
+  });
+  const invited = await context.newPage();
+  await watchCsp(invited);
+  await invited.goto(path);
+  await expect(invited.getByRole('button', { name: 'Reject invitation' })).toBeVisible();
+  await check(invited, 'an invitation from the email');
+  await invited.getByRole('button', { name: 'Accept invitation' }).click();
+  await expect(invited.getByRole('heading', { name: 'Set up your account' })).toBeVisible();
+  await check(invited, 'an invitation, without an account');
+  await changeAnswer(invited, `${pathname}/preview`, (body) => ({
+    ...(body as object),
+    passwordMode: 'existing',
+  }));
+  await invited.reload();
+  await invited.getByRole('button', { name: 'Accept invitation' }).click();
+  await expect(invited.getByRole('heading', { name: 'Enter your password' })).toBeVisible();
+  await check(invited, 'an invitation, with an account');
+  await context.close();
+});
+
+test('account pages', async ({ page }) => {
+  for (const [path, where] of [
+    ['/account/profile', 'profile'],
+    ['/account/settings/security', 'security'],
+    ['/account/settings/preferences', 'preferences'],
+  ] as const) {
+    await page.goto(path);
+    await check(page, where);
+    await expectHeadingFocused(page, where);
+  }
+  await page.goto('/account/profile');
+  await page.getByRole('button', { name: /^(Edit|Add) name$/ }).click();
+  await expect(page.getByLabel('First name')).toBeVisible();
+  await check(page, 'change your name');
+  await page.goto('/account/settings/security');
+  await page.getByRole('button', { name: 'Change password' }).click();
+  const changing = page.getByRole('dialog', { name: 'Change password' });
+  await changing.getByRole('button', { name: 'Change password' }).click();
+  await expect(changing.getByText('Enter your current password.')).toBeVisible();
+  await check(page, 'change your password, with problems');
+});
+
+test('workspaces, roles and a new account’s first workspace', async ({ page }) => {
+  await page.goto('/organizations');
+  await check(page, 'workspaces');
+  await expectHeadingFocused(page, 'workspaces');
+  await page.getByRole('button', { name: 'New workspace' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await check(page, 'new workspace');
+  await page.goto(`/organizations/${seed.orgId}/settings/roles`);
+  await check(page, 'roles');
+  await expectHeadingFocused(page, 'roles');
+
+  await changeAnswer(page, '/organizations', () => []);
+  await page.goto('/onboarding/workspace');
+  await expect(page.getByLabel('Workspace name')).toBeVisible();
+  await check(page, 'first workspace');
 });
 
 test('hiding parts of page addresses, with a preview', async ({ page }) => {

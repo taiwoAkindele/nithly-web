@@ -111,7 +111,8 @@ export const Section = ({
 
 /**
  * Bars for each day or month. Hidden from screen readers: the table beneath holds the same
- * numbers. Hovering a bar shows its count.
+ * numbers. Hovering a bar shows its count. A day or month on its own keeps the width of a bar,
+ * instead of filling the chart.
  */
 export const TrendChart = ({
   series,
@@ -133,6 +134,7 @@ export const TrendChart = ({
             key={start}
             className={cn(
               'group relative flex h-full flex-1 items-end',
+              series.length === 1 && 'max-w-12',
               !counted && count === 0 && 'chart-gap',
             )}
           >

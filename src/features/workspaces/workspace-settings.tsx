@@ -485,7 +485,10 @@ export const WorkspaceRolesPage = () => {
         description={`Each person has one role in ${organization.name}, and access to contacts, campaigns and automation can be set for each person in Team. Your role here is ${roleLabels[organization.role]}.`}
       />
       <div className="rounded-xl border border-divider bg-surface">
-        <Table>
+        <Table
+          aria-label="Roles and permissions"
+          containerProps={{ role: 'region', 'aria-label': 'Roles and permissions', tabIndex: 0 }}
+        >
           <TableHeader>
             <TableRow>
               <TableHead>Permission</TableHead>
